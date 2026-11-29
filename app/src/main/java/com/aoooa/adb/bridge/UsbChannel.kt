@@ -175,12 +175,17 @@ class UsbChannel(
                 while (offset < payload.size) {
                     val chunk = minOf(payload.size - offset, out.maxPacketSize)
                     val n = conn.bulkTransfer(out, payload.copyOfRange(offset, offset + chunk), chunk, 1000)
-                    if (n <= 0) {
-                        onStatus("usb_send 失败: Payload 第${segments + 1}段 chunk=$chunk 返回 <=0 ($n)")
+                    if (n != chunk) {
+                        onStatus("usb_send 失败: Payload 第${segments + 1}段短写 expected=$chunk actual=$n")
                         return false
                     }
                     offset += n
                     segments++
+                }
+                // 整包写入没有短包结束标记，发送 ZLP 通知设备本次数据传输结束。
+                if (payload.size % out.maxPacketSize == 0 && conn.bulkTransfer(out, payload, 0, 1000) != 0) {
+                    onStatus("usb_send 失败: ZLP 写入失败")
+                    return false
                 }
                 if (successfulWriteLogs < 20) {
                     successfulWriteLogs++

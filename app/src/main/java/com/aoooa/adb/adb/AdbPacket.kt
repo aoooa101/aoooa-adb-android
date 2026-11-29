@@ -60,26 +60,39 @@ class AdbPacket(
             return (sum and 0xffffffffL).toInt()
         }
 
-        /**
-         * 从字节流缓冲区尝试解析出一个完整包。
-         * @return (包, 消费字节数)；数据不足或校验失败返回 null
-         */
+        internal const val HEADER_SIZE = 24
+        internal const val MAX_PAYLOAD_LIMIT = 1024 * 1024
+
+        internal data class Header(val command: Int, val arg0: Int, val arg1: Int, val length: Int) {
+            fun packet(payload: ByteArray) = AdbPacket(command, arg0, arg1, payload)
+        }
+
+        /** 包头不足时返回 null；包头非法时抛出 IOException。 */
+        internal fun readHeader(buffer: ByteArray, maxPayload: Int): Header? {
+            if (buffer.size < HEADER_SIZE) return null
+            val input = ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN)
+            val command = input.int
+            val arg0 = input.int
+            val arg1 = input.int
+            val length = input.int
+            input.int // checksum
+            if (input.int != (command xor -1)) throw java.io.IOException("Invalid ADB packet magic")
+            if (length < 0 || length > minOf(maxPayload, MAX_PAYLOAD_LIMIT)) {
+                throw java.io.IOException("Invalid ADB payload length: $length (limit=$maxPayload)")
+            }
+            return Header(command, arg0, arg1, length)
+        }
+
+        /** 返回完整包及消费字节数，数据不足或包头非法时返回 null。 */
         fun tryParse(buffer: ByteArray): Pair<AdbPacket, Int>? {
-            if (buffer.size < 24) return null
-            val dv = ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN)
-            val command = dv.int
-            val arg0 = dv.int
-            val arg1 = dv.int
-            val len = dv.int
-            dv.int // checksum
-            val magic = dv.int
-            if (magic != (command xor -1)) return null
-            // 限制单包 Payload 长度在合法区间（0 ~ 1MB）
-            if (len < 0 || len > 1048576) return null
-            if (buffer.size < 24 + len) return null
-            val payload = ByteArray(len)
-            System.arraycopy(buffer, 24, payload, 0, len)
-            return AdbPacket(command, arg0, arg1, payload) to (24 + len)
+            val header = try {
+                readHeader(buffer, MAX_PAYLOAD_LIMIT)
+            } catch (_: java.io.IOException) {
+                null
+            } ?: return null
+            val end = HEADER_SIZE + header.length
+            if (buffer.size < end) return null
+            return header.packet(buffer.copyOfRange(HEADER_SIZE, end)) to end
         }
     }
 }

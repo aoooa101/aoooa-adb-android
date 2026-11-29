@@ -7,8 +7,6 @@ import com.aoooa.adb.adb.protocol.Utf8StreamCodec
 import com.aoooa.adb.bridge.Channel
 import com.aoooa.adb.bridge.TcpChannel
 import com.aoooa.adb.ui.i18n.I18n
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -112,6 +110,9 @@ class AdbConnection(
     @Volatile
     private var negotiatedMaxPayload = MAX_PAYLOAD_LIMIT
 
+    @Volatile
+    internal var onProtocolError: () -> Unit = {}
+
     private var recvBuf = ByteArray(0)
     private var trafficPackets = 0L
     private var trafficBytes = 0L
@@ -125,9 +126,23 @@ class AdbConnection(
             System.arraycopy(bytes, 0, tmp, recvBuf.size, bytes.size)
             recvBuf = tmp
 
-            while (recvBuf.size >= 24) {
-                val parsed = AdbPacket.tryParse(recvBuf)
-                if (parsed != null) {
+            while (!disconnected.get() && recvBuf.size >= AdbPacket.HEADER_SIZE) {
+                val header = try {
+                    requireNotNull(AdbPacket.readHeader(recvBuf, negotiatedMaxPayload))
+                } catch (e: java.io.IOException) {
+                    recvBuf = ByteArray(0)
+                    onDebugLog("[ADB receive] ${e.message}")
+                    try {
+                        disconnect()
+                    } finally {
+                        onProtocolError()
+                    }
+                    return
+                }
+                val end = AdbPacket.HEADER_SIZE + header.length
+                if (recvBuf.size < end) break
+                val parsed = header.packet(recvBuf.copyOfRange(AdbPacket.HEADER_SIZE, end)) to end
+                run {
                     recvBuf = recvBuf.copyOfRange(parsed.second, recvBuf.size)
                     val cmdName = when (parsed.first.command) {
                         AdbPacket.OKAY -> "OKAY"
@@ -370,16 +385,6 @@ class AdbConnection(
                             }
                         }
                     }
-                } else {
-                    val dv = java.nio.ByteBuffer.wrap(recvBuf).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                    val command = dv.int
-                    dv.int; dv.int; dv.int; dv.int
-                    val magic = dv.int
-                    if (magic != (command xor -1)) {
-                        recvBuf = recvBuf.copyOfRange(1, recvBuf.size)
-                    } else {
-                        break
-                    }
                 }
             }
         }
@@ -514,19 +519,12 @@ class AdbConnection(
     /** 同步读取一个完整 ADB 报文（仅 TcpChannel 可用），用于初始握手阶段。 */
     private fun readPacketSync(): AdbPacket? {
         val tcp = channel as? TcpChannel ?: return null
-        val header = tcp.readDirect(24) ?: return null
-        val dv = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-        val command = dv.int
-        val arg0 = dv.int
-        val arg1 = dv.int
-        val len = dv.int
-        dv.int // checksum
-        val magic = dv.int
-        if (magic != (command xor -1)) return null
-        // 对端声明的长度必须先校验再分配，避免异常对端触发超大内存分配
-        if (len < 0 || len > MAX_PAYLOAD_LIMIT) return null
-        val payload = if (len > 0) tcp.readDirect(len) ?: return null else ByteArray(0)
-        return AdbPacket(command, arg0, arg1, payload)
+        val bytes = tcp.readDirect(AdbPacket.HEADER_SIZE) ?: return null
+        val header = requireNotNull(AdbPacket.readHeader(bytes, negotiatedMaxPayload))
+        val payload = if (header.length == 0) ByteArray(0) else {
+            tcp.readDirect(header.length) ?: throw java.io.EOFException("Incomplete ADB handshake packet")
+        }
+        return header.packet(payload)
     }
 
     fun connect(): Boolean {
@@ -541,7 +539,14 @@ class AdbConnection(
         doSendCnxn(sendCount)
 
         // 首次报文同步读取，避免 TLS 前并发读线程问题
-        val firstPkt = readPacketSync()
+        val firstPkt = try {
+            readPacketSync()
+        } catch (e: java.io.IOException) {
+            onDebugLog("[ADB handshake] ${e.message}")
+            disconnect()
+            return false
+        }
+        if (disconnected.get()) return false
         if (firstPkt != null) {
             when (firstPkt.command) {
                 AdbPacket.STLS -> {
@@ -591,8 +596,9 @@ class AdbConnection(
         val deadline = System.currentTimeMillis() + AUTH_TIMEOUT_MS
         var lastSendTime = System.currentTimeMillis()
         sendCount = 1
-        while (System.currentTimeMillis() < deadline) {
+        while (!disconnected.get() && System.currentTimeMillis() < deadline) {
             val pkt = nextPacket(500)
+            if (disconnected.get()) return false
             if (pkt == null) {
                 if (!authenticated && !sentPublicKey && System.currentTimeMillis() - lastSendTime >= RETRY_INTERVAL_MS && sendCount < 4) {
                     sendCount++

@@ -46,7 +46,15 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: gradle connectedDebugAndroidTest -PinstrumentedTestAbi=x86_64 --no-daemon --stacktrace
+          script: gradle :app:createDebugAndroidTestCoverageReport -PinstrumentedTestAbi=x86_64 -PandroidTestCoverage=true --no-daemon --stacktrace
+
+      - name: Upload Android coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-coverage
+          path: app/build/reports/coverage/**
+          if-no-files-found: warn
 
       - name: Upload instrumented test report
         if: always()

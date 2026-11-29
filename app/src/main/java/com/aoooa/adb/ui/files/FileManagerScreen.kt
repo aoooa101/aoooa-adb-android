@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aoooa.adb.AdbManager
+import com.aoooa.adb.files.FilePermissions
 import com.aoooa.adb.files.RemoteEntry
 import com.aoooa.adb.files.RemoteFiles
 import com.aoooa.adb.adb.shell
@@ -47,6 +48,7 @@ import com.aoooa.adb.ui.CommandResultDialog
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
 import com.aoooa.adb.ui.i18n.emptyFilePreview
+import com.aoooa.adb.ui.i18n.filePermissions
 import com.aoooa.adb.ui.DirectoryListing
 import com.aoooa.adb.ui.preview.decodePreviewBitmap
 import kotlinx.coroutines.CancellationException
@@ -94,6 +96,8 @@ private fun getFileVisuals(entry: RemoteEntry): Pair<ImageVector, Color> {
     }
 }
 
+private data class FilePropertyDetails(val entry: RemoteEntry, val raw: String, val permissions: FilePermissions?)
+
 /** 文件管理界面：支持目录浏览、搜索、文本与图片预览、脚本执行、属性与传输。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,6 +111,9 @@ fun FileManagerScreen(
     val fastboot by AdbManager.isFastbootMode
     val connection = AdbManager.connection
     val files = remember(connection) { connection?.let { RemoteFiles(it) } }
+    val permissionLabels = s.filePermissions
+    var permissionEntry by remember(files, connected, fastboot) { mutableStateOf<RemoteEntry?>(null) }
+    var propertyDetails by remember(files, connected, fastboot) { mutableStateOf<FilePropertyDetails?>(null) }
 
     val cache = connection?.managerCache?.takeIf { connected && !fastboot }
     val cachedDirectory = cache?.directory?.state?.value
@@ -128,7 +135,6 @@ fun FileManagerScreen(
     var editing by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var deleteEntry by remember { mutableStateOf<RemoteEntry?>(null) }
-    var info by remember { mutableStateOf<String?>(null) }
     var pendingDownload by remember { mutableStateOf<RemoteEntry?>(null) }
     var installApkEntry by remember { mutableStateOf<RemoteEntry?>(null) }
     var runScriptEntry by remember { mutableStateOf<RemoteEntry?>(null) }
@@ -435,9 +441,15 @@ fun FileManagerScreen(
         val ext = entry.name.substringAfterLast('.', "").lowercase()
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text(entry.name) },
+            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    if (entry.isFile) {
+                        TextButton(enabled = available && !busy, onClick = {
+                            selected = null
+                            permissionEntry = entry
+                        }) { Text(permissionLabels.permissions) }
+                    }
                     // APK 快捷安装入口
                     if (entry.isFile && ext == "apk") {
                         TextButton(onClick = {
@@ -492,7 +504,18 @@ fun FileManagerScreen(
                     TextButton(onClick = {
                         selected = null
                         runOperation(s.fileActionProperties) {
-                            info = withContext(Dispatchers.IO) { requireNotNull(files).properties(entry) }
+                            propertyDetails = withContext(Dispatchers.IO) {
+                                val remote = requireNotNull(files)
+                                val raw = remote.properties(entry)
+                                val permissions = try {
+                                    remote.permissions(entry)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                FilePropertyDetails(entry, raw, permissions)
+                            }
                         }
                     }) {
                         Text(s.fileActionProperties)
@@ -704,15 +727,29 @@ fun FileManagerScreen(
         }
     }
 
+    permissionEntry?.let { entry ->
+        if (available && files != null) {
+            key(entry, files) { FilePermissionsDialog(s, entry, files) { permissionEntry = null } }
+        }
+    }
+
     // 属性查看弹窗（带格式化大小与原始精确字节数对比）
-    info?.let { details ->
-        val target = selected
+    propertyDetails?.let { details ->
+        val target = details.entry
         AlertDialog(
-            onDismissRequest = { info = null },
+            onDismissRequest = { propertyDetails = null },
             title = { Text(s.fileActionProperties) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (target != null && target.isFile) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    details.permissions?.let { permissions ->
+                        Text(permissionLabels.field(permissionLabels.permissions, permissions.label))
+                        Text(permissionLabels.field(permissionLabels.owner, permissions.owner.label))
+                        Text(permissionLabels.field(permissionLabels.group, permissions.group.label))
+                    }
+                    if (target.isFile) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -727,17 +764,14 @@ fun FileManagerScreen(
                         }
                     }
                     Text(
-                        text = details,
+                        text = details.raw,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .heightIn(max = 300.dp)
-                            .verticalScroll(rememberScrollState())
+                        fontSize = 12.sp
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { info = null }) { Text(s.close) }
+                TextButton(onClick = { propertyDetails = null }) { Text(s.close) }
             }
         )
     }

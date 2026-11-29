@@ -9,6 +9,50 @@ data class RemoteEntry(val name: String, val path: String, val mode: String, val
     val isFile: Boolean get() = mode.startsWith("-")
 }
 
+private const val MAX_FILE_ID = 4294967294L
+
+internal data class FileIdentity(val id: Long, val name: String) {
+    val hasName: Boolean get() = name.isNotBlank() && name != "UNKNOWN" && name != "?" && name != id.toString()
+    val label: String get() = if (hasName) "$name ($id)" else id.toString()
+}
+
+internal data class FilePermissions(
+    val mode: Int,
+    val owner: FileIdentity,
+    val group: FileIdentity,
+    val flags: String,
+    val device: String,
+    val inode: String
+) {
+    val label: String get() = "${mode.toString(8).padStart(4, '0')} (${flags.drop(1)})"
+    fun sameFile(other: FilePermissions): Boolean = device == other.device && inode == other.inode
+}
+
+internal enum class FilePermissionKind { OWNER, GROUP, MODE }
+
+internal enum class FilePermissionOutcome {
+    UNCHANGED, VERIFIED, FAILED, UNVERIFIED;
+
+    companion object {
+        fun fromCommand(exitCode: Int?, matches: Boolean): FilePermissionOutcome = when {
+            exitCode == null -> UNVERIFIED
+            exitCode != 0 -> FAILED
+            matches -> VERIFIED
+            else -> UNVERIFIED
+        }
+    }
+}
+
+internal data class FilePermissionChange(
+    val observed: FilePermissions?,
+    val outcome: FilePermissionOutcome = FilePermissionOutcome.UNVERIFIED,
+    val rawError: String? = null
+)
+
+internal class FilePermissionReadException(message: String?) : IllegalStateException(message)
+
+private data class PermissionCommandResult(val output: String, val exitCode: Int?)
+
 /** 远端文件操作，所有路径均作为单个 shell 参数传入。 */
 class RemoteFiles(connection: AdbConnection) {
     val client = DeviceFileClient(connection)
@@ -158,6 +202,101 @@ class RemoteFiles(connection: AdbConnection) {
     }
 
     fun properties(entry: RemoteEntry): String = checked("stat -- ${quote(entry.path)}")
+
+    internal fun permissions(entry: RemoteEntry): FilePermissions {
+        val target = quote(normalize(entry.path))
+        val format = "'%a|%u|%g|%U|%G|%A|%d|%i'"
+        val result = permissionCommand("if command -v stat >/dev/null 2>&1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi")
+        if (result.exitCode != 0) throw FilePermissionReadException(result.output.takeIf { it.isNotBlank() })
+        val parts = result.output.trimEnd('\r', '\n').split('|')
+        val mode = parts.getOrNull(0)?.toIntOrNull(8)?.takeIf { it in 0..0xFFF }
+        val uid = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }
+        val gid = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }
+        if (parts.size != 8 || mode == null || uid == null || gid == null || parts[5].length < 10) {
+            throw FilePermissionReadException(null)
+        }
+        return FilePermissions(mode, FileIdentity(uid, parts[3]), FileIdentity(gid, parts[4]), parts[5], parts[6], parts[7])
+    }
+
+    internal fun permissionCandidates(kind: FilePermissionKind, current: FileIdentity): List<FileIdentity> {
+        require(kind != FilePermissionKind.MODE)
+        val database = if (kind == FilePermissionKind.OWNER) "passwd" else "group"
+        val processIds = if (kind == FilePermissionKind.OWNER) "id -u" else "id -G"
+        val raw = permissionCommand(
+            "if command -v getent >/dev/null 2>&1; then getent $database 2>/dev/null; fi; " +
+                "for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do " +
+                "if [ -r \"\$f\" ]; then cat \"\$f\" 2>/dev/null; printf '\\n'; fi; done; " +
+                "printf '\\n'; $processIds 2>/dev/null; true"
+        ).output
+        val candidates = linkedMapOf(current.id to current)
+        fun add(id: Long?, name: String) {
+            if (id == null || id !in 0..MAX_FILE_ID) return
+            if (candidates[id]?.hasName != true) candidates[id] = FileIdentity(id, name)
+        }
+        raw.lineSequence().forEach { line ->
+            val fields = line.split(':', limit = 4)
+            if (fields.size >= 3) {
+                add(fields[2].toLongOrNull(), fields[0])
+            } else {
+                line.trim().split(' ').forEach { add(it.toLongOrNull(), "") }
+            }
+        }
+        return candidates.values.sortedWith(compareBy<FileIdentity> { it.id != current.id }.thenBy { it.id })
+    }
+
+    internal fun changePermission(entry: RemoteEntry, expected: FilePermissions, kind: FilePermissionKind, value: Long): FilePermissionChange {
+        require(entry.isFile && expected.flags.startsWith('-'))
+        val before = permissions(entry)
+        if (!before.sameFile(expected) || !before.flags.startsWith('-')) return FilePermissionChange(null)
+        val target = quote(normalize(entry.path))
+        val tool = when (kind) {
+            FilePermissionKind.OWNER -> "chown"
+            FilePermissionKind.GROUP -> "chgrp"
+            FilePermissionKind.MODE -> "chmod"
+        }
+        val argument = if (kind == FilePermissionKind.MODE) {
+            require(value in 0L..0x1FFL)
+            (before.mode and 0xE00 or value.toInt()).toString(8).padStart(4, '0')
+        } else {
+            require(value in 0..MAX_FILE_ID)
+            value.toString()
+        }
+        val requestedMode = if (kind == FilePermissionKind.MODE) argument.toInt(8) else null
+        fun matches(snapshot: FilePermissions?): Boolean = when (kind) {
+            FilePermissionKind.OWNER -> snapshot?.owner?.id == value
+            FilePermissionKind.GROUP -> snapshot?.group?.id == value
+            FilePermissionKind.MODE -> snapshot != null && snapshot.mode == requestedMode
+        }
+        if (matches(before)) return FilePermissionChange(before, FilePermissionOutcome.UNCHANGED)
+
+        val mutation = try {
+            permissionCommand("if [ -f $target ] && [ ! -L $target ]; then " +
+                "if command -v $tool >/dev/null 2>&1; then $tool $argument -- $target; else toybox $tool $argument -- $target; fi; " +
+                "else false; fi")
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val after = try {
+            permissions(entry).takeIf { it.sameFile(before) && it.flags.startsWith('-') }
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val outcome = FilePermissionOutcome.fromCommand(mutation?.exitCode, matches(after))
+        val rawError = if (outcome == FilePermissionOutcome.FAILED) mutation?.output?.takeIf { it.isNotBlank() } else null
+        return FilePermissionChange(after, outcome, rawError)
+    }
+
+    private fun permissionCommand(command: String): PermissionCommandResult {
+        val marker = "__PERMISSIONS_${UUID.randomUUID().toString().replace("-", "")}__"
+        val raw = client.exec("{ $command; } 2>&1; rc=\$?; printf '\\n$marker%s\\n' \"\$rc\"")
+        val offset = raw.lastIndexOf("\n$marker")
+        if (offset < 0) return PermissionCommandResult(raw, null)
+        return PermissionCommandResult(raw.substring(0, offset), raw.substring(offset + marker.length + 1).trim().toIntOrNull())
+    }
 
     /** 安全读取文本文件内容（默认最多读取前 128KB 避免超大文件造成内存压力） */
     fun readText(path: String, maxBytes: Int = 131072): String {

@@ -137,7 +137,7 @@ fun AoooaAdbApp(
                     AlertDialog(
                         onDismissRequest = {},
                         title = { Text(s.disclaimerTitle) },
-                        text = { Text(s.disclaimerContent) },
+                        text = { ScrollableDialogText(s.disclaimerContent) },
                         confirmButton = {
                             Button(onClick = {
                                 Prefs.hasAgreedDisclaimer = true
@@ -334,7 +334,10 @@ fun MainScreen(
             },
             title = { Text(s.fastbootExperimentalTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(s.fastbootExperimentalMessage)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

@@ -76,10 +76,12 @@ object AdbPairing {
                 rawSocket = Socket()
                 rawSocket.connect(InetSocketAddress(host, port), 8000)
                 rawSocket.tcpNoDelay = true
+                rawSocket.soTimeout = 15_000
 
                 sslSocket = sslContext.socketFactory.createSocket(rawSocket, host, port, true) as SSLSocket
                 sslSocket.enabledProtocols = arrayOf("TLSv1.3")
                 sslSocket.useClientMode = true
+                sslSocket.soTimeout = rawSocket.soTimeout
                 sslSocket.startHandshake()
 
                 AdbManager.debugLog("TLS 握手完成，正在导出通道绑定密钥 (EKM)...")
@@ -136,12 +138,10 @@ object AdbPairing {
 
                 // 读取被控端返回的加密 PeerInfo
                 val (respType, respEnc) = readPacket(inStream)
-                if (respType == TYPE_PEER_INFO && respEnc.isNotEmpty()) {
-                    val decNonce = ByteArray(12)
-                    ByteBuffer.wrap(decNonce).order(ByteOrder.LITTLE_ENDIAN).putLong(0L)
+                verifyPeerInfo(respType, respEnc, I18n.current) {
                     val cipherDec = Cipher.getInstance("AES/GCM/NoPadding")
-                    cipherDec.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, decNonce))
-                    cipherDec.doFinal(respEnc)
+                    cipherDec.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, ByteArray(12)))
+                    cipherDec.doFinal(it)
                 }
 
                 AdbManager.log(I18n.current.logPairingSuccess)
@@ -210,6 +210,19 @@ object AdbPairing {
         }.start()
     }
 
+    /** 校验对端加密回复及解密后的固定长度设备身份。 */
+    internal fun verifyPeerInfo(
+        type: Byte,
+        encrypted: ByteArray,
+        strings: com.aoooa.adb.ui.i18n.Strings,
+        decrypt: (ByteArray) -> ByteArray
+    ) {
+        check(type == TYPE_PEER_INFO && encrypted.isNotEmpty()) { strings.logPairingFailed }
+        val peer = decrypt(encrypted)
+        check(peer.size == PEER_INFO_SIZE) { String.format(strings.pairInvalidLength, peer.size) }
+        check(peer[0] == 1.toByte()) { strings.logPairingFailed }
+    }
+
     private fun writePacket(out: DataOutputStream, type: Byte, payload: ByteArray) {
         out.writeByte(HEADER_VERSION.toInt())
         out.writeByte(type.toInt())
@@ -225,7 +238,7 @@ object AdbPairing {
         }
         val type = inStream.readByte()
         val len = inStream.readInt()
-        if (len < 0 || len > PEER_INFO_SIZE * 2) {
+        if (len <= 0 || len > PEER_INFO_SIZE * 2) {
             throw IllegalStateException(String.format(I18n.current.pairInvalidLength, len))
         }
         val payload = ByteArray(len)

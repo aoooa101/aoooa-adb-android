@@ -58,6 +58,34 @@ class InteractiveCompatibilityTest {
         } finally { conn.disconnect() }
     }
 
+    @Test
+    fun incompleteHeaderKeepsConnectionButOversizedPacketClosesIt() {
+        lateinit var conn: AdbConnection
+        var closes = 0
+        var failures = 0
+        val peer = object : Channel {
+            override fun send(data: ByteArray): Boolean {
+                if (AdbPacket.tryParse(data)?.first?.command == AdbPacket.CNXN) {
+                    conn.onData(AdbPacket(AdbPacket.CNXN, 0x01000000, 4096).toBytes())
+                }
+                return true
+            }
+            override fun close() { closes++ }
+        }
+        conn = AdbConnection(peer)
+        conn.onProtocolError = { failures++ }
+        try {
+            assertTrue(conn.connect())
+            val oversized = AdbPacket(AdbPacket.WRTE, 1, 2, ByteArray(4097)).toBytes()
+            conn.onData(oversized.copyOf(23))
+            assertTrue(conn.isAuthenticated)
+            conn.onData(oversized.copyOfRange(23, 24))
+            assertFalse(conn.isAuthenticated)
+            assertEquals(1, closes)
+            assertEquals(1, failures)
+        } finally { conn.disconnect() }
+    }
+
     @Test fun missingFeaturesUsesLegacyShell() = verify("device::ro.product.model=test", false)
     @Test fun unknownFeaturesUseLegacyShell() = verify("device::features=vendor_only\u0000", false)
     @Test fun advertisedShellV2UsesFramedShell() = verify("device::features=vendor_only,shell_v2\u0000", true)

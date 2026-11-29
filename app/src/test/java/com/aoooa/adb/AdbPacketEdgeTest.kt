@@ -113,6 +113,16 @@ class AdbPacketEdgeTest {
     }
 
     @Test
+    fun headerValidationDistinguishesIncompleteFromInvalid() {
+        val header = buildHeader(AdbPacket.WRTE, 1, 2, 4097)
+        assertNull(AdbPacket.readHeader(header.copyOf(23), 4096))
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { AdbPacket.readHeader(header, 4096) }
+        assertEquals(4097, requireNotNull(AdbPacket.readHeader(header, 8192)).length)
+        header[23] = 0
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { AdbPacket.readHeader(header, 8192) }
+    }
+
+    @Test
     fun testHeaderOnlyBelowMinimumSize() {
         assertNull(AdbPacket.tryParse(ByteArray(23)))
         assertNull(AdbPacket.tryParse(ByteArray(0)))

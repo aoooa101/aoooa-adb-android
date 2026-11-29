@@ -15,6 +15,18 @@ import org.junit.Test
  */
 class RemoteFilesTest {
 
+    @Test
+    fun permissionChangeRequiresSuccessfulExitAndMatchingReadback() {
+        val outcome = com.aoooa.adb.files.FilePermissionOutcome.Companion::fromCommand
+        val verified = com.aoooa.adb.files.FilePermissionOutcome.VERIFIED
+        val failed = com.aoooa.adb.files.FilePermissionOutcome.FAILED
+        val unverified = com.aoooa.adb.files.FilePermissionOutcome.UNVERIFIED
+        assertEquals(verified, outcome(0, true))
+        assertEquals(failed, outcome(1, true))
+        assertEquals(unverified, outcome(null, true))
+        assertEquals(unverified, outcome(0, false))
+    }
+
     // ---- quote：shell 单引号转义（防注入） ----
 
     @Test

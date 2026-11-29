@@ -35,7 +35,15 @@ jobs:
 
       # --continue：单元测试失败时仍继续执行 Lint，便于一次拿到全部结果
       - name: Run unit tests and Android Lint
-        run: gradle testDebugUnitTest lintDebug compileDebugAndroidTestKotlin --no-daemon --continue --stacktrace
+        run: gradle :app:createDebugUnitTestCoverageReport lintDebug compileDebugAndroidTestKotlin -PunitTestCoverage=true --no-daemon --continue --stacktrace
+
+      - name: Upload JVM coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-coverage
+          path: app/build/reports/coverage/**
+          if-no-files-found: warn
 
       - name: Summarize JVM test results
         if: always()

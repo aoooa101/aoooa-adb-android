@@ -90,6 +90,8 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            enableUnitTestCoverage = providers.gradleProperty("unitTestCoverage").orNull == "true"
+            enableAndroidTestCoverage = providers.gradleProperty("androidTestCoverage").orNull == "true"
             if (signingConfigs.getByName("release").storeFile != null) {
                 signingConfig = signingConfigs.getByName("release")
             }

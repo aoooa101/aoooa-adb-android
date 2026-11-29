@@ -69,6 +69,11 @@ object AdbManager {
     val legacyTerminal = mutableStateOf(false)
 
     private fun observeTerminalMode(conn: AdbConnection) {
+        conn.onProtocolError = {
+            mainHandler.post {
+                if (connection === conn) disconnect()
+            }
+        }
         conn.onInteractiveModeChanged = { legacy ->
             if (connection === conn) {
                 legacyTerminal.value = legacy == true
@@ -241,7 +246,7 @@ object AdbManager {
 
                 // 握手期间可能已执行断开或发起新连接，此时不得提交连接成功状态
                 val committed = synchronized(this) {
-                    if (connectGeneration.get() != generation) {
+                    if (connectGeneration.get() != generation || !conn.isAuthenticated) {
                         false
                     } else {
                         connected.value = true
@@ -353,7 +358,7 @@ object AdbManager {
 
                 // 握手期间可能已执行断开或发起新连接，此时不得提交连接成功状态
                 val committed = synchronized(this) {
-                    if (connectGeneration.get() != generation) {
+                    if (connectGeneration.get() != generation || !conn.isAuthenticated) {
                         false
                     } else {
                         connected.value = true
@@ -509,7 +514,7 @@ object AdbManager {
     }
 
     fun pair(host: String, port: Int, code: String) {
-        log(String.format(I18n.current.logPairingStart, host, port, code))
+        log(String.format(I18n.current.logPairingStart, host, port))
         if (port <= 0 || code.length != 6) {
             log(I18n.current.logPairingFailed)
             return
