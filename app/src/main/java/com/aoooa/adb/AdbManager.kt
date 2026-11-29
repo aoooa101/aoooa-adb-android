@@ -18,6 +18,7 @@ import com.aoooa.adb.bridge.TcpChannel
 import com.aoooa.adb.bridge.UsbChannel
 import com.aoooa.adb.model.TerminalLine
 import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.logWirelessConnectionTimeout
 import com.aoooa.adb.util.RamInfo
 import com.aoooa.adb.util.SizeFormat
 import java.io.File
@@ -378,6 +379,10 @@ object AdbManager {
                 loadDeviceInfo(conn)
                 log(I18n.current.logConnected)
                 ensureInteractiveShell()
+            } catch (e: java.net.SocketTimeoutException) {
+                log(I18n.current.logWirelessConnectionTimeout)
+                debugLog("TCP 连接超时: ${e.message}")
+                releaseConnectionResources(ch, conn)
             } catch (e: Exception) {
                 log("${I18n.current.logTcpFailed}: ${e.message}")
                 debugLog("TCP 连接异常栈: ${e.stackTraceToString()}")
@@ -521,13 +526,7 @@ object AdbManager {
         }
         val ctx = appContext
         if (ctx != null) {
-            com.aoooa.adb.pairing.AdbPairing.pair(ctx, host, port, code) { success ->
-                if (success) {
-                    log(I18n.current.logPairingSuccess)
-                } else {
-                    log(I18n.current.logPairingFailed)
-                }
-            }
+            com.aoooa.adb.pairing.AdbPairing.pair(ctx, host, port, code) {}
         }
     }
 

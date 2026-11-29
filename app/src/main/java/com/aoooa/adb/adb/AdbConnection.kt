@@ -541,6 +541,8 @@ class AdbConnection(
         // 首次报文同步读取，避免 TLS 前并发读线程问题
         val firstPkt = try {
             readPacketSync()
+        } catch (e: java.net.SocketTimeoutException) {
+            throw e
         } catch (e: java.io.IOException) {
             onDebugLog("[ADB handshake] ${e.message}")
             disconnect()
@@ -653,6 +655,8 @@ class AdbConnection(
                 }
             }
         }
+        if (disconnected.get()) return false
+        if (channel is TcpChannel) throw java.net.SocketTimeoutException("ADB authentication timed out")
         onLog(I18n.current.logAuthTimeout)
         return false
     }

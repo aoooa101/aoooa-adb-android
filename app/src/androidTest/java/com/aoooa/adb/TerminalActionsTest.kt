@@ -99,7 +99,7 @@ class TerminalActionsTest {
     }
 
     private fun openActions() {
-        compose.onNodeWithContentDescription(strings.menuTitle).performClick()
+        compose.onNodeWithContentDescription(strings.terminalMoreOptions).performClick()
     }
 
     private fun assertOwnClipboard(expected: String) {
@@ -152,6 +152,6 @@ class TerminalActionsTest {
     @Test fun logSettingsRemainsAvailableBesideMenu() {
         show(TerminalMode.LOG)
         compose.onNodeWithContentDescription(strings.logSettingsCd).assertIsDisplayed()
-        compose.onNodeWithContentDescription(strings.menuTitle).assertIsDisplayed()
+        compose.onNodeWithContentDescription(strings.terminalMoreOptions).assertIsDisplayed()
     }
 }
