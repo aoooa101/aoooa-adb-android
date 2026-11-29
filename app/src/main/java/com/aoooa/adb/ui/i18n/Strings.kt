@@ -867,6 +867,12 @@ class Strings {
 
 }
 
+internal val Strings.logWirelessConnectionTimeout: String
+    get() = if (this === I18n.zh) "无线连接超时，请检查网络与端口" else "Wireless connection timed out. Check the network and port."
+
+internal val Strings.logWirelessPairingTimeout: String
+    get() = if (this === I18n.zh) "无线配对超时，请重新打开设备的配对界面后重试" else "Wireless pairing timed out. Reopen the pairing screen and try again."
+
 object I18n {
     val current: Strings get() = if (Prefs.lang == "zh") zh else en
     val strings: Strings get() = current

@@ -76,6 +76,9 @@ class TcpChannel(
         } catch (e: Exception) {
             onStatus("tcp_connect_error: $host:$port -> ${e.javaClass.simpleName}: ${e.message}")
             close()
+            if (e is java.net.SocketTimeoutException) throw e
+            val timeout = e.cause as? java.net.SocketTimeoutException
+            if (timeout != null) throw timeout
             false
         }
     }
@@ -94,6 +97,8 @@ class TcpChannel(
                 offset += n
             }
             buf
+        } catch (e: java.net.SocketTimeoutException) {
+            throw e
         } catch (e: Exception) {
             null
         }
@@ -146,8 +151,11 @@ class TcpChannel(
             onLog("[TLS] TLS 1.3 安全通道建立完成 (Cipher: ${sslSocket.session.cipherSuite})")
             true
         } catch (e: Exception) {
-            onLog("TLS 升级失败: ${e.message}")
             close()
+            if (e is java.net.SocketTimeoutException) throw e
+            val timeout = e.cause as? java.net.SocketTimeoutException
+            if (timeout != null) throw timeout
+            onLog("TLS 升级失败: ${e.message}")
             false
         }
     }

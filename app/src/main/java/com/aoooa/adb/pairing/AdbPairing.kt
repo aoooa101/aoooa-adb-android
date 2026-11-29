@@ -5,6 +5,7 @@ import com.aoooa.adb.AdbManager
 import com.aoooa.adb.adb.AdbCrypto
 import com.aoooa.adb.adb.ConnectPortRegistry
 import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.logWirelessPairingTimeout
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
@@ -201,8 +202,13 @@ object AdbPairing {
                 }
                 onComplete(true)
             } catch (e: Exception) {
-                AdbManager.log("${I18n.current.logPairingFailed}: ${e.message}")
-                PairingService.updateNotificationError(context, "${I18n.current.logPairingFailed}: ${e.message}")
+                val message = if (e is java.net.SocketTimeoutException || e.cause is java.net.SocketTimeoutException) {
+                    com.aoooa.adb.ui.i18n.I18n.current.logWirelessPairingTimeout
+                } else {
+                    "${I18n.current.logPairingFailed}: ${e.message}"
+                }
+                AdbManager.log(message)
+                PairingService.updateNotificationError(context, message)
                 try { sslSocket?.close() } catch (_: Exception) {}
                 try { rawSocket?.close() } catch (_: Exception) {}
                 onComplete(false)
