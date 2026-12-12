@@ -103,7 +103,7 @@ cd aoooa-adb-android
 
 1. **Fork 本仓库** 到个人 GitHub 账号。
 2. 在新分支上完成修改并编写/补充必要的单元测试。
-3. 在本地执行 `gradle test` 与 `gradle assembleDebug`，确保测试全部通过、项目正常编译。
+3. 在本地执行 `./gradlew test` 与 `./gradlew assembleDebug`，确保测试全部通过、项目正常编译。
 4. 推送分支至个人 Fork 仓库，并发起针对 `main` 分支的 **Pull Request**。
 5. 在 PR 描述中清晰说明改动背景、实现细节及验证方式。
 

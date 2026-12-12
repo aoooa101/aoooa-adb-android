@@ -35,7 +35,7 @@
 ### ZXing Core
 - Artifact: `com.google.zxing:core:3.5.4`
 - License: Apache-2.0
-- Repository: https://github.com/zxing/zxing/tree/zxing-3.5.3/core
+- Repository: https://github.com/zxing/zxing/tree/zxing-3.5.4/core
 - Description: QR code generation for wireless ADB pairing.
 
 ### Shizuku API
