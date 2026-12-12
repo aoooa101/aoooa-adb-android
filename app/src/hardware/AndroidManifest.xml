@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="aoooa-adb USB Test" tools:replace="android:label">
+        <activity android:name="com.aoooa.adb.MainActivity" tools:node="remove" />
+        <activity android:name="com.aoooa.adb.UsbGuideActivity" android:exported="false" />
+    </application>
+</manifest>
