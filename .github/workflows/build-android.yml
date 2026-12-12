@@ -41,8 +41,6 @@ jobs:
 
       - name: Set up Gradle (with caching)
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.13"
 
       - name: Decode and verify release keystore
         env:
@@ -107,7 +105,7 @@ jobs:
           echo "APP_VERSION=$APP_VER" >> "$GITHUB_ENV"
           echo "BUILD_TYPE=$BUILD_TYPE" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
-          gradle "$TASK" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          ./gradlew "$TASK" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Capture build diagnostics
         if: always()
