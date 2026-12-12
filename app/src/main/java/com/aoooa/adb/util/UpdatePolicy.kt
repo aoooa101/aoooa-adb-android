@@ -6,20 +6,13 @@ internal object UpdatePolicy {
      * 返回 >0 表示 remote > local；=0 表示 remote == local；<0 表示 remote < local
      */
     fun compareVersions(remote: String, local: String): Int {
-        if (remote.isBlank() && local.isBlank()) return 0
-        if (remote.isBlank()) return -1
-        if (local.isBlank()) return 1
-        try {
-            val rParts = remote.split(".").mapNotNull { it.toIntOrNull() }
-            val lParts = local.split(".").mapNotNull { it.toIntOrNull() }
-            val maxLen = maxOf(rParts.size, lParts.size)
-            for (i in 0 until maxLen) {
-                val r = rParts.getOrElse(i) { 0 }
-                val l = lParts.getOrElse(i) { 0 }
-                if (r != l) return r.compareTo(l)
-            }
-        } catch (_: Exception) {}
-        return 0
+        val r = SemanticVersion.parse(remote)
+        val l = SemanticVersion.parse(local)
+        return when {
+            r == null -> if (l == null) 0 else -1
+            l == null -> 1
+            else -> r.compareTo(l)
+        }
     }
 
     /**
@@ -36,7 +29,9 @@ internal object UpdatePolicy {
         remoteHash: String?,
         localHash: String?
     ): Boolean {
-        val cmp = compareVersions(remoteVer, currentVersion)
+        val remote = SemanticVersion.parse(remoteVer) ?: return false
+        val local = SemanticVersion.parse(currentVersion) ?: return false
+        val cmp = remote.compareTo(local)
         val hasBothHashes = !remoteHash.isNullOrBlank() && !localHash.isNullOrBlank()
         if (hasBothHashes) {
             if (remoteHash.equals(localHash, ignoreCase = true)) return false

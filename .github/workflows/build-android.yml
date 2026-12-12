@@ -13,20 +13,69 @@ on:
   workflow_dispatch:
     inputs:
       buildType:
-        description: "debug or release"
+        description: "debug, release or ARM hardware tests"
         type: choice
-        options: [ debug, release ]
+        options: [ debug, release, hardware ]
         default: release
 
 permissions:
   contents: write
 
 concurrency:
-  group: android-build-${{ github.ref }}
+  group: android-build-${{ github.ref }}-${{ inputs.buildType == 'hardware' && 'hardware' || 'normal' }}
   cancel-in-progress: true
 
 jobs:
+  hardware:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/dev') || (github.event_name == 'workflow_dispatch' && inputs.buildType == 'hardware')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build ARM instrumentation pair
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PusbHardwareTest=true --no-daemon --stacktrace
+          shopt -s nullglob
+          target=(app/build/outputs/apk/debug/*.apk)
+          tests=(app/build/outputs/apk/androidTest/debug/*.apk)
+          [[ ${#target[@]} == 1 && ${#tests[@]} == 1 ]]
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          [[ "$("$analyzer" manifest application-id "${target[0]}")" == com.aoooa.adb.hardwaretest ]]
+          [[ "$("$analyzer" manifest application-id "${tests[0]}")" == com.aoooa.adb.hardwaretest.test ]]
+          "$analyzer" manifest print "${tests[0]}" > "$RUNNER_TEMP/usb-test-manifest.xml"
+          grep -Fq 'android:targetPackage="com.aoooa.adb.hardwaretest"' "$RUNNER_TEMP/usb-test-manifest.xml"
+          pkg=com/aoooa/adb/bridge
+          mkdir -p "usb-kit/classes/$pkg" "usb-kit/src/$pkg"
+          classes=(app/build/tmp/kotlin-classes/debug/"$pkg"/UsbChannel*.class)
+          [[ -f "app/build/tmp/kotlin-classes/debug/$pkg/UsbChannel.class" ]]
+          cp "${classes[@]}" "usb-kit/classes/$pkg/"
+          cp "app/src/main/java/$pkg/UsbChannel.kt" "usb-kit/src/$pkg/"
+          cat > usb-kit/report.txt <<'EOF'
+          仅统计 UsbChannel。将同一批次的 usb.ec 和 JaCoCo CLI 的 jacococli.jar 放入解压目录，用 Java 17 运行：
+          java -jar jacococli.jar report usb.ec --classfiles classes --sourcefiles src --encoding UTF-8 --html usb-report --xml usb-report.xml
+          打开 usb-report/index.html。若出现 classes do not match，请核对 commit.txt 和实际安装的测试包批次，不要合并错配数据。
+          EOF
+          cp "${target[0]}" usb-kit/hardware-debug.apk
+          cp "${tests[0]}" usb-kit/hardware-test.apk
+          cp docs/usb-hardware.md usb-kit/
+          echo "$GITHUB_SHA" > usb-kit/commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: usb-hardware-${{ github.run_number }}
+          retention-days: 7
+          path: usb-kit/
+          if-no-files-found: error
+
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.buildType != 'hardware'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -41,8 +90,6 @@ jobs:
 
       - name: Set up Gradle (with caching)
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.13"
 
       - name: Decode and verify release keystore
         env:
@@ -104,10 +151,13 @@ jobs:
               ;;
             *) echo "Invalid build type"; exit 1 ;;
           esac
+          IS_PRE=false
+          if [[ "$BUILD_TYPE" == debug || "${APP_VER%%+*}" == *-* ]]; then IS_PRE=true; fi
+          echo "IS_PRERELEASE=$IS_PRE" >> "$GITHUB_ENV"
           echo "APP_VERSION=$APP_VER" >> "$GITHUB_ENV"
           echo "BUILD_TYPE=$BUILD_TYPE" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
-          gradle "$TASK" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+          ./gradlew "$TASK" --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: Capture build diagnostics
         if: always()
@@ -119,13 +169,31 @@ jobs:
             echo '```' >> $GITHUB_STEP_SUMMARY
           fi
 
+      - name: Check release tag and published assets
+        if: success() && github.ref == 'refs/heads/main' && env.BUILD_TYPE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          num='(0|[1-9][0-9]*)'
+          ident="($num|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          semver="^v$num[.]$num[.]$num(-$ident([.]$ident)*)?([+][0-9A-Za-z-]+([.][0-9A-Za-z-]+)*)?$"
+          [[ "$RELEASE_TAG" =~ $semver ]] || { echo '::error::Invalid release tag'; exit 1; }
+          existing=$(git ls-remote --refs origin "refs/tags/$RELEASE_TAG")
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if [[ -n "$existing" ]] || grep -Fxq -- "$RELEASE_TAG" <<< "$releases"; then
+            echo "::error::Tag or release $RELEASE_TAG already exists. Check existing assets and bump the version before publishing."
+            exit 1
+          fi
+
       # 按优先级逐步上传 Release 附件：64位 -> 32位 -> 通用全包
       - name: Upload 64-bit APK (arm64-v8a)
         uses: softprops/action-gh-release@v2
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          prerelease: ${{ env.BUILD_TYPE == 'debug' }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           name: ${{ env.RELEASE_TAG }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-arm64-v8a.apk
           fail_on_unmatched_files: false
@@ -136,7 +204,8 @@ jobs:
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          prerelease: ${{ env.BUILD_TYPE == 'debug' }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-armeabi-v7a.apk
           fail_on_unmatched_files: false
           generate_release_notes: false
@@ -146,7 +215,8 @@ jobs:
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          prerelease: ${{ env.BUILD_TYPE == 'debug' }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-universal.apk
           fail_on_unmatched_files: false
           generate_release_notes: false

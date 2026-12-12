@@ -35,10 +35,10 @@ data class PagingSession(
  * 2. 单坑位互斥存储，新命令执行立即清理释放旧缓存；
  * 3. 内置 60 秒自动销毁协程定时器，读取至最后一页时即刻主动回收。
  */
-object McpOutputCache {
+internal class McpOutputCache {
 
-    private const val DEFAULT_PAGE_SIZE = 120
-    private const val CACHE_TTL_MS = 60_000L
+    private val DEFAULT_PAGE_SIZE = 120
+    private val CACHE_TTL_MS = 60_000L
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -49,6 +49,13 @@ object McpOutputCache {
     private var expireJob: Job? = null
 
     private val lock = Any()
+    private var closed = false
+
+    /** 连接释放后禁止在途任务重建分页状态。 */
+    fun close() = synchronized(lock) {
+        closed = true
+        clearSession()
+    }
 
     /**
      * 判定输出是否需要分页暂存。
@@ -71,6 +78,7 @@ object McpOutputCache {
         )
 
         synchronized(lock) {
+            if (closed) return Pair("", false)
             expireJob?.cancel()
             activeSession = session
 

@@ -3,6 +3,7 @@ package com.aoooa.adb.mcp
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import com.aoooa.adb.AdbManager
+import com.aoooa.adb.BuildConfig
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.adb.shell
 import com.aoooa.adb.ui.i18n.I18n
@@ -18,7 +19,6 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * ADB MCP (Model Context Protocol) 独立服务实现：
@@ -49,7 +49,8 @@ object AdbMcpServer {
     private val commandMutex = Mutex()
 
     /** SSE 活跃客户端连接输出流集合 */
-    private val sseClients = CopyOnWriteArrayList<PrintWriter>()
+    private val sessions = McpSseSessions()
+    private val httpSessions = McpHttpSessions()
 
     /** 当前监听地址缓存：由启动/重启流程在 IO 线程刷新，界面只读取该状态，避免组合期枚举网卡 */
     private val cachedAddresses = mutableStateOf<List<String>>(emptyList())
@@ -159,12 +160,8 @@ object AdbMcpServer {
         serverSocket = null
 
         // 清理所有已连接的 SSE 客户端
-        sseClients.forEach {
-            try { it.close() } catch (_: Exception) {}
-        }
-        sseClients.clear()
-
-        McpOutputCache.clearSession()
+        sessions.closeAll()
+        httpSessions.clear()
 
         appContext?.let { ctx ->
             McpNotificationHelper.cancelNotification(ctx)
@@ -257,9 +254,12 @@ object AdbMcpServer {
     private class HttpRequest(
         val method: String,
         val path: String,
+        val query: String,
         val accept: String,
         val authorization: String,
-        val origin: String,
+        val origin: String?,
+        val protocol: String?,
+        val sessionId: String?,
         val contentLength: Int,
         val keepAlive: Boolean
     )
@@ -315,7 +315,9 @@ object AdbMcpServer {
 
         var accept = ""
         var authorization = ""
-        var origin = ""
+        var origin: String? = null
+        var protocol: String? = null
+        var sessionId: String? = null
         var contentLengthRaw = "0"
         var connectionHeader = ""
         var lineCount = 0
@@ -331,7 +333,9 @@ object AdbMcpServer {
                 "content-length" -> contentLengthRaw = value
                 "accept" -> accept = value
                 "authorization" -> authorization = value
-                "origin" -> origin = value
+                "origin" -> origin = if (origin == null) value else ""
+                "mcp-protocol-version" -> protocol = if (protocol == null) value else ""
+                "mcp-session-id" -> sessionId = if (sessionId == null) value else ""
                 "connection" -> connectionHeader = value
             }
         }
@@ -344,9 +348,12 @@ object AdbMcpServer {
         return HttpRequest(
             method = parts[0].uppercase(),
             path = parts[1].substringBefore("?"),
+            query = parts[1].substringAfter("?", ""),
             accept = accept,
             authorization = authorization,
             origin = origin,
+            protocol = protocol,
+            sessionId = sessionId,
             contentLength = contentLength,
             keepAlive = keepAlive
         )
@@ -363,30 +370,35 @@ object AdbMcpServer {
         socket.soTimeout = SOCKET_READ_TIMEOUT_MS
 
         socket.use { s ->
-            val input = BufferedInputStream(s.getInputStream(), 16 * 1024)
-            val printWriter = PrintWriter(
-                BufferedWriter(OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8), 8 * 1024),
-                false
-            )
-            while (true) {
-                val request = try {
-                    readHttpRequest(input)
-                } catch (e: java.net.SocketTimeoutException) {
-                    return@use
-                } catch (e: Exception) {
-                    AdbManager.debugLog("[MCP] 请求解析异常: ${e.javaClass.simpleName}: ${e.message}")
-                    return@use
-                } ?: return@use
-
-                AdbManager.debugLog("[MCP] 收到请求: ${request.method} ${request.path}")
-                val reusable = try {
-                    handleHttpRequest(request, input, printWriter, s)
-                } catch (e: Exception) {
-                    AdbManager.debugLog("[MCP] 请求处理异常: ${e.javaClass.simpleName}: ${e.message}")
+            val pages = McpOutputCache()
+            try {
+                val input = BufferedInputStream(s.getInputStream(), 16 * 1024)
+                val printWriter = PrintWriter(
+                    BufferedWriter(OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8), 8 * 1024),
                     false
+                )
+                while (true) {
+                    val request = try {
+                        readHttpRequest(input)
+                    } catch (e: java.net.SocketTimeoutException) {
+                        return@use
+                    } catch (e: Exception) {
+                        AdbManager.debugLog("[MCP] 请求解析异常: ${e.javaClass.simpleName}: ${e.message}")
+                        return@use
+                    } ?: return@use
+
+                    AdbManager.debugLog("[MCP] 收到请求: ${request.method} ${request.path}")
+                    val reusable = try {
+                        handleHttpRequest(request, input, printWriter, s, pages)
+                    } catch (e: Exception) {
+                        AdbManager.debugLog("[MCP] 请求处理异常: ${e.javaClass.simpleName}: ${e.message}")
+                        false
+                    }
+                    printWriter.flush()
+                    if (!reusable) return@use
                 }
-                printWriter.flush()
-                if (!reusable) return@use
+            } finally {
+                pages.close()
             }
         }
     }
@@ -399,7 +411,8 @@ object AdbMcpServer {
         request: HttpRequest,
         input: InputStream,
         out: PrintWriter,
-        socket: Socket
+        socket: Socket,
+        httpPages: McpOutputCache
     ): Boolean {
         val method = request.method
         val path = request.path
@@ -407,20 +420,13 @@ object AdbMcpServer {
         // 未消费请求体时不能复用连接，否则残留字节会被当作下一条请求解析
         val reusableWhenBodyEmpty = keepAlive && request.contentLength == 0
 
-        // 1. OPTIONS 预检请求直接放行并附带 CORS 标头
+        if (!McpProtocol.acceptsOrigin(request.origin)) {
+            sendHttpResponse(out, 403, "Forbidden", "text/plain", "Origin rejected", false)
+            return false
+        }
         if (method == "OPTIONS") {
             sendHttpOptionsResponse(out, keepAlive)
             return reusableWhenBodyEmpty
-        }
-
-        // 2. 防御 DNS Rebinding：未开启 Token 鉴权时拦截非受信任来源
-        if (!Prefs.mcpAuthEnabled && request.origin.isNotEmpty()) {
-            val isLocalOrigin = McpOriginGuard.isTrustedLocalOrigin(request.origin)
-            if (!isLocalOrigin && !Prefs.mcpAllowLan) {
-                AdbManager.debugLog("[MCP] 安全拦截非本地 Origin 请求: ${request.origin}")
-                sendHttpResponse(out, 403, "Forbidden", "text/plain", "Cross-origin request blocked by security rule", keepAlive)
-                return reusableWhenBodyEmpty
-            }
         }
 
         // 3. 标准 Bearer 鉴权校验（基于 MCP 官方 OAuth 2.1 / RFC 6750 规范）
@@ -432,7 +438,36 @@ object AdbMcpServer {
             }
         }
 
+        if (!McpProtocol.acceptsHeader(request.protocol)) {
+            sendHttpResponse(out, 400, "Bad Request", "text/plain", "Unsupported MCP-Protocol-Version", false)
+            return false
+        }
+        val httpSession = request.sessionId?.let { id ->
+            if (path != "/mcp" && path != "/" || !Prefs.mcpEnableHttp) {
+                sendHttpResponse(out, 404, "Not Found", "text/plain", "Unknown session", false)
+                return false
+            }
+            val entry = httpSessions.lookup(id)
+            if (entry == null) {
+                sendHttpResponse(out, 404, "Not Found", "text/plain", "Expired session", false)
+                return false
+            }
+            if (request.protocol != null && request.protocol != entry.version) {
+                sendHttpResponse(out, 400, "Bad Request", "text/plain", "Protocol mismatch", false)
+                return false
+            }
+            entry
+        }
+        if (method == "DELETE" && httpSession != null) {
+            httpSessions.remove(httpSession.id)
+            sendHttpResponse(out, 200, "OK", "text/plain", "", false)
+            return false
+        }
         if (method == "GET") {
+            if (McpProtocol.postOnly(path, request.protocol ?: httpSession?.version)) {
+                sendHttpResponse(out, 405, "Method Not Allowed", "text/plain", "Use POST for MCP requests", false)
+                return false
+            }
             val isSseRequest = request.accept.contains("text/event-stream") || path == "/sse" ||
                 (path == "/mcp" && request.accept.contains("text/event-stream"))
             if (isSseRequest) {
@@ -454,16 +489,14 @@ object AdbMcpServer {
         }
 
         if (method == "POST") {
-            val isSseMessagePost = path == "/messages" || (sseClients.isNotEmpty() && Prefs.mcpEnableSse)
-            if (!isSseMessagePost && !Prefs.mcpEnableHttp) {
-                AdbManager.debugLog("[MCP] HTTP 请求被拒: 当前已关闭独立 HTTP 模式 (path: $path)")
-                sendHttpResponse(out, 403, "Forbidden", "text/plain", "HTTP mode is disabled in settings", keepAlive)
-                return reusableWhenBodyEmpty
-            }
-            if (isSseMessagePost && !Prefs.mcpEnableSse && !Prefs.mcpEnableHttp) {
-                AdbManager.debugLog("[MCP] POST 请求被拒: 通信模式均已停用 (path: $path)")
-                sendHttpResponse(out, 403, "Forbidden", "text/plain", "All communication modes are disabled", keepAlive)
-                return reusableWhenBodyEmpty
+            val route = sessions.route(path, request.query, Prefs.mcpEnableHttp, Prefs.mcpEnableSse)
+            val session = when (route) {
+                is McpSseSessions.Route.Denied -> {
+                    val text = if (route.status == 403) "Forbidden" else "Not Found"
+                    sendHttpResponse(out, route.status, text, "text/plain", text, false)
+                    return false
+                }
+                is McpSseSessions.Route.Accepted -> route.session
             }
 
             // 请求体超限时未消费字节流，连接不可复用
@@ -474,20 +507,23 @@ object AdbMcpServer {
 
             val bodyBytes = readBody(input, request.contentLength) ?: return false
             val body = String(bodyBytes, StandardCharsets.UTF_8)
-            val responseJson = handleJsonRpcRequest(body)
-
-            if (responseJson.isEmpty()) {
-                // JSON-RPC 通知或无需返回内容的空响应，依据 MCP 规范回传 202 Accepted 且无 body
-                sendHttpResponse(out, 202, "Accepted", "text/plain", "", keepAlive)
-            } else {
-                sendHttpResponse(out, 200, "OK", "application/json", responseJson, keepAlive)
+            if (session != null && !sessions.active(session)) {
+                sendHttpResponse(out, 404, "Not Found", "text/plain", "Expired SSE endpoint", false)
+                return false
             }
+            val result = dispatchRpc(body, session?.pages ?: httpSession?.pages ?: httpPages,
+                session == null && httpSession == null && (path == "/mcp" || path == "/"))
+            if (result.sessionId != null) {
+                sendHttpResponse(out, 200, "OK", "application/json", result.json, keepAlive, result.sessionId)
+                return keepAlive
+            }
+            val responseJson = result.json
 
-            // 仅在有活跃 SSE 客户端挂载时，在后台异步广播消息
-            if (sseClients.isNotEmpty() && Prefs.mcpEnableSse) {
-                scope.launch(Dispatchers.IO) {
-                    broadcastSseMessage(responseJson)
-                }
+            val (status, payload) = (route as McpSseSessions.Route.Accepted).respond(responseJson, sessions::reply)
+            when (status) {
+                200 -> sendHttpResponse(out, 200, "OK", "application/json", payload, keepAlive)
+                202 -> sendHttpResponse(out, 202, "Accepted", "text/plain", "", keepAlive)
+                else -> sendHttpResponse(out, 404, "Not Found", "text/plain", "", keepAlive)
             }
             return keepAlive
         }
@@ -523,76 +559,32 @@ object AdbMcpServer {
         if (!isSseRequest) return
 
         val maxClients = Prefs.mcpMaxSseClients.coerceAtLeast(1)
-        if (sseClients.size >= maxClients) {
+        val session = sessions.open(out, maxClients)
+        if (session == null) {
             AdbManager.debugLog("[MCP] SSE 连接超限: 当前已达上限 ($maxClients)")
             sendHttpResponse(out, 429, "Too Many Requests", "text/plain", "Too Many Requests: Maximum SSE clients reached ($maxClients)")
             return
         }
 
-        // SSE 长连接取消输入流读取超时，由心跳与错误检测管理连接生命周期
-        socket.soTimeout = 0
-
-        out.print("HTTP/1.1 200 OK\r\n")
-        out.print("Content-Type: text/event-stream; charset=utf-8\r\n")
-        out.print("Cache-Control: no-cache\r\n")
-        out.print("Connection: keep-alive\r\n")
-        out.print("Access-Control-Allow-Origin: *\r\n\r\n")
-        out.flush()
-
-        // 发送 MCP 协议端点重定向事件 (兼容 2024-11-05 协议)
-        out.print("event: endpoint\r\ndata: /messages\r\n\r\n")
-        out.flush()
-
-        sseClients.add(out)
-        AdbManager.debugLog("[MCP] SSE 客户端建立连接成功 (当前活动连接数: ${sseClients.size})")
-
         try {
-            // 维持长连接保活心跳与对端断开检测
-            while (isRunning.value && !socket.isClosed) {
+            socket.soTimeout = 0
+            synchronized(out) {
+                out.print("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n")
+                out.print("Cache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n")
+                out.print("event: endpoint\r\ndata: ${session.endpoint}\r\n\r\n")
+                if (out.checkError()) return
+            }
+            AdbManager.debugLog("[MCP] SSE 客户端建立连接成功 (当前活动连接数: ${sessions.size})")
+            while (isRunning.value && !socket.isClosed && sessions.active(session)) {
                 delay(15000)
-                synchronized(out) {
-                    out.print(": ping\r\n\r\n")
-                    out.flush()
-                }
-                if (out.checkError()) break
+                if (!sessions.ping(session)) break
             }
-        } catch (e: Exception) {
-            AdbManager.debugLog("[MCP] SSE 连接中断: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            sseClients.remove(out)
-            AdbManager.debugLog("[MCP] SSE 客户端断开连接 (当前活动连接数: ${sseClients.size})")
+            sessions.remove(session)
+            AdbManager.debugLog("[MCP] SSE 客户端断开连接 (当前活动连接数: ${sessions.size})")
         }
     }
 
-    /**
-     * 向所有已连接的 SSE 客户端广播 JSON-RPC 消息。
-     */
-    private fun broadcastSseMessage(jsonText: String) {
-        if (sseClients.isEmpty() || jsonText.isBlank()) return
-        val event = "event: message\r\ndata: $jsonText\r\n\r\n"
-        val deadClients = mutableListOf<PrintWriter>()
-        sseClients.forEach { client ->
-            try {
-                synchronized(client) {
-                    client.print(event)
-                    client.flush()
-                }
-                if (client.checkError()) {
-                    deadClients.add(client)
-                }
-            } catch (e: Exception) {
-                AdbManager.debugLog("[MCP] SSE 广播写入失败，移除该客户端: ${e.javaClass.simpleName}: ${e.message}")
-                deadClients.add(client)
-            }
-        }
-        if (deadClients.isNotEmpty()) {
-            sseClients.removeAll(deadClients)
-        }
-    }
-
-    /**
-     * 发送 401 未授权响应（附带标准 WWW-Authenticate 标头）。
-     */
     private fun sendHttpUnauthorizedResponse(out: PrintWriter, keepAlive: Boolean = false) {
         val body = "Unauthorized: Invalid or missing Bearer token.\r\n"
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
@@ -601,8 +593,8 @@ object AdbMcpServer {
         out.print("WWW-Authenticate: Bearer realm=\"aoooa-adb-mcp\"\r\n")
         out.print("Content-Length: ${bytes.size}\r\n")
         out.print("Access-Control-Allow-Origin: *\r\n")
-        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization\r\n")
-        out.print("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n")
+        out.print("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
         out.print(if (keepAlive) "Connection: keep-alive\r\n\r\n" else "Connection: close\r\n\r\n")
         out.print(body)
         out.flush()
@@ -619,15 +611,20 @@ object AdbMcpServer {
         statusText: String,
         contentType: String,
         body: String,
-        keepAlive: Boolean = false
+        keepAlive: Boolean = false,
+        sessionId: String? = null
     ) {
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
         out.print("HTTP/1.1 $status $statusText\r\n")
+        if (sessionId != null) {
+            out.print("MCP-Session-Id: $sessionId\r\nAccess-Control-Expose-Headers: MCP-Session-Id\r\n")
+        }
+        if (status == 405) out.print("Allow: POST, DELETE, OPTIONS\r\n")
         out.print("Content-Type: $contentType; charset=utf-8\r\n")
         out.print("Content-Length: ${bytes.size}\r\n")
         out.print("Access-Control-Allow-Origin: *\r\n")
-        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization\r\n")
-        out.print("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n")
+        out.print("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
         out.print(if (keepAlive) "Connection: keep-alive\r\n\r\n" else "Connection: close\r\n\r\n")
         out.print(body)
         out.flush()
@@ -639,8 +636,8 @@ object AdbMcpServer {
     private fun sendHttpOptionsResponse(out: PrintWriter, keepAlive: Boolean = false) {
         out.print("HTTP/1.1 204 No Content\r\n")
         out.print("Access-Control-Allow-Origin: *\r\n")
-        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization\r\n")
-        out.print("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+        out.print("Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n")
+        out.print("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
         out.print(if (keepAlive) "Connection: keep-alive\r\n\r\n" else "Connection: close\r\n\r\n")
         out.flush()
     }
@@ -648,16 +645,54 @@ object AdbMcpServer {
     /**
      * JSON-RPC 消息调度器：处理 initialize, tools/list 与 tools/call 请求。
      */
-    private suspend fun handleJsonRpcRequest(body: String): String {
-        return try {
-            val json = JSONObject(body)
-            val id = json.opt("id")
-            val method = json.optString("method", "")
+    internal data class RpcResult(val json: String, val sessionId: String?)
 
+    internal suspend fun dispatchRpc(body: String, pages: McpOutputCache, allowHttpSession: Boolean,
+        registry: McpHttpSessions = httpSessions): RpcResult {
+        var created: String? = null
+        val json = handleJsonRpcRequest(body, pages) { version ->
+            if (!allowHttpSession || version == "2024-11-05") true else {
+                currentCoroutineContext().ensureActive()
+                created = registry.open(version)?.id
+                created != null
+            }
+        }
+        return RpcResult(json, created)
+    }
+
+    internal suspend fun handleJsonRpcRequest(body: String, pages: McpOutputCache,
+        onInitialize: suspend (String) -> Boolean = { true }): String {
+        val json = try {
+            val reader = org.json.JSONTokener(body)
+            val obj = reader.nextValue() as? JSONObject
+                ?: return createJsonRpcError(null, -32600, "Invalid Request").toString()
+            if (reader.nextClean() != '\u0000') return createJsonRpcError(null, -32700, "Parse error").toString()
+            obj
+        } catch (_: org.json.JSONException) {
+            return createJsonRpcError(null, -32700, "Parse error").toString()
+        }
+        val id = json.opt("id")
+        val method = json.opt("method") as? String
+        if (json.opt("jsonrpc") != "2.0" || (json.has("id") && id !is String && id !is Int && id !is Long)) {
+            return createJsonRpcError(null, -32600, "Invalid Request").toString()
+        }
+        if (method == null) {
+            if (!json.has("method") && json.has("id") && (json.has("result") xor json.has("error"))) return ""
+            return createJsonRpcError(null, -32600, "Invalid Request").toString()
+        }
+        if (!json.has("id")) return ""
+        if (json.has("params") && json.optJSONObject("params") == null) {
+            return createJsonRpcError(id, -32602, "Invalid params").toString()
+        }
+        return try {
             when (method) {
                 "initialize" -> {
+                    val requested = json.optJSONObject("params")?.opt("protocolVersion") as? String
+                    val selected = McpProtocol.negotiate(requested)
+                        ?: return createJsonRpcError(id, -32602, "Missing or invalid protocolVersion").toString()
+                    if (!onInitialize(selected)) return createJsonRpcError(id, -32000, "Session capacity reached").toString()
                     val result = JSONObject().apply {
-                        put("protocolVersion", "2024-11-05")
+                        put("protocolVersion", selected)
                         put("capabilities", JSONObject().apply {
                             put("tools", JSONObject().apply {
                                 put("listChanged", false)
@@ -665,14 +700,10 @@ object AdbMcpServer {
                         })
                         put("serverInfo", JSONObject().apply {
                             put("name", "aoooa-adb-mcp")
-                            put("version", "1.0.0")
+                            put("version", BuildConfig.VERSION_NAME)
                         })
                     }
                     createJsonRpcResponse(id, result).toString()
-                }
-                "notifications/initialized" -> {
-                    // 客户端就绪确认通知，无需返回数据体
-                    ""
                 }
                 "tools/list" -> {
                     val toolsArray = JSONArray().apply {
@@ -686,13 +717,17 @@ object AdbMcpServer {
                 }
                 "tools/call" -> {
                     val params = json.optJSONObject("params") ?: JSONObject()
-                    val toolName = params.optString("name", "")
+                    val toolName = params.opt("name") as? String
+                        ?: return createJsonRpcError(id, -32602, "Missing tool name").toString()
+                    if (params.has("arguments") && params.optJSONObject("arguments") == null) {
+                        return createJsonRpcError(id, -32602, "Invalid arguments").toString()
+                    }
                     val args = params.optJSONObject("arguments") ?: JSONObject()
 
                     val toolResult = when (toolName) {
-                        "execute_shell_command" -> handleExecuteShellTool(args)
+                        "execute_shell_command" -> handleExecuteShellTool(args, pages)
                         "list_security_rules" -> handleListRulesTool()
-                        else -> ToolExecutionResult(McpStrings.shellUnknownTool(toolName), isError = true)
+                        else -> return createJsonRpcError(id, -32602, "Unknown tool").toString()
                     }
 
                     val result = JSONObject().apply {
@@ -713,8 +748,10 @@ object AdbMcpServer {
                     createJsonRpcError(id, -32601, "Method not found: $method").toString()
                 }
             }
-        } catch (e: Exception) {
-            createJsonRpcError(null, -32700, "Parse error: ${e.message}").toString()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            createJsonRpcError(id, -32603, "Internal error").toString()
         }
     }
 
@@ -779,12 +816,12 @@ object AdbMcpServer {
     /**
      * 处理 Shell 工具调用：包含状态预检、排队互斥锁、规则拦截、底层复用与长输出分页。
      */
-    private suspend fun handleExecuteShellTool(args: JSONObject): ToolExecutionResult {
+    private suspend fun handleExecuteShellTool(args: JSONObject, pages: McpOutputCache): ToolExecutionResult {
         val page = args.optInt("page", 1)
 
         // 若直接请求第 2 页及以后的数据，优先读取缓存
         if (page > 1) {
-            val cachedPage = McpOutputCache.readPage(page)
+            val cachedPage = pages.readPage(page)
             if (cachedPage != null) {
                 return ToolExecutionResult(cachedPage, isError = false)
             }
@@ -828,7 +865,8 @@ object AdbMcpServer {
                 AdbManager.debugLog("[MCP] 执行完成 (耗时 ${cost}ms, 输出 ${output.length} 字符)")
 
                 // 5. 长输出分页判定与缓存登记
-                val (finalText, _) = McpOutputCache.registerOutput(command, output, pageSize = 120)
+                currentCoroutineContext().ensureActive()
+                val (finalText, _) = pages.registerOutput(command, output, pageSize = 120)
                 ToolExecutionResult(finalText, isError = false)
             } catch (e: Exception) {
                 AdbManager.debugLog("[MCP] 执行异常: ${e.message}")

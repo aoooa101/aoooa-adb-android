@@ -51,8 +51,6 @@ jobs:
     - name: Set up Gradle
       if: matrix.build-mode == 'manual'
       uses: gradle/actions/setup-gradle@v4
-      with:
-        gradle-version: "8.13"
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
@@ -68,7 +66,7 @@ jobs:
       if: matrix.build-mode == 'manual'
       shell: bash
       run: |
-        gradle assembleDebug --no-daemon --no-build-cache --stacktrace
+        ./gradlew assembleDebug --no-daemon --no-build-cache --stacktrace
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4

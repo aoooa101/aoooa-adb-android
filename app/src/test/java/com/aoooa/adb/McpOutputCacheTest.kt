@@ -12,13 +12,23 @@ import org.junit.Test
 /**
  * MCP 长输出分页缓存测试：页数计算、页码夹取、单坑位替换与末页回收。
  *
- * 缓存对象为全局单例，每个用例结束后显式清理，避免定时器或残留会话影响后续断言。
+ * 各用例独立持有缓存，每个用例结束后显式清理，避免定时器或残留会话影响后续断言。
  */
 class McpOutputCacheTest {
+    private val cache = McpOutputCache()
+
+    @Test fun independentHttpConnectionsDoNotReplaceOrReadEachOthersPages() {
+        val other = McpOutputCache()
+        cache.registerOutput("cmd", "A1\nA2", 1)
+        assertNull(other.readPage(2))
+        other.registerOutput("cmd", "B1\nB2", 1)
+        assertTrue(cache.readPage(2)!!.startsWith("A2"))
+        assertTrue(other.readPage(2)!!.startsWith("B2"))
+    }
 
     @After
     fun tearDown() {
-        McpOutputCache.clearSession()
+        cache.clearSession()
     }
 
     private fun lines(count: Int): List<String> = (1..count).map { "line$it" }
@@ -71,27 +81,27 @@ class McpOutputCacheTest {
     @Test
     fun testShortOutputBypassesCache() {
         val output = lines(3).joinToString("\n")
-        val (content, truncated) = McpOutputCache.registerOutput("cmd", output, pageSize = 120)
+        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 120)
 
         assertEquals(output, content)
         assertFalse(truncated)
-        assertNull("短输出不应建立翻页缓存", McpOutputCache.readPage(1))
+        assertNull("短输出不应建立翻页缓存", cache.readPage(1))
     }
 
     @Test
     fun testOutputExactlyAtPageLimitBypassesCache() {
         val output = lines(120).joinToString("\n")
-        val (content, truncated) = McpOutputCache.registerOutput("cmd", output, pageSize = 120)
+        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 120)
 
         assertEquals(output, content)
         assertFalse(truncated)
-        assertNull(McpOutputCache.readPage(1))
+        assertNull(cache.readPage(1))
     }
 
     @Test
     fun testLongOutputReturnsFirstPageWithHint() {
         val output = lines(5).joinToString("\n")
-        val (content, truncated) = McpOutputCache.registerOutput("cmd", output, pageSize = 2)
+        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 2)
 
         assertTrue(truncated)
         assertTrue("首页应包含前两行", content.startsWith("line1\nline2"))
@@ -100,49 +110,49 @@ class McpOutputCacheTest {
 
     @Test
     fun testReadMiddlePageThenLastPageReleasesCache() {
-        McpOutputCache.registerOutput("cmd", lines(5).joinToString("\n"), pageSize = 2)
+        cache.registerOutput("cmd", lines(5).joinToString("\n"), pageSize = 2)
 
-        val second = McpOutputCache.readPage(2)
+        val second = cache.readPage(2)
         assertTrue("第 2 页应包含 line3/line4，实际: $second", second!!.startsWith("line3\nline4"))
         assertTrue(second.contains("2/3"))
 
-        val third = McpOutputCache.readPage(3)
+        val third = cache.readPage(3)
         assertTrue("末页应包含 line5，实际: $third", third!!.startsWith("line5"))
         assertTrue("末页应提示缓存已释放", third.contains("已读至最后一页"))
 
-        assertNull("末页读取后应回收缓存", McpOutputCache.readPage(1))
+        assertNull("末页读取后应回收缓存", cache.readPage(1))
     }
 
     @Test
     fun testSingleSlotIsReplacedByNewOutput() {
-        McpOutputCache.registerOutput("first", lines(4).joinToString("\n"), pageSize = 1)
-        McpOutputCache.registerOutput("second", (1..6).map { "new$it" }.joinToString("\n"), pageSize = 3)
+        cache.registerOutput("first", lines(4).joinToString("\n"), pageSize = 1)
+        cache.registerOutput("second", (1..6).map { "new$it" }.joinToString("\n"), pageSize = 3)
 
-        val page = McpOutputCache.readPage(1)!!
+        val page = cache.readPage(1)!!
         assertTrue("应只保留最近一次输出", page.startsWith("new1\nnew2\nnew3"))
         assertTrue("新会话总页数应为 2，实际: $page", page.contains("1/2"))
     }
 
     @Test
     fun testShortOutputClearsPreviousLongSession() {
-        McpOutputCache.registerOutput("cmd", lines(9).joinToString("\n"), pageSize = 2)
-        McpOutputCache.registerOutput("cmd", "ok", pageSize = 2)
+        cache.registerOutput("cmd", lines(9).joinToString("\n"), pageSize = 2)
+        cache.registerOutput("cmd", "ok", pageSize = 2)
 
-        assertNull("短输出应释放上一次的翻页缓存", McpOutputCache.readPage(1))
+        assertNull("短输出应释放上一次的翻页缓存", cache.readPage(1))
     }
 
     @Test
     fun testClearSessionIsIdempotent() {
-        McpOutputCache.registerOutput("cmd", lines(9).joinToString("\n"), pageSize = 2)
-        McpOutputCache.clearSession()
-        McpOutputCache.clearSession()
+        cache.registerOutput("cmd", lines(9).joinToString("\n"), pageSize = 2)
+        cache.clearSession()
+        cache.clearSession()
 
-        assertNull(McpOutputCache.readPage(1))
+        assertNull(cache.readPage(1))
     }
 
     @Test
     fun testReadPageWithoutSessionReturnsNull() {
-        McpOutputCache.clearSession()
-        assertNull(McpOutputCache.readPage(1))
+        cache.clearSession()
+        assertNull(cache.readPage(1))
     }
 }

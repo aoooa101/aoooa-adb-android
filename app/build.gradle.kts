@@ -11,6 +11,8 @@ val instrumentedTestAbi = providers.gradleProperty("instrumentedTestAbi").orNull
 require(instrumentedTestAbi == null || instrumentedTestAbi == "x86_64") {
     "instrumentedTestAbi must be x86_64 when specified"
 }
+val hardwareTest = providers.gradleProperty("usbHardwareTest").orNull == "true"
+require(!hardwareTest || instrumentedTestAbi == null) { "USB hardware tests require ARM" }
 val nativeAbis = if (instrumentedTestAbi != null) listOf("x86_64")
     else listOf("arm64-v8a", "armeabi-v7a")
 
@@ -29,8 +31,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 可通过 VERSION_CODE 环境变量覆盖版本号
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 2909
-        versionName = "2.9.9"
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 297
+        versionName = "2.10.0"
 
         // 仪器化测试运行器（androidTest 源集）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -52,7 +54,7 @@ android {
     // 配置 ABI 分包，同时生成全架构通用包 (universal)
     splits {
         abi {
-            isEnable = instrumentedTestAbi == null
+            isEnable = instrumentedTestAbi == null && !hardwareTest
             reset()
             include(*nativeAbis.toTypedArray())
             isUniversalApk = instrumentedTestAbi == null
@@ -87,12 +89,20 @@ android {
         }
     }
 
+    if (hardwareTest) {
+        sourceSets.getByName("debug") {
+            manifest.srcFile("src/hardware/AndroidManifest.xml")
+            java.srcDir("src/hardware/java")
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
+            if (hardwareTest) applicationIdSuffix = ".hardwaretest"
             enableUnitTestCoverage = providers.gradleProperty("unitTestCoverage").orNull == "true"
-            enableAndroidTestCoverage = providers.gradleProperty("androidTestCoverage").orNull == "true"
-            if (signingConfigs.getByName("release").storeFile != null) {
+            enableAndroidTestCoverage = hardwareTest || providers.gradleProperty("androidTestCoverage").orNull == "true"
+            if (!hardwareTest && signingConfigs.getByName("release").storeFile != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -143,8 +153,8 @@ android.applicationVariants.configureEach {
 }
 
 dependencies {
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Jetpack Compose
@@ -157,10 +167,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("org.conscrypt:conscrypt-android:2.6.0")
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
 
     // QR Code generation (Android 11+ wireless debugging QR pairing)
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
 
     // Shizuku API
     implementation("dev.rikka.shizuku:api:13.1.5")
