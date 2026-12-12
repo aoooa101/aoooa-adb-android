@@ -231,7 +231,7 @@ object UpdateChecker {
                 conn.readTimeout = 8000
                 conn.requestMethod = "GET"
                 conn.setRequestProperty("Accept", "application/vnd.github.v3+json")
-                conn.setRequestProperty("User-Agent", "aoooa-adb-updater")
+                conn.setRequestProperty("User-Agent", "aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})")
 
                 val code = conn.responseCode
                 if (code == 200) {
@@ -305,10 +305,10 @@ object UpdateChecker {
     ): Boolean {
         return try {
             val conn = URL(SELF_HOSTED_API).openConnection() as HttpURLConnection
-            conn.connectTimeout = 4000
+            conn.connectTimeout = 6000
             conn.readTimeout = 5000
             conn.requestMethod = "GET"
-            conn.setRequestProperty("User-Agent", "aoooa-adb-updater")
+            conn.setRequestProperty("User-Agent", "aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})")
 
             val code = conn.responseCode
             if (code != 200) {
