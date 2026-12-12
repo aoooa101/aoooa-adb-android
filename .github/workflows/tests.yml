@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      include_emulator:
+        description: "同时运行模拟器测试并合并覆盖率"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +20,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  emulator:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.include_emulator)
+    uses: ./.github/workflows/instrumented-tests.yml
+
+  report:
+    needs: [test-and-lint, emulator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: raw-coverage-*
+          path: inputs
+      - name: Verify classes and combine execution data
+        run: |
+          python3 .github/scripts/coverage.py report inputs cloud-report
+          cat cloud-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: combined-coverage-${{ github.sha }}
+          path: cloud-report/
+          if-no-files-found: error
+
   test-and-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -34,6 +67,17 @@ jobs:
       # --continue：单元测试失败时仍继续执行 Lint，便于一次拿到全部结果
       - name: Run unit tests and Android Lint
         run: ./gradlew :app:createDebugUnitTestCoverageReport lintDebug compileDebugAndroidTestKotlin -PunitTestCoverage=true --no-daemon --continue --stacktrace
+
+      - name: Collect JVM execution data and original classes
+        if: always()
+        run: python3 .github/scripts/coverage.py collect jvm
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-coverage-jvm
+          path: raw-coverage-jvm/
+          if-no-files-found: warn
 
       - name: Upload JVM coverage report
         if: always()

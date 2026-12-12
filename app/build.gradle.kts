@@ -35,7 +35,8 @@ android {
         versionName = "2.10.0"
 
         // 仪器化测试运行器（androidTest 源集）
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = if (hardwareTest) "com.aoooa.adb.UsbReportRunner"
+            else "androidx.test.runner.AndroidJUnitRunner"
 
         // 原生构建与打包使用同一组 ABI。
         ndk {
