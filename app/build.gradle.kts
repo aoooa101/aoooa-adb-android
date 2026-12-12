@@ -157,7 +157,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("org.conscrypt:conscrypt-android:2.6.0")
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
 
     // QR Code generation (Android 11+ wireless debugging QR pairing)
     implementation("com.google.zxing:core:3.5.3")
