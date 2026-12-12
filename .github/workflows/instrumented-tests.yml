@@ -1,7 +1,8 @@
 name: Instrumented Tests
 
-# 仪器化测试需要模拟器，单次运行约 15-25 分钟；仅手动触发，不参与发版链路。
+# 主分支由覆盖率工作流调用，保留独立手动入口。
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -45,6 +46,17 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./gradlew :app:createDebugAndroidTestCoverageReport -PinstrumentedTestAbi=x86_64 -PandroidTestCoverage=true --no-daemon --stacktrace
+
+      - name: Collect emulator execution data and original classes
+        if: always()
+        run: python3 .github/scripts/coverage.py collect emulator
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-coverage-emulator
+          path: raw-coverage-emulator/
+          if-no-files-found: warn
 
       - name: Upload Android coverage report
         if: always()
