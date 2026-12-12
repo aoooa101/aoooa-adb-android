@@ -29,8 +29,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 可通过 VERSION_CODE 环境变量覆盖版本号
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 2909
-        versionName = "2.9.9"
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 297
+        versionName = "2.9.10"
 
         // 仪器化测试运行器（androidTest 源集）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
