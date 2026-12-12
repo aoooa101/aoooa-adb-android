@@ -32,6 +32,29 @@ class UpdateCheckerLogicTest {
     }
 
     @Test
+    fun testUpgradeFrom29To210WithAndWithoutHashes() {
+        for (previous in listOf("2.9.9", "2.9.10")) {
+            assertTrue(UpdateChecker.shouldTriggerUpdate("2.10.0", previous, null, null))
+            assertTrue(UpdateChecker.shouldTriggerUpdate("2.10.0", previous, "a".repeat(64), "b".repeat(64)))
+        }
+    }
+
+    @Test
+    fun testPreviousMinorDoesNotReplace210() {
+        for (previous in listOf("2.9.9", "2.9.10")) {
+            assertFalse(UpdateChecker.shouldTriggerUpdate(previous, "2.10.0", null, null))
+            assertFalse(UpdateChecker.shouldTriggerUpdate(previous, "2.10.0", "a".repeat(64), "b".repeat(64)))
+        }
+    }
+
+    @Test
+    fun testSame210BuildDoesNotPromptAgain() {
+        val digest = "a".repeat(64)
+        assertFalse(UpdateChecker.shouldTriggerUpdate("2.10.0", "2.10.0", digest, digest))
+        assertFalse(UpdateChecker.shouldTriggerUpdate("2.10.0", "2.10.0", null, null))
+    }
+
+    @Test
     fun testCompareVersionsPadsMissingSegments() {
         assertEquals(0, UpdateChecker.compareVersions("2.8", "2.8.0"))
         assertTrue(UpdateChecker.compareVersions("2.8.1", "2.8") > 0)

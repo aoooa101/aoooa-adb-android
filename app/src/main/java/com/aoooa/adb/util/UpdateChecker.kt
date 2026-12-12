@@ -246,7 +246,8 @@ object UpdateChecker {
                     val json = JSONObject(sb.toString())
                     val tagName = json.optString("tag_name", "").trim()
                     val body = json.optString("body", "").trim()
-                    val rawVer = tagName.removePrefix("v").removePrefix("V").trim()
+                    val rawVer = SemanticVersion.parse(tagName)?.name
+                        ?: throw IllegalArgumentException("Invalid release version")
                     latestRemoteVersion = rawVer
 
                     val assets = json.optJSONArray("assets")
@@ -271,7 +272,8 @@ object UpdateChecker {
                     }
 
                     val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)
-                    if (needUpdate && downloadUrl.isNotEmpty()) {
+                    if (needUpdate && downloadUrl.isBlank()) throw IllegalStateException("Missing release APK")
+                    if (needUpdate) {
                         val info = UpdateInfo(
                             tagName = tagName.ifBlank { "v$rawVer" },
                             versionName = rawVer,
@@ -327,8 +329,9 @@ object UpdateChecker {
 
             val json = JSONObject(sb.toString())
             if (json.optInt("code", -1) != 0) return false
-            val rawVer = json.optString("version", "").trim()
-            if (rawVer.isEmpty()) return false
+            val rawVer = SemanticVersion.parse(json.optString("version", ""))?.name ?: return false
+            val tag = json.optString("tagName", "").trim()
+            if (tag.isNotEmpty() && SemanticVersion.parse(tag)?.name != rawVer) return false
 
             latestRemoteVersion = rawVer
 
@@ -345,6 +348,7 @@ object UpdateChecker {
                     // 切换到非默认架构包后顶层 fileSize 不再适用，置 0 交由下载进度实测总长
                     if (mUrl.isNotEmpty() && mUrl != downloadUrl) {
                         downloadUrl = mUrl
+                        remoteSha256 = null
                         fileSize = 0L
                     }
                     val mSize = matched.optLong("fileSize", 0L)
@@ -360,7 +364,7 @@ object UpdateChecker {
             if (needUpdate) {
                 val body = json.optString("changelog", "").trim()
                 val info = UpdateInfo(
-                    tagName = json.optString("tagName", "").ifBlank { "v$rawVer" },
+                    tagName = tag.ifBlank { "v$rawVer" },
                     versionName = rawVer,
                     body = body.ifBlank { I18n.current.updateChangelogFallback },
                     downloadUrl = downloadUrl,
