@@ -143,8 +143,8 @@ android.applicationVariants.configureEach {
 }
 
 dependencies {
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Jetpack Compose
@@ -160,7 +160,7 @@ dependencies {
     implementation("org.conscrypt:conscrypt-android:2.10.0")
 
     // QR Code generation (Android 11+ wireless debugging QR pairing)
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
 
     // Shizuku API
     implementation("dev.rikka.shizuku:api:13.1.5")
