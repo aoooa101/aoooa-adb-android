@@ -117,12 +117,27 @@ jobs:
             echo '```' >> $GITHUB_STEP_SUMMARY
           fi
 
+      - name: Check release tag and published assets
+        if: success() && github.ref == 'refs/heads/main' && env.BUILD_TYPE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo '::error::Invalid release tag'; exit 1; }
+          existing=$(git ls-remote --refs origin "refs/tags/$RELEASE_TAG")
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if [[ -n "$existing" ]] || grep -Fxq -- "$RELEASE_TAG" <<< "$releases"; then
+            echo "::error::Tag or release $RELEASE_TAG already exists. Check existing assets and bump the version before publishing."
+            exit 1
+          fi
+
       # 按优先级逐步上传 Release 附件：64位 -> 32位 -> 通用全包
       - name: Upload 64-bit APK (arm64-v8a)
         uses: softprops/action-gh-release@v2
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
           prerelease: ${{ env.BUILD_TYPE == 'debug' }}
           name: ${{ env.RELEASE_TAG }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-arm64-v8a.apk
@@ -134,6 +149,7 @@ jobs:
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
           prerelease: ${{ env.BUILD_TYPE == 'debug' }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-armeabi-v7a.apk
           fail_on_unmatched_files: false
@@ -144,6 +160,7 @@ jobs:
         if: success() && github.ref == 'refs/heads/main'
         with:
           tag_name: ${{ env.RELEASE_TAG }}
+          overwrite_files: ${{ env.BUILD_TYPE == 'debug' }}
           prerelease: ${{ env.BUILD_TYPE == 'debug' }}
           files: app/build/outputs/apk/${{ env.BUILD_TYPE }}/*-universal.apk
           fail_on_unmatched_files: false
