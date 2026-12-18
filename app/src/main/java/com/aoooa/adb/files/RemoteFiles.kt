@@ -229,8 +229,8 @@ class RemoteFiles(connection: AdbConnection) {
         val processIds = if (kind == FilePermissionKind.OWNER) "id -u" else "id -G"
         val command = "if command -v getent >/dev/null 2>&1; then getent $database 2>/dev/null; fi; " +
             "for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do " +
-            "if [ -r \\\"\\$f\\\"; then cat \\\"\\$f\\\" 2>/dev/null; printf '\\\\n'; fi; done; " +
-            "printf '\\\\n'; $processIds 2>/dev/null; true"
+            "if [ -r \"\$f\" ]; then cat \"\$f\" 2>/dev/null; printf '\\n'; fi; done; " +
+            "printf '\\n'; $processIds 2>/dev/null; true"
         val raw = permissionCommand(privileged(command, su)).output
         val candidates = linkedMapOf(current.id to current)
         fun add(id: Long?, name: String) {
