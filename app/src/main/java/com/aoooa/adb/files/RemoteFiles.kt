@@ -68,11 +68,9 @@ class RemoteFiles(connection: AdbConnection) {
             if (su) "su -c " + quote(command) else command
 
         fun normalize(path: String): String {
-            // 路径输入框可能带入换行等空白，统一清理后再校验与折叠。
-            val cleaned = path.filterNot { it == '\n' || it == '\r' }.trim()
-            require(cleaned.startsWith('/') && '\u0000' !in cleaned) { "请输入绝对路径 / Absolute path required" }
+            require(path.startsWith('/') && '\u0000' !in path) { "请输入绝对路径 / Absolute path required" }
             val parts = mutableListOf<String>()
-            cleaned.split('/').forEach {
+            path.split('/').forEach {
                 when (it) {
                     "", "." -> Unit
                     ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
