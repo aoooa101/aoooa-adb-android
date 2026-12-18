@@ -16,9 +16,9 @@ import android.hardware.usb.UsbManager
  *
  * 读循环：轮询 bulkTransfer IN（超时 500ms），收到数据后回调 onData。
  */
-<span class="nc" id="L19">class UsbChannel(</span>
-<span class="nc" id="L20">    private val onData: (ByteArray) -&gt; Unit,</span>
-<span class="nc" id="L21">    private val onStatus: (String) -&gt; Unit = {}</span>
+<span class="pc" id="L19">class UsbChannel(</span>
+<span class="fc" id="L20">    private val onData: (ByteArray) -&gt; Unit,</span>
+<span class="pc" id="L21">    private val onStatus: (String) -&gt; Unit = {}</span>
 <span class="nc" id="L22">) : Channel {</span>
 
     companion object {
@@ -41,62 +41,62 @@ import android.hardware.usb.UsbManager
 
     /** 权限已授予后同步打开设备并启动读循环。 */
     fun connect(usbManager: UsbManager, device: UsbDevice): Boolean {
-<span class="nc" id="L44">        return try {</span>
-<span class="nc" id="L45">            val iface = (0 until device.interfaceCount)</span>
-<span class="nc" id="L46">                .map { device.getInterface(it) }</span>
-<span class="nc" id="L47">                .firstOrNull {</span>
-<span class="nc bnc" id="L48" title="All 2 branches missed.">                    it.interfaceClass == ADB_CLASS &amp;&amp;</span>
-<span class="nc bnc" id="L49" title="All 2 branches missed.">                        it.interfaceSubclass == ADB_SUBCLASS &amp;&amp;</span>
-<span class="nc bnc" id="L50" title="All 2 branches missed.">                        it.interfaceProtocol == ADB_PROTOCOL</span>
+<span class="fc" id="L44">        return try {</span>
+<span class="fc" id="L45">            val iface = (0 until device.interfaceCount)</span>
+<span class="fc" id="L46">                .map { device.getInterface(it) }</span>
+<span class="fc" id="L47">                .firstOrNull {</span>
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">                    it.interfaceClass == ADB_CLASS &amp;&amp;</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">                        it.interfaceSubclass == ADB_SUBCLASS &amp;&amp;</span>
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">                        it.interfaceProtocol == ADB_PROTOCOL</span>
                 }
-<span class="nc bnc" id="L52" title="All 2 branches missed.">            if (iface == null) {</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">            if (iface == null) {</span>
 <span class="nc" id="L53">                onStatus(&quot;未找到 ADB 接口 (class 255/66/1)，设备可能未开启 USB 调试&quot;)</span>
 <span class="nc" id="L54">                return false</span>
             }
-<span class="nc" id="L56">            onStatus(&quot;找到 ADB 接口: #&quot; + iface.id)</span>
+<span class="fc" id="L56">            onStatus(&quot;找到 ADB 接口: #&quot; + iface.id)</span>
 
-<span class="nc" id="L58">            val conn = usbManager.openDevice(device)</span>
-<span class="nc bnc" id="L59" title="All 2 branches missed.">            if (conn == null) {</span>
+<span class="fc" id="L58">            val conn = usbManager.openDevice(device)</span>
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">            if (conn == null) {</span>
 <span class="nc" id="L60">                onStatus(&quot;打开 USB 设备失败（可能被系统占用）&quot;)</span>
 <span class="nc" id="L61">                return false</span>
             }
-<span class="nc" id="L63">            onStatus(&quot;USB 设备已打开&quot;)</span>
+<span class="fc" id="L63">            onStatus(&quot;USB 设备已打开&quot;)</span>
 
-<span class="nc bnc" id="L65" title="All 2 branches missed.">            if (!conn.claimInterface(iface, true)) {</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            if (!conn.claimInterface(iface, true)) {</span>
 <span class="nc" id="L66">                onStatus(&quot;声明 USB 接口失败（接口可能被其他应用占用）&quot;)</span>
 <span class="nc" id="L67">                conn.close()</span>
 <span class="nc" id="L68">                return false</span>
             }
-<span class="nc" id="L70">            onStatus(&quot;USB 接口已就绪并声明&quot;)</span>
+<span class="fc" id="L70">            onStatus(&quot;USB 接口已就绪并声明&quot;)</span>
 
-<span class="nc" id="L72">            var inEp: UsbEndpoint? = null</span>
-<span class="nc" id="L73">            var outEp: UsbEndpoint? = null</span>
-<span class="nc bnc" id="L74" title="All 2 branches missed.">            for (i in 0 until iface.endpointCount) {</span>
-<span class="nc" id="L75">                val ep = iface.getEndpoint(i)</span>
-<span class="nc bnc" id="L76" title="All 2 branches missed.">                if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {</span>
-<span class="nc bnc" id="L77" title="All 4 branches missed.">                    if (ep.direction == UsbConstants.USB_DIR_IN &amp;&amp; inEp == null) inEp = ep</span>
-<span class="nc bnc" id="L78" title="All 4 branches missed.">                    else if (ep.direction == UsbConstants.USB_DIR_OUT &amp;&amp; outEp == null) outEp = ep</span>
+<span class="fc" id="L72">            var inEp: UsbEndpoint? = null</span>
+<span class="fc" id="L73">            var outEp: UsbEndpoint? = null</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            for (i in 0 until iface.endpointCount) {</span>
+<span class="fc" id="L75">                val ep = iface.getEndpoint(i)</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">                if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {</span>
+<span class="pc bpc" id="L77" title="1 of 4 branches missed.">                    if (ep.direction == UsbConstants.USB_DIR_IN &amp;&amp; inEp == null) inEp = ep</span>
+<span class="pc bpc" id="L78" title="2 of 4 branches missed.">                    else if (ep.direction == UsbConstants.USB_DIR_OUT &amp;&amp; outEp == null) outEp = ep</span>
                 }
             }
-<span class="nc bnc" id="L81" title="All 4 branches missed.">            if (inEp == null || outEp == null) {</span>
+<span class="pc bpc" id="L81" title="2 of 4 branches missed.">            if (inEp == null || outEp == null) {</span>
 <span class="nc bnc" id="L82" title="All 4 branches missed.">                onStatus(&quot;未找到 bulk 端点 (IN=${inEp != null} OUT=${outEp != null})&quot;)</span>
 <span class="nc" id="L83">                conn.close()</span>
 <span class="nc" id="L84">                return false</span>
             }
-<span class="nc" id="L86">            onStatus(&quot;端点就绪: IN=&quot; + inEp.endpointNumber + &quot; OUT=&quot; + outEp.endpointNumber)</span>
+<span class="fc" id="L86">            onStatus(&quot;端点就绪: IN=&quot; + inEp.endpointNumber + &quot; OUT=&quot; + outEp.endpointNumber)</span>
 
-<span class="nc" id="L88">            connection = conn</span>
-<span class="nc" id="L89">            usbInterface = iface</span>
-<span class="nc" id="L90">            bulkIn = inEp</span>
-<span class="nc" id="L91">            bulkOut = outEp</span>
-<span class="nc" id="L92">            running = true</span>
-<span class="nc" id="L93">            startReadLoop(conn, inEp)</span>
-<span class="nc" id="L94">            onStatus(&quot;USB 通道已启动&quot;)</span>
-<span class="nc" id="L95">            true</span>
+<span class="fc" id="L88">            connection = conn</span>
+<span class="fc" id="L89">            usbInterface = iface</span>
+<span class="fc" id="L90">            bulkIn = inEp</span>
+<span class="fc" id="L91">            bulkOut = outEp</span>
+<span class="fc" id="L92">            running = true</span>
+<span class="fc" id="L93">            startReadLoop(conn, inEp)</span>
+<span class="fc" id="L94">            onStatus(&quot;USB 通道已启动&quot;)</span>
+<span class="fc" id="L95">            true</span>
 <span class="nc" id="L96">        } catch (e: Exception) {</span>
 <span class="nc" id="L97">            onStatus(&quot;USB 连接异常: &quot; + e.message)</span>
 <span class="nc" id="L98">            close()</span>
-<span class="nc" id="L99">            false</span>
+<span class="pc" id="L99">            false</span>
         }
     }
 
@@ -105,23 +105,23 @@ import android.hardware.usb.UsbManager
      * 部分厂商 ROM 对 UsbRequest 兼容性不稳定，但 bulkTransfer 同步方式更通用。
      */
     private fun startReadLoop(conn: UsbDeviceConnection, inEp: UsbEndpoint) {
-<span class="nc" id="L108">        readThread = Thread {</span>
-<span class="nc" id="L109">            var readCount = 0</span>
-<span class="nc" id="L110">            var failCount = 0</span>
-<span class="nc" id="L111">            val buf = ByteArray(READ_BUF_SIZE)</span>
-<span class="nc bnc" id="L112" title="All 2 branches missed.">            while (running) {</span>
-<span class="nc" id="L113">                try {</span>
-<span class="nc" id="L114">                    val startedAt = android.os.SystemClock.elapsedRealtime()</span>
-<span class="nc" id="L115">                    val n = conn.bulkTransfer(inEp, buf, buf.size, READ_TIMEOUT_MS)</span>
-<span class="nc bnc" id="L116" title="All 2 branches missed.">                    if (n &lt; 0) {</span>
+<span class="fc" id="L108">        readThread = Thread {</span>
+<span class="fc" id="L109">            var readCount = 0</span>
+<span class="fc" id="L110">            var failCount = 0</span>
+<span class="fc" id="L111">            val buf = ByteArray(READ_BUF_SIZE)</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            while (running) {</span>
+<span class="fc" id="L113">                try {</span>
+<span class="fc" id="L114">                    val startedAt = android.os.SystemClock.elapsedRealtime()</span>
+<span class="fc" id="L115">                    val n = conn.bulkTransfer(inEp, buf, buf.size, READ_TIMEOUT_MS)</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">                    if (n &lt; 0) {</span>
                         // 超时或无数据，继续轮询
-<span class="nc bnc" id="L118" title="All 2 branches missed.">                        if (failCount++ &lt; 3) {</span>
-<span class="nc" id="L119">                            onStatus(&quot;usb_read: bulkTransfer 超时（等待数据中...）&quot;)</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">                        if (failCount++ &lt; 3) {</span>
+<span class="fc" id="L119">                            onStatus(&quot;usb_read: bulkTransfer 超时（等待数据中...）&quot;)</span>
                         }
-<span class="nc bnc" id="L121" title="All 2 branches missed.">                        if (android.os.SystemClock.elapsedRealtime() - startedAt &lt; 20L) {</span>
-<span class="nc" id="L122">                            Thread.sleep(20)</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">                        if (android.os.SystemClock.elapsedRealtime() - startedAt &lt; 20L) {</span>
+<span class="fc" id="L122">                            Thread.sleep(20)</span>
                         }
-<span class="nc" id="L124">                        continue</span>
+<span class="fc" id="L124">                        continue</span>
                     }
 <span class="nc" id="L126">                    failCount = 0</span>
 <span class="nc" id="L127">                    val data = buf.copyOf(n)</span>
@@ -131,21 +131,21 @@ import android.hardware.usb.UsbManager
 <span class="nc" id="L131">                        onStatus(&quot;usb_read #$readCount: ${data.size} 字节 [${preview}]&quot;)</span>
                     }
 <span class="nc" id="L133">                    onData(data)</span>
-<span class="nc" id="L134">                } catch (e: Exception) {</span>
-<span class="nc bnc" id="L135" title="All 4 branches missed.">                    if (running &amp;&amp; failCount++ &lt; 5) {</span>
+<span class="fc" id="L134">                } catch (e: Exception) {</span>
+<span class="pc bpc" id="L135" title="3 of 4 branches missed.">                    if (running &amp;&amp; failCount++ &lt; 5) {</span>
 <span class="nc bnc" id="L136" title="All 2 branches missed.">                        onStatus(&quot;usb_read 异常: &quot; + (e.message ?: &quot;未知&quot;))</span>
                     }
                 }
             }
-<span class="nc" id="L140">        }.also {</span>
-<span class="nc" id="L141">            it.isDaemon = true</span>
-<span class="nc" id="L142">            it.start()</span>
-<span class="nc" id="L143">        }</span>
-<span class="nc" id="L144">    }</span>
+<span class="fc" id="L140">        }.also {</span>
+<span class="fc" id="L141">            it.isDaemon = true</span>
+<span class="fc" id="L142">            it.start()</span>
+<span class="fc" id="L143">        }</span>
+<span class="fc" id="L144">    }</span>
 
     @Synchronized
     override fun send(data: ByteArray): Boolean {
-<span class="nc bnc" id="L148" title="All 2 branches missed.">        val out = bulkOut ?: return false</span>
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        val out = bulkOut ?: return false</span>
 <span class="nc bnc" id="L149" title="All 2 branches missed.">        val conn = connection ?: return false</span>
 <span class="nc" id="L150">        return try {</span>
 <span class="nc bnc" id="L151" title="All 2 branches missed.">            if (data.size &lt;= 24) {</span>
@@ -200,23 +200,23 @@ import android.hardware.usb.UsbManager
     }
 
     override fun close() {
-<span class="nc" id="L203">        running = false</span>
-<span class="nc bnc" id="L204" title="All 2 branches missed.">        readThread?.interrupt()</span>
-<span class="nc" id="L205">        readThread = null</span>
-<span class="nc" id="L206">        try {</span>
-<span class="nc bnc" id="L207" title="All 4 branches missed.">            usbInterface?.let { connection?.releaseInterface(it) }</span>
+<span class="fc" id="L203">        running = false</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        readThread?.interrupt()</span>
+<span class="fc" id="L205">        readThread = null</span>
+<span class="fc" id="L206">        try {</span>
+<span class="pc bpc" id="L207" title="1 of 4 branches missed.">            usbInterface?.let { connection?.releaseInterface(it) }</span>
 <span class="nc" id="L208">        } catch (e: Exception) {</span>
 <span class="nc" id="L209">            onStatus(&quot;usb_close 释放接口异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
         }
-<span class="nc" id="L211">        try {</span>
-<span class="nc bnc" id="L212" title="All 2 branches missed.">            connection?.close()</span>
+<span class="fc" id="L211">        try {</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            connection?.close()</span>
 <span class="nc" id="L213">        } catch (e: Exception) {</span>
 <span class="nc" id="L214">            onStatus(&quot;usb_close 关闭连接异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
         }
-<span class="nc" id="L216">        connection = null</span>
-<span class="nc" id="L217">        usbInterface = null</span>
-<span class="nc" id="L218">        bulkIn = null</span>
-<span class="nc" id="L219">        bulkOut = null</span>
-<span class="nc" id="L220">    }</span>
+<span class="fc" id="L216">        connection = null</span>
+<span class="fc" id="L217">        usbInterface = null</span>
+<span class="fc" id="L218">        bulkIn = null</span>
+<span class="fc" id="L219">        bulkOut = null</span>
+<span class="fc" id="L220">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
