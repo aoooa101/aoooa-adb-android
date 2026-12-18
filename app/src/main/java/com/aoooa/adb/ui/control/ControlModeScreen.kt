@@ -89,8 +89,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -248,37 +246,6 @@ fun ControlModeScreen(
             }
         }
 
-        if (running && displayMode == ControlDisplayMode.FULL_COMPAT) {
-            Dialog(
-                onDismissRequest = { handleExitBack() },
-                properties = DialogProperties(
-                    dismissOnBackPress = true,
-                    dismissOnClickOutside = false,
-                    usePlatformDefaultWidth = false,
-                    decorFitsSystemWindows = false
-                )
-            ) {
-                ImmersiveEffect(enabled = true)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black)
-                ) {
-                    ControlSessionPane(
-                        s = s,
-                        displayMode = ControlDisplayMode.FULL_COMPAT,
-                        maxSize = activeConfig?.maxSize ?: maxSize,
-                        deviceLabel = remoteName.ifBlank { deviceName.ifBlank { s.statusConnected } },
-                        controlEnabled = controlEnabled,
-                        onDisconnect = { scope.launch { ControlSessionManager.stop("disconnect_btn") } },
-                        onNavBack = { ControlSessionManager.injectNavBack() },
-                        onNavHome = { ControlSessionManager.injectNavHome() },
-                        onNavRecents = { ControlSessionManager.injectNavRecents() },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
     }
 
     LaunchedEffect(connected, isFastboot, running) {
@@ -286,6 +253,70 @@ fun ControlModeScreen(
             ControlSessionManager.stop(if (isFastboot) "fastboot" else "adb_lost")
             statusHint = if (isFastboot) s.controlStatusFastboot else s.controlStatusDisconnected
         }
+    }
+}
+
+/**
+ * 全屏控制会话层：直接绘制在主界面最上层（不使用 Dialog 窗口），
+ * 使画面真正铺满整屏，并能对 Activity 窗口隐藏系统栏。
+ * 仅在会话 RUNNING 且显示模式为 FULL_COMPAT 时由主界面调用。
+ */
+@Composable
+fun ControlFullscreenSession(
+    s: Strings,
+    modifier: Modifier = Modifier
+) {
+    val activeConfig by ControlSessionManager.activeConfig
+    val remoteName by ControlSessionManager.remoteDeviceName
+    val deviceName by AdbManager.deviceName
+    val controlEnabled = activeConfig?.allowControl != false
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var lastBackUptime by remember { mutableLongStateOf(0L) }
+
+    fun handleExitBack() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBackUptime < 2000L) {
+            lastBackUptime = 0L
+            scope.launch { ControlSessionManager.stop("back") }
+        } else {
+            lastBackUptime = now
+            Toast.makeText(context, s.controlPressAgainToExit, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    BackHandler(enabled = true) { handleExitBack() }
+    ImmersiveEffect(enabled = true)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // 兜底层：消费空白区域的触摸，避免穿透到下层页面。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
+        )
+        ControlSessionPane(
+            s = s,
+            displayMode = ControlDisplayMode.FULL_COMPAT,
+            maxSize = activeConfig?.maxSize ?: Prefs.controlMaxSize,
+            deviceLabel = remoteName.ifBlank { deviceName.ifBlank { s.statusConnected } },
+            controlEnabled = controlEnabled,
+            onDisconnect = { scope.launch { ControlSessionManager.stop("disconnect_btn") } },
+            onNavBack = { ControlSessionManager.injectNavBack() },
+            onNavHome = { ControlSessionManager.injectNavHome() },
+            onNavRecents = { ControlSessionManager.injectNavRecents() },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
