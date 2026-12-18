@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,9 +37,9 @@ internal fun FilePermissionsDialog(s: Strings, entry: RemoteEntry, files: Remote
     key(entry, files) {
         FilePermissionsDialog(
             s = s,
-            load = { withContext(Dispatchers.IO) { files.permissions(entry) } },
-            loadCandidates = { field, identity -> withContext(Dispatchers.IO) { files.permissionCandidates(field, identity) } },
-            save = { snapshot, field, value -> withContext(Dispatchers.IO) { files.changePermission(entry, snapshot, field, value) } },
+            load = { su -> withContext(Dispatchers.IO) { files.permissions(entry, su) } },
+            loadCandidates = { field, identity, su -> withContext(Dispatchers.IO) { files.permissionCandidates(field, identity, su) } },
+            save = { snapshot, field, value, su -> withContext(Dispatchers.IO) { files.changePermission(entry, snapshot, field, value, su) } },
             onClose = onClose
         )
     }
@@ -47,9 +48,9 @@ internal fun FilePermissionsDialog(s: Strings, entry: RemoteEntry, files: Remote
 @Composable
 internal fun FilePermissionsDialog(
     s: Strings,
-    load: suspend () -> FilePermissions,
-    loadCandidates: suspend (FilePermissionKind, FileIdentity) -> List<FileIdentity>,
-    save: suspend (FilePermissions, FilePermissionKind, Long) -> com.aoooa.adb.files.FilePermissionChange,
+    load: suspend (Boolean) -> FilePermissions,
+    loadCandidates: suspend (FilePermissionKind, FileIdentity, Boolean) -> List<FileIdentity>,
+    save: suspend (FilePermissions, FilePermissionKind, Long, Boolean) -> com.aoooa.adb.files.FilePermissionChange,
     onClose: () -> Unit
 ) {
     val labels = s.filePermissions
@@ -60,11 +61,14 @@ internal fun FilePermissionsDialog(
     var selection by remember { mutableStateOf<Long?>(null) }
     var mode by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
+    var su by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<PermissionNotice?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(su) {
+        current = null
+        notice = null
         try {
-            val snapshot = load()
+            val snapshot = load(su)
             if (snapshot.flags.startsWith('-')) current = snapshot
             else notice = PermissionNotice(labels.unavailable, closeEditor = true)
         } catch (e: CancellationException) {
@@ -74,13 +78,13 @@ internal fun FilePermissionsDialog(
         }
     }
 
-    LaunchedEffect(kind) {
+    LaunchedEffect(kind, su) {
         val field = kind ?: return@LaunchedEffect
         val snapshot = current ?: return@LaunchedEffect
         if (field == FilePermissionKind.MODE) return@LaunchedEffect
         val identity = if (field == FilePermissionKind.OWNER) snapshot.owner else snapshot.group
         try {
-            candidates = loadCandidates(field, identity)
+            candidates = loadCandidates(field, identity, su)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -133,6 +137,15 @@ internal fun FilePermissionsDialog(
                             Text(labels.field(labels.permissions, snapshot.label))
                         }
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { su = !su }
+                    ) {
+                        Checkbox(checked = su, onCheckedChange = { su = it })
+                        Text(labels.elevate)
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = onClose) { Text(s.close) } }
@@ -171,7 +184,7 @@ internal fun FilePermissionsDialog(
                     saving = true
                     scope.launch {
                         try {
-                            val result = save(snapshot, field, requested)
+                            val result = save(snapshot, field, requested, su)
                             result.observed?.let { current = it }
                             notice = PermissionNotice(
                                 when (result.outcome) {

@@ -33,6 +33,10 @@ import com.aoooa.adb.AdbManager
 import com.aoooa.adb.BuildConfig
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.R
+import com.aoooa.adb.control.ControlSessionManager
+import com.aoooa.adb.control.ControlSessionPhase
+import com.aoooa.adb.ui.control.ControlDisplayMode
+import com.aoooa.adb.ui.control.ControlFullscreenSession
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.theme.ThemeMode
 import com.aoooa.adb.ui.theme.AoooaAdbTheme
@@ -383,8 +387,16 @@ fun MainScreen(
         )
     }
 
+    val controlPhase by ControlSessionManager.phase
+    val controlConfig by ControlSessionManager.activeConfig
+    // 全屏控制会话直接覆盖在主界面最上层，并隐藏底部导航栏。
+    val fullscreenControl = controlPhase == ControlSessionPhase.RUNNING &&
+        controlConfig?.displayMode == ControlDisplayMode.FULL_COMPAT
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         bottomBar = {
+            if (!fullscreenControl) {
             NavigationBar {
                 NavigationBarItem(
                     selected = currentTab == MainTab.HOME,
@@ -412,6 +424,7 @@ fun MainScreen(
                     icon = { Icon(Icons.Filled.Settings, contentDescription = s.tabSettings) },
                     label = { Text(s.tabSettings) }
                 )
+            }
             }
         }
     ) { padding ->
@@ -468,6 +481,10 @@ fun MainScreen(
                 modifier = Modifier.padding(padding),
             )
         }
+    }
+    if (fullscreenControl) {
+        ControlFullscreenSession(s = s, modifier = Modifier.fillMaxSize())
+    }
     }
 }
 

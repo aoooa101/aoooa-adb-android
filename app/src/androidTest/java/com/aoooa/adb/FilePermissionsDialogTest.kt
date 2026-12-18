@@ -25,8 +25,11 @@ class FilePermissionsDialogTest {
     private val initial = FilePermissions(0x1A4, shell, shell, "-rw-r--r--", "1", "2")
     private val requests = mutableListOf<Pair<FilePermissionKind, Long>>()
 
+    private val loadFlags = mutableListOf<Boolean>()
+    private val saveFlags = mutableListOf<Boolean>()
+
     private fun show(
-        load: suspend () -> FilePermissions = { initial },
+        load: suspend (Boolean) -> FilePermissions = { initial },
         result: FilePermissionChange = FilePermissionChange(initial, FilePermissionOutcome.VERIFIED),
         onClose: () -> Unit = {}
     ) {
@@ -34,9 +37,9 @@ class FilePermissionsDialogTest {
             MaterialTheme {
                 FilePermissionsDialog(
                     s = strings,
-                    load = load,
-                    loadCandidates = { _, identity -> listOf(identity, alternate) },
-                    save = { _, kind, value -> requests.add(kind to value); result },
+                    load = { su -> loadFlags.add(su); load(su) },
+                    loadCandidates = { _, identity, _ -> listOf(identity, alternate) },
+                    save = { _, kind, value, su -> saveFlags.add(su); requests.add(kind to value); result },
                     onClose = onClose
                 )
             }
@@ -75,9 +78,23 @@ class FilePermissionsDialogTest {
         compose.runOnIdle { assertEquals(listOf(FilePermissionKind.OWNER to alternate.id), requests) }
     }
 
+    @Test fun elevatingWithSuReloadsAndSavesUsingSu() {
+        show()
+        compose.onNodeWithText(labels.elevate).performClick()
+        compose.onNodeWithText(labels.field(labels.permissions, initial.label)).assertIsDisplayed()
+        openMode()
+        compose.onNodeWithContentDescription(labels.field(labels.others, labels.execute)).performClick()
+        compose.onNodeWithText(strings.confirm).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(false, true), loadFlags)
+            assertEquals(listOf(true), saveFlags)
+            assertEquals(listOf(FilePermissionKind.MODE to 0x1A5L), requests)
+        }
+    }
+
     @Test fun readFailureShowsNoticeAndCloseInvokesCallback() {
         var closes = 0
-        show(load = { throw IllegalStateException() }, onClose = { closes++ })
+        show(load = { _ -> throw IllegalStateException() }, onClose = { closes++ })
         compose.onNodeWithText(labels.unavailable).assertIsDisplayed()
         compose.onNodeWithText(strings.close).performClick()
         compose.runOnIdle { assertEquals(1, closes) }

@@ -63,6 +63,10 @@ class RemoteFiles(connection: AdbConnection) {
             return "'" + value.replace("'", "'\"'\"'") + "'"
         }
 
+        /** 提权时以 su -c 执行完整命令，命令整体按单引号转义。 */
+        fun privileged(command: String, su: Boolean): String =
+            if (su) "su -c " + quote(command) else command
+
         fun normalize(path: String): String {
             require(path.startsWith('/') && '\u0000' !in path) { "请输入绝对路径 / Absolute path required" }
             val parts = mutableListOf<String>()
@@ -203,10 +207,11 @@ class RemoteFiles(connection: AdbConnection) {
 
     fun properties(entry: RemoteEntry): String = checked("stat -- ${quote(entry.path)}")
 
-    internal fun permissions(entry: RemoteEntry): FilePermissions {
+    internal fun permissions(entry: RemoteEntry, su: Boolean = false): FilePermissions {
         val target = quote(normalize(entry.path))
         val format = "'%a|%u|%g|%U|%G|%A|%d|%i'"
-        val result = permissionCommand("if command -v stat >/dev/null 2>&1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi")
+        val command = "if command -v stat >/dev/null 2>&1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi"
+        val result = permissionCommand(privileged(command, su))
         if (result.exitCode != 0) throw FilePermissionReadException(result.output.takeIf { it.isNotBlank() })
         val parts = result.output.trimEnd('\r', '\n').split('|')
         val mode = parts.getOrNull(0)?.toIntOrNull(8)?.takeIf { it in 0..0xFFF }
@@ -218,16 +223,15 @@ class RemoteFiles(connection: AdbConnection) {
         return FilePermissions(mode, FileIdentity(uid, parts[3]), FileIdentity(gid, parts[4]), parts[5], parts[6], parts[7])
     }
 
-    internal fun permissionCandidates(kind: FilePermissionKind, current: FileIdentity): List<FileIdentity> {
+    internal fun permissionCandidates(kind: FilePermissionKind, current: FileIdentity, su: Boolean = false): List<FileIdentity> {
         require(kind != FilePermissionKind.MODE)
         val database = if (kind == FilePermissionKind.OWNER) "passwd" else "group"
         val processIds = if (kind == FilePermissionKind.OWNER) "id -u" else "id -G"
-        val raw = permissionCommand(
-            "if command -v getent >/dev/null 2>&1; then getent $database 2>/dev/null; fi; " +
-                "for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do " +
-                "if [ -r \"\$f\" ]; then cat \"\$f\" 2>/dev/null; printf '\\n'; fi; done; " +
-                "printf '\\n'; $processIds 2>/dev/null; true"
-        ).output
+        val command = "if command -v getent >/dev/null 2>&1; then getent $database 2>/dev/null; fi; " +
+            "for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do " +
+            "if [ -r \"\$f\" ]; then cat \"\$f\" 2>/dev/null; printf '\\n'; fi; done; " +
+            "printf '\\n'; $processIds 2>/dev/null; true"
+        val raw = permissionCommand(privileged(command, su)).output
         val candidates = linkedMapOf(current.id to current)
         fun add(id: Long?, name: String) {
             if (id == null || id !in 0..MAX_FILE_ID) return
@@ -244,9 +248,9 @@ class RemoteFiles(connection: AdbConnection) {
         return candidates.values.sortedWith(compareBy<FileIdentity> { it.id != current.id }.thenBy { it.id })
     }
 
-    internal fun changePermission(entry: RemoteEntry, expected: FilePermissions, kind: FilePermissionKind, value: Long): FilePermissionChange {
+    internal fun changePermission(entry: RemoteEntry, expected: FilePermissions, kind: FilePermissionKind, value: Long, su: Boolean = false): FilePermissionChange {
         require(entry.isFile && expected.flags.startsWith('-'))
-        val before = permissions(entry)
+        val before = permissions(entry, su)
         if (!before.sameFile(expected) || !before.flags.startsWith('-')) return FilePermissionChange(null)
         val target = quote(normalize(entry.path))
         val tool = when (kind) {
@@ -270,16 +274,17 @@ class RemoteFiles(connection: AdbConnection) {
         if (matches(before)) return FilePermissionChange(before, FilePermissionOutcome.UNCHANGED)
 
         val mutation = try {
-            permissionCommand("if [ -f $target ] && [ ! -L $target ]; then " +
+            val command = "if [ -f $target ] && [ ! -L $target ]; then " +
                 "if command -v $tool >/dev/null 2>&1; then $tool $argument -- $target; else toybox $tool $argument -- $target; fi; " +
-                "else false; fi")
+                "else false; fi"
+            permissionCommand(privileged(command, su))
         } catch (e: InterruptedException) {
             throw e
         } catch (_: Exception) {
             null
         }
         val after = try {
-            permissions(entry).takeIf { it.sameFile(before) && it.flags.startsWith('-') }
+            permissions(entry, su).takeIf { it.sameFile(before) && it.flags.startsWith('-') }
         } catch (e: InterruptedException) {
             throw e
         } catch (_: Exception) {
