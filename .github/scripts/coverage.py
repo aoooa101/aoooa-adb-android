@@ -12,12 +12,43 @@ import xml.etree.ElementTree as ET
 PACKAGE = 'com/aoooa/adb/'
 USB = PACKAGE + 'bridge/UsbChannel'
 SHA = '8f748683833d4dc4d72cea5d6b43f49344687b831e0582c97bcb9b984e3de0a3'
-URL = 'https://repo.maven.apache.org/maven2/org/jacoco/org.jacoco.cli/0.8.13/org.jacoco.cli-0.8.13-nodeps.jar'
+JAR = 'org.jacoco.cli-0.8.13-nodeps.jar'
+# Maven Central 官方 repository-metadata.xml 列出的 Google Cloud 镜像优先，最后回退到主站。
+URLS = [
+    'https://maven-central.storage-download.googleapis.com/maven2/org/jacoco/org.jacoco.cli/0.8.13/' + JAR,
+    'https://maven-central-eu.storage-download.googleapis.com/maven2/org/jacoco/org.jacoco.cli/0.8.13/' + JAR,
+    'https://maven-central-asia.storage-download.googleapis.com/maven2/org/jacoco/org.jacoco.cli/0.8.13/' + JAR,
+    'https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/0.8.13/' + JAR,
+]
+CACHE = Path(os.environ.get('JACOCO_CLI_CACHE', str(Path.home() / '.cache' / 'jacoco-cli')))
 
 
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
+
+
+def fetch_cli():
+    cached = CACHE / JAR
+    if cached.is_file() and hashlib.sha256(cached.read_bytes()).hexdigest() == SHA:
+        return cached
+    errors = []
+    for url in URLS:
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                jar = response.read()
+        except Exception as error:
+            errors.append(f'{url}: {error}')
+            continue
+        if hashlib.sha256(jar).hexdigest() != SHA:
+            errors.append(f'{url}: checksum mismatch')
+            continue
+        CACHE.mkdir(parents=True, exist_ok=True)
+        temp = cached.with_suffix('.tmp')
+        temp.write_bytes(jar)
+        temp.replace(cached)
+        return cached
+    raise SystemExit('Could not download JaCoCo CLI: ' + '; '.join(errors))
 
 
 def collect(kind):
@@ -136,12 +167,9 @@ def report(inputs, dest, usb):
             out = tmp / 'usb.exec'
             require(USB in filter_data(usb, out, ids, True), 'No matching UsbChannel data')
             data.append(out)
-        with urllib.request.urlopen(URL, timeout=30) as response:
-            jar = response.read()
-        require(hashlib.sha256(jar).hexdigest() == SHA, 'JaCoCo checksum mismatch')
-        (tmp / 'cli.jar').write_bytes(jar)
+        cli = fetch_cli()
         dest.mkdir(parents=True, exist_ok=False)
-        cmd = ['java', '-jar', tmp / 'cli.jar']
+        cmd = ['java', '-jar', cli]
         merged = dest / 'combined.exec'
         subprocess.run(cmd + ['merge', *data, '--destfile', merged], check=True)
         subprocess.run(cmd + ['report', merged, '--classfiles', jvm / 'classes', '--sourcefiles', jvm / 'src', '--html', dest / 'html', '--xml', dest / 'coverage.xml', '--encoding', 'UTF-8'], check=True)
