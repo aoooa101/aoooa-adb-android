@@ -1,0 +1,690 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Prefs.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb</a> &gt; <span class="el_source">Prefs.kt</span></div><h1>Prefs.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.File
+import java.util.Locale
+
+/**
+ * 设置持久化（主题 / 语言 / 免责声明）。
+ */
+object Prefs {
+
+    private const val NAME = &quot;aoooa_adb_prefs&quot;
+    private const val OLD_NAME = &quot;webadb_prefs&quot;
+    private lateinit var sp: SharedPreferences
+
+    /** MCP 鉴权 Token 的内存缓存，避免每次请求都访问 SharedPreferences。 */
+    @Volatile
+    private var cachedMcpAuthToken: String? = null
+
+    fun init(context: Context) {
+<span class="fc" id="L22">        sp = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)</span>
+<span class="fc" id="L23">        migrateFromOldPrefs(context)</span>
+<span class="fc" id="L24">    }</span>
+
+    /** 兼容迁移旧版本 SharedPreferences 配置并在完成后清理旧文件 */
+    private fun migrateFromOldPrefs(context: Context) {
+<span class="fc" id="L28">        try {</span>
+<span class="fc" id="L29">            val prefsDir = File(context.filesDir.parentFile, &quot;shared_prefs&quot;)</span>
+<span class="fc" id="L30">            val oldPrefsFile = File(prefsDir, &quot;$OLD_NAME.xml&quot;)</span>
+<span class="pc bpc" id="L31" title="3 of 4 branches missed.">            if (!oldPrefsFile.exists() || oldPrefsFile.length() &lt;= 0) return</span>
+
+<span class="nc" id="L33">            val oldSp = context.getSharedPreferences(OLD_NAME, Context.MODE_PRIVATE)</span>
+<span class="nc" id="L34">            val allOld = oldSp.all</span>
+<span class="nc bnc" id="L35" title="All 6 branches missed.">            if (allOld.isNotEmpty() &amp;&amp; sp.all.isEmpty()) {</span>
+<span class="nc" id="L36">                val editor = sp.edit()</span>
+<span class="nc bnc" id="L37" title="All 2 branches missed.">                for ((k, v) in allOld) {</span>
+<span class="nc" id="L38">                    when (v) {</span>
+<span class="nc bnc" id="L39" title="All 2 branches missed.">                        is Boolean -&gt; editor.putBoolean(k, v)</span>
+<span class="nc bnc" id="L40" title="All 2 branches missed.">                        is Float -&gt; editor.putFloat(k, v)</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">                        is Int -&gt; editor.putInt(k, v)</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">                        is Long -&gt; editor.putLong(k, v)</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">                        is String -&gt; editor.putString(k, v)</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">                        is Set&lt;*&gt; -&gt; @Suppress(&quot;UNCHECKED_CAST&quot;) editor.putStringSet(k, v as Set&lt;String&gt;)</span>
+                    }
+                }
+<span class="nc" id="L47">                editor.commit()</span>
+            }
+
+<span class="nc" id="L50">            oldSp.edit().clear().commit()</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">            if (android.os.Build.VERSION.SDK_INT &gt;= android.os.Build.VERSION_CODES.N) {</span>
+<span class="nc" id="L52">                context.deleteSharedPreferences(OLD_NAME)</span>
+            } else {
+<span class="nc" id="L54">                oldPrefsFile.delete()</span>
+            }
+<span class="nc" id="L56">        } catch (_: Throwable) {}</span>
+<span class="nc" id="L57">    }</span>
+
+    /** 主题模式：0=跟随系统 1=暗色 2=亮色 */
+    var themeMode: Int
+<span class="fc" id="L61">        get() = sp.getInt(&quot;theme_mode&quot;, 0)</span>
+<span class="nc" id="L62">        set(value) { sp.edit().putInt(&quot;theme_mode&quot;, value).apply() }</span>
+
+    /** 主题强调色（ARGB Long） */
+    var themePrimaryColor: Long
+<span class="fc" id="L66">        get() = sp.getLong(&quot;theme_primary_color&quot;, 0xFF2563EBL)</span>
+<span class="nc" id="L67">        set(value) { sp.edit().putLong(&quot;theme_primary_color&quot;, value).apply() }</span>
+
+    /** 是否已完成旧版本 Download 目录清理迁移（仅首次启动执行一次） */
+    var isLegacyDownloadCleaned: Boolean
+<span class="nc" id="L71">        get() = sp.getBoolean(&quot;is_legacy_download_cleaned&quot;, false)</span>
+<span class="nc" id="L72">        set(value) { sp.edit().putBoolean(&quot;is_legacy_download_cleaned&quot;, value).apply() }</span>
+
+    /** 语言代码内存缓存：避免每次 I18n.current 都读取 SharedPreferences 与系统 Locale。 */
+    @Volatile
+    private var cachedLang: String? = null
+
+    /**
+     * 界面语言：zh / en。
+     * 若用户从未手动选择过语言，则自动检测系统语言（中文 -&gt; zh，其他所有语言一律默认 -&gt; en）。
+     */
+    var lang: String
+        get() {
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            cachedLang?.let { return it }</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">            val resolved = if (!sp.contains(&quot;lang&quot;)) {</span>
+<span class="fc" id="L86">                val sysLang = Locale.getDefault().language</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">                if (sysLang.lowercase().startsWith(&quot;zh&quot;)) &quot;zh&quot; else &quot;en&quot;</span>
+            } else {
+<span class="nc bnc" id="L89" title="All 2 branches missed.">                sp.getString(&quot;lang&quot;, &quot;en&quot;) ?: &quot;en&quot;</span>
+            }
+<span class="fc" id="L91">            cachedLang = resolved</span>
+<span class="fc" id="L92">            return resolved</span>
+        }
+        set(value) {
+<span class="fc" id="L95">            cachedLang = value</span>
+<span class="fc" id="L96">            sp.edit().putString(&quot;lang&quot;, value).apply()</span>
+<span class="fc" id="L97">        }</span>
+
+    /** 是否已同意免责声明（首次进入应用必须同意才能使用） */
+    var hasAgreedDisclaimer: Boolean
+<span class="fc" id="L101">        get() = sp.getBoolean(&quot;has_agreed_disclaimer&quot;, false)</span>
+<span class="nc" id="L102">        set(value) { sp.edit().putBoolean(&quot;has_agreed_disclaimer&quot;, value).apply() }</span>
+
+    /** 用户选择跳过/不再提示的更新版本号（如 &quot;v2.6.0&quot;） */
+    var ignoredUpdateVersion: String
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        get() = sp.getString(&quot;ignored_update_version&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L107">        set(value) { sp.edit().putString(&quot;ignored_update_version&quot;, value).apply() }</span>
+
+    /** 应用管理 · APK 导出目录 SAF Tree URI */
+    var appDownloadDirUri: String
+<span class="nc bnc" id="L111" title="All 2 branches missed.">        get() = sp.getString(&quot;app_download_dir_uri&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L112">        set(value) { sp.edit().putString(&quot;app_download_dir_uri&quot;, value).apply() }</span>
+
+    /** 应用管理 · APK 导出目录友好显示路径 */
+    var appDownloadDirDisplay: String
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        get() = sp.getString(&quot;app_download_dir_display&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L117">        set(value) { sp.edit().putString(&quot;app_download_dir_display&quot;, value).apply() }</span>
+
+    /** 暂停更新提醒截止时间戳（毫秒）：0=正常提醒，-1=永久停止，&gt;0=指定截止时间戳 */
+    var pauseUpdateUntil: Long
+<span class="nc" id="L121">        get() = sp.getLong(&quot;pause_update_until&quot;, 0L)</span>
+<span class="nc" id="L122">        set(value) { sp.edit().putLong(&quot;pause_update_until&quot;, value).apply() }</span>
+
+    /** 判断当前是否处于暂停更新提醒期 */
+    fun isUpdatePaused(): Boolean {
+<span class="nc" id="L126">        val until = pauseUpdateUntil</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        if (until == -1L) return true</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        if (until == 0L) return false</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">        return System.currentTimeMillis() &lt; until</span>
+    }
+
+    /** 待安装更新任务的 DownloadManager 任务 ID；0 表示无待处理任务 */
+    var pendingUpdateDownloadId: Long
+<span class="nc" id="L134">        get() = sp.getLong(&quot;pending_update_download_id&quot;, 0L)</span>
+<span class="nc" id="L135">        set(value) { sp.edit().putLong(&quot;pending_update_download_id&quot;, value).apply() }</span>
+
+    /** 待安装更新包的本地绝对路径 */
+    var pendingUpdatePath: String
+<span class="nc bnc" id="L139" title="All 2 branches missed.">        get() = sp.getString(&quot;pending_update_path&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L140">        set(value) { sp.edit().putString(&quot;pending_update_path&quot;, value).apply() }</span>
+
+    /** 待安装更新包的期望 SHA-256（远端提供时记录，用于安装前完整性校验） */
+    var pendingUpdateHash: String
+<span class="nc bnc" id="L144" title="All 2 branches missed.">        get() = sp.getString(&quot;pending_update_hash&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L145">        set(value) { sp.edit().putString(&quot;pending_update_hash&quot;, value).apply() }</span>
+
+    /** 待安装更新包的版本标签，用于界面展示 */
+    var pendingUpdateTag: String
+<span class="nc bnc" id="L149" title="All 2 branches missed.">        get() = sp.getString(&quot;pending_update_tag&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L150">        set(value) { sp.edit().putString(&quot;pending_update_tag&quot;, value).apply() }</span>
+
+    /** 加载快捷指令列表（若本地为空则初始化官方默认预设） */
+    fun loadCommands(): List&lt;com.aoooa.adb.model.CommandItem&gt; {
+<span class="fc" id="L154">        val jsonStr = sp.getString(&quot;custom_commands_json&quot;, null)</span>
+<span class="pc bpc" id="L155" title="1 of 6 branches missed.">        if (jsonStr.isNullOrBlank()) {</span>
+<span class="fc" id="L156">            return getDefaultCommands()</span>
+        }
+<span class="fc" id="L158">        return try {</span>
+<span class="fc" id="L159">            val jsonArray = org.json.JSONArray(jsonStr)</span>
+<span class="fc" id="L160">            val list = mutableListOf&lt;com.aoooa.adb.model.CommandItem&gt;()</span>
+<span class="fc" id="L161">            var needUpgrade = false</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">            for (i in 0 until jsonArray.length()) {</span>
+<span class="fc" id="L163">                val obj = jsonArray.getJSONObject(i)</span>
+<span class="fc" id="L164">                var cmd = obj.optString(&quot;command&quot;, &quot;&quot;)</span>
+<span class="fc" id="L165">                val id = obj.optString(&quot;id&quot;, &quot;&quot;)</span>
+
+                // 自动同步迁移：如果为旧版单路径命令，自动升级为 ADB 授权列表对齐的多路径命令
+<span class="fc bfc" id="L168" title="All 4 branches covered.">                if (id == &quot;cmd_shizuku&quot; &amp;&amp; cmd == &quot;sh /sdcard/Android/data/moe.shizuku.privileged.api/starter.sh&quot;) {</span>
+<span class="fc" id="L169">                    cmd = &quot;sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/files/start.sh || sh /data/user/0/moe.shizuku.privileged.api/files/start.sh&quot;</span>
+<span class="fc" id="L170">                    needUpgrade = true</span>
+<span class="pc bpc" id="L171" title="1 of 4 branches missed.">                } else if (id == &quot;cmd_brevent&quot; &amp;&amp; cmd == &quot;sh /data/data/me.piebridge.brevent/brevent.sh&quot;) {</span>
+<span class="nc" id="L172">                    cmd = &quot;sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh&quot;</span>
+<span class="nc" id="L173">                    needUpgrade = true</span>
+<span class="pc bpc" id="L174" title="1 of 4 branches missed.">                } else if (id == &quot;cmd_thanox&quot; &amp;&amp; cmd == &quot;sh /data/system/thanos/start.sh&quot;) {</span>
+<span class="nc" id="L175">                    cmd = &quot;sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh&quot;</span>
+<span class="nc" id="L176">                    needUpgrade = true</span>
+                }
+
+<span class="fc" id="L179">                list.add(</span>
+<span class="fc" id="L180">                    com.aoooa.adb.model.CommandItem(</span>
+<span class="pc bpc" id="L181" title="2 of 4 branches missed.">                        id = if (id.isNotBlank()) id else java.util.UUID.randomUUID().toString(),</span>
+<span class="fc" id="L182">                        nameZh = obj.optString(&quot;nameZh&quot;, &quot;&quot;),</span>
+<span class="fc" id="L183">                        nameEn = obj.optString(&quot;nameEn&quot;, &quot;&quot;),</span>
+<span class="fc" id="L184">                        command = cmd,</span>
+<span class="fc" id="L185">                        category = obj.optString(&quot;category&quot;, &quot;custom&quot;),</span>
+<span class="fc" id="L186">                        isBuiltin = obj.optBoolean(&quot;isBuiltin&quot;, false)</span>
+                    )
+                )
+            }
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (list.isEmpty()) {</span>
+<span class="fc" id="L191">                getDefaultCommands()</span>
+            } else {
+<span class="fc bfc" id="L193" title="All 2 branches covered.">                if (needUpgrade) saveCommands(list)</span>
+<span class="fc" id="L194">                list</span>
+            }
+<span class="nc" id="L196">        } catch (e: Exception) {</span>
+<span class="nc" id="L197">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 快捷指令解析失败，已回退默认列表: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="pc" id="L198">            getDefaultCommands()</span>
+        }
+    }
+
+    /** 保存快捷指令列表 */
+    fun saveCommands(list: List&lt;com.aoooa.adb.model.CommandItem&gt;) {
+<span class="fc" id="L204">        try {</span>
+<span class="fc" id="L205">            val jsonArray = org.json.JSONArray()</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            for (item in list) {</span>
+<span class="fc" id="L207">                val obj = org.json.JSONObject().apply {</span>
+<span class="fc" id="L208">                    put(&quot;id&quot;, item.id)</span>
+<span class="fc" id="L209">                    put(&quot;nameZh&quot;, item.nameZh)</span>
+<span class="fc" id="L210">                    put(&quot;nameEn&quot;, item.nameEn)</span>
+<span class="fc" id="L211">                    put(&quot;command&quot;, item.command)</span>
+<span class="fc" id="L212">                    put(&quot;category&quot;, item.category)</span>
+<span class="fc" id="L213">                    put(&quot;isBuiltin&quot;, item.isBuiltin)</span>
+<span class="fc" id="L214">                }</span>
+<span class="fc" id="L215">                jsonArray.put(obj)</span>
+            }
+<span class="fc" id="L217">            sp.edit().putString(&quot;custom_commands_json&quot;, jsonArray.toString()).apply()</span>
+<span class="nc" id="L218">        } catch (e: Exception) {</span>
+<span class="nc" id="L219">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 快捷指令保存失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L221">    }</span>
+
+    /** 恢复默认预设指令 */
+    fun resetDefaultCommands(): List&lt;com.aoooa.adb.model.CommandItem&gt; {
+<span class="fc" id="L225">        val def = getDefaultCommands()</span>
+<span class="fc" id="L226">        saveCommands(def)</span>
+<span class="fc" id="L227">        return def</span>
+    }
+
+    /** 读取用户自定义创建的分类标签 */
+    fun loadCustomCategories(): List&lt;String&gt; {
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        val jsonStr = sp.getString(&quot;user_custom_categories_json&quot;, null) ?: return emptyList()</span>
+<span class="fc" id="L233">        return try {</span>
+<span class="fc" id="L234">            val arr = org.json.JSONArray(jsonStr)</span>
+<span class="fc" id="L235">            val list = mutableListOf&lt;String&gt;()</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">            for (i in 0 until arr.length()) {</span>
+<span class="fc" id="L237">                val s = arr.getString(i).trim()</span>
+<span class="pc bpc" id="L238" title="3 of 6 branches missed.">                if (s.isNotBlank() &amp;&amp; !list.contains(s)) list.add(s)</span>
+            }
+<span class="fc" id="L240">            list</span>
+<span class="nc" id="L241">        } catch (e: Exception) {</span>
+<span class="nc" id="L242">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 自定义分类解析失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="pc" id="L243">            emptyList()</span>
+        }
+    }
+
+    /** 保存用户自定义分类标签 */
+    fun saveCustomCategories(list: List&lt;String&gt;) {
+<span class="fc" id="L249">        try {</span>
+<span class="fc" id="L250">            val arr = org.json.JSONArray()</span>
+<span class="fc bfc" id="L251" title="All 6 branches covered.">            for (c in list) if (c.isNotBlank()) arr.put(c)</span>
+<span class="fc" id="L252">            sp.edit().putString(&quot;user_custom_categories_json&quot;, arr.toString()).apply()</span>
+<span class="nc" id="L253">        } catch (e: Exception) {</span>
+<span class="nc" id="L254">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 自定义分类保存失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L256">    }</span>
+
+    /** 添加一个自定义分类标签 */
+    fun addCustomCategory(categoryName: String) {
+<span class="fc" id="L260">        val clean = categoryName.trim()</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (clean.isBlank()) return</span>
+<span class="fc" id="L262">        val current = loadCustomCategories().toMutableList()</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">        if (!current.contains(clean)) {</span>
+<span class="fc" id="L264">            current.add(clean)</span>
+<span class="fc" id="L265">            saveCustomCategories(current)</span>
+        }
+<span class="fc" id="L267">    }</span>
+
+    /** 日志抓取来源持久化 (0=FULL_DEVICE, 1=TARGET_APPS) */
+    var logSource: Int
+<span class="fc" id="L271">        get() = sp.getInt(&quot;log_source&quot;, 0)</span>
+<span class="nc" id="L272">        set(value) { sp.edit().putInt(&quot;log_source&quot;, value).apply() }</span>
+
+    /** 日志过滤模式持久化 (0=NONE, 1=WHITELIST, 2=BLACKLIST) */
+    var logFilterMode: Int
+<span class="fc" id="L276">        get() = sp.getInt(&quot;log_filter_mode&quot;, 0)</span>
+<span class="nc" id="L277">        set(value) { sp.edit().putInt(&quot;log_filter_mode&quot;, value).apply() }</span>
+
+    /**
+     * 日志缓冲选择：
+     * 0=default(main,system,crash) 1=all 2=main 3=system 4=crash 5=events
+     */
+    var logBufferMode: Int
+<span class="fc" id="L284">        get() = sp.getInt(&quot;log_buffer_mode&quot;, 0)</span>
+<span class="nc" id="L285">        set(value) { sp.edit().putInt(&quot;log_buffer_mode&quot;, value).apply() }</span>
+
+    /** 启动抓取时是否先带历史（logcat -T N） */
+    var logIncludeHistory: Boolean
+<span class="fc" id="L289">        get() = sp.getBoolean(&quot;log_include_history&quot;, true)</span>
+<span class="nc" id="L290">        set(value) { sp.edit().putBoolean(&quot;log_include_history&quot;, value).apply() }</span>
+
+    /** 启动时带回的历史行数（用于 -T） */
+    var logHistoryLines: Int
+<span class="fc" id="L294">        get() = sp.getInt(&quot;log_history_lines&quot;, 500).coerceIn(50, 5000)</span>
+<span class="nc" id="L295">        set(value) { sp.edit().putInt(&quot;log_history_lines&quot;, value.coerceIn(50, 5000)).apply() }</span>
+
+    /** 最小入库级别：0=V 1=D 2=I 3=W 4=E 5=F */
+    var logMinLevel: Int
+<span class="fc" id="L299">        get() = sp.getInt(&quot;log_min_level&quot;, 0).coerceIn(0, 5)</span>
+<span class="nc" id="L300">        set(value) { sp.edit().putInt(&quot;log_min_level&quot;, value.coerceIn(0, 5)).apply() }</span>
+
+    /** 界面环缓冲最大行数 */
+    var logMaxBufferLines: Int
+<span class="fc" id="L304">        get() = sp.getInt(&quot;log_max_buffer_lines&quot;, 8000).coerceIn(1000, 30000)</span>
+<span class="nc" id="L305">        set(value) { sp.edit().putInt(&quot;log_max_buffer_lines&quot;, value.coerceIn(1000, 30000)).apply() }</span>
+
+    /** 显示侧级别多选掩码：bit0=V … bit5=F，默认全开 */
+    var logEnabledLevelsMask: Int
+<span class="fc" id="L309">        get() = sp.getInt(&quot;log_enabled_levels_mask&quot;, 0b111111)</span>
+<span class="nc" id="L310">        set(value) { sp.edit().putInt(&quot;log_enabled_levels_mask&quot;, value and 0b111111).apply() }</span>
+
+    /** 日志类型快筛：0=ALL 1=ERRORS 2=CRASH_STACK 3=ANR 4=SYSTEM */
+    var logTypeFilter: Int
+<span class="fc" id="L314">        get() = sp.getInt(&quot;log_type_filter&quot;, 0)</span>
+<span class="nc" id="L315">        set(value) { sp.edit().putInt(&quot;log_type_filter&quot;, value.coerceIn(0, 4)).apply() }</span>
+
+    var logTagInclude: String
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        get() = sp.getString(&quot;log_tag_include&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L319">        set(value) { sp.edit().putString(&quot;log_tag_include&quot;, value).apply() }</span>
+
+    var logTagExclude: String
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">        get() = sp.getString(&quot;log_tag_exclude&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L323">        set(value) { sp.edit().putString(&quot;log_tag_exclude&quot;, value).apply() }</span>
+
+    var logKeywordInclude: String
+<span class="pc bpc" id="L326" title="1 of 2 branches missed.">        get() = sp.getString(&quot;log_keyword_include&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L327">        set(value) { sp.edit().putString(&quot;log_keyword_include&quot;, value).apply() }</span>
+
+    var logKeywordExclude: String
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">        get() = sp.getString(&quot;log_keyword_exclude&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="nc" id="L331">        set(value) { sp.edit().putString(&quot;log_keyword_exclude&quot;, value).apply() }</span>
+
+    var logUseRegex: Boolean
+<span class="fc" id="L334">        get() = sp.getBoolean(&quot;log_use_regex&quot;, false)</span>
+<span class="nc" id="L335">        set(value) { sp.edit().putBoolean(&quot;log_use_regex&quot;, value).apply() }</span>
+
+    var logHighlightSpecial: Boolean
+<span class="fc" id="L338">        get() = sp.getBoolean(&quot;log_highlight_special&quot;, true)</span>
+<span class="nc" id="L339">        set(value) { sp.edit().putBoolean(&quot;log_highlight_special&quot;, value).apply() }</span>
+
+    /**
+     * 控制模式清晰度档位（max_size）：480 / 720 / 1080。
+     * 非法值回退为 720。
+     */
+    var controlMaxSize: Int
+        get() {
+<span class="nc" id="L347">            val v = sp.getInt(&quot;control_max_size&quot;, 720)</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">            return if (v == 480 || v == 720 || v == 1080) v else 720</span>
+        }
+        set(value) {
+<span class="nc bnc" id="L351" title="All 2 branches missed.">            val v = if (value == 480 || value == 720 || value == 1080) value else 720</span>
+<span class="nc" id="L352">            sp.edit().putInt(&quot;control_max_size&quot;, v).apply()</span>
+<span class="nc" id="L353">        }</span>
+
+    /**
+     * 控制模式「半屏显示」：
+     * true = 半屏布局；false（默认）= 内部全屏兼容模式 FULL_COMPAT（不对用户展示“兼容模式”字样）。
+     */
+    var controlHalfScreen: Boolean
+<span class="nc" id="L360">        get() = sp.getBoolean(&quot;control_half_screen&quot;, false)</span>
+<span class="nc" id="L361">        set(value) { sp.edit().putBoolean(&quot;control_half_screen&quot;, value).apply() }</span>
+
+    /**
+     * 控制模式「允许控制」：
+     * true（默认）= 可看可控；false = 只读观看（不注入触控/按键）。
+     */
+    var controlAllowControl: Boolean
+<span class="nc" id="L368">        get() = sp.getBoolean(&quot;control_allow_control&quot;, true)</span>
+<span class="nc" id="L369">        set(value) { sp.edit().putBoolean(&quot;control_allow_control&quot;, value).apply() }</span>
+
+    /**
+     * 控制模式「音频」：
+     * false（默认）= 仅画面；true = 启用 scrcpy AAC 音频通道（失败时降级为无声）。
+     */
+    var controlAudioEnabled: Boolean
+<span class="nc" id="L376">        get() = sp.getBoolean(&quot;control_audio_enabled&quot;, false)</span>
+<span class="nc" id="L377">        set(value) { sp.edit().putBoolean(&quot;control_audio_enabled&quot;, value).apply() }</span>
+
+    /**
+     * 局域网 ADB 设备扫描点击行为：
+     * 0 = 填入输入框（默认）；1 = 直接发起连接
+     */
+    var lanScanAction: Int
+<span class="nc" id="L384">        get() = sp.getInt(&quot;lan_scan_action&quot;, 0)</span>
+<span class="nc" id="L385">        set(value) { sp.edit().putInt(&quot;lan_scan_action&quot;, value).apply() }</span>
+
+    /**
+     * Fastboot 实验性功能提示：
+     * true = 不再弹出实验性确认框；false（默认）= 每次切入 Fastboot 模式都提示。
+     */
+    var hideFastbootExperimentalWarning: Boolean
+<span class="nc" id="L392">        get() = sp.getBoolean(&quot;hide_fastboot_experimental_warning&quot;, false)</span>
+<span class="nc" id="L393">        set(value) { sp.edit().putBoolean(&quot;hide_fastboot_experimental_warning&quot;, value).apply() }</span>
+
+    /** 读取白名单应用列表 */
+    fun loadLogWhitelist(): List&lt;String&gt; {
+<span class="pc bpc" id="L397" title="1 of 2 branches missed.">        val jsonStr = sp.getString(&quot;log_whitelist_json&quot;, null) ?: return emptyList()</span>
+<span class="nc" id="L398">        return try {</span>
+<span class="nc" id="L399">            val arr = org.json.JSONArray(jsonStr)</span>
+<span class="nc" id="L400">            val list = mutableListOf&lt;String&gt;()</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">            for (i in 0 until arr.length()) {</span>
+<span class="nc" id="L402">                val s = arr.getString(i).trim()</span>
+<span class="nc bnc" id="L403" title="All 6 branches missed.">                if (s.isNotBlank() &amp;&amp; !list.contains(s)) list.add(s)</span>
+            }
+<span class="nc" id="L405">            list</span>
+<span class="nc" id="L406">        } catch (e: Exception) {</span>
+<span class="nc" id="L407">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 日志白名单解析失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L408">            emptyList()</span>
+        }
+    }
+
+    /** 保存白名单应用列表 */
+    fun saveLogWhitelist(list: List&lt;String&gt;) {
+<span class="nc" id="L414">        try {</span>
+<span class="nc" id="L415">            val arr = org.json.JSONArray()</span>
+<span class="nc bnc" id="L416" title="All 6 branches missed.">            for (pkg in list) if (pkg.isNotBlank()) arr.put(pkg)</span>
+<span class="nc" id="L417">            sp.edit().putString(&quot;log_whitelist_json&quot;, arr.toString()).apply()</span>
+<span class="nc" id="L418">        } catch (e: Exception) {</span>
+<span class="nc" id="L419">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 日志白名单保存失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L421">    }</span>
+
+    /** 读取黑名单应用列表 */
+    fun loadLogBlacklist(): List&lt;String&gt; {
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        val jsonStr = sp.getString(&quot;log_blacklist_json&quot;, null) ?: return emptyList()</span>
+<span class="nc" id="L426">        return try {</span>
+<span class="nc" id="L427">            val arr = org.json.JSONArray(jsonStr)</span>
+<span class="nc" id="L428">            val list = mutableListOf&lt;String&gt;()</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">            for (i in 0 until arr.length()) {</span>
+<span class="nc" id="L430">                val s = arr.getString(i).trim()</span>
+<span class="nc bnc" id="L431" title="All 6 branches missed.">                if (s.isNotBlank() &amp;&amp; !list.contains(s)) list.add(s)</span>
+            }
+<span class="nc" id="L433">            list</span>
+<span class="nc" id="L434">        } catch (e: Exception) {</span>
+<span class="nc" id="L435">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 日志黑名单解析失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L436">            emptyList()</span>
+        }
+    }
+
+    /** 保存黑名单应用列表 */
+    fun saveLogBlacklist(list: List&lt;String&gt;) {
+<span class="nc" id="L442">        try {</span>
+<span class="nc" id="L443">            val arr = org.json.JSONArray()</span>
+<span class="nc bnc" id="L444" title="All 6 branches missed.">            for (pkg in list) if (pkg.isNotBlank()) arr.put(pkg)</span>
+<span class="nc" id="L445">            sp.edit().putString(&quot;log_blacklist_json&quot;, arr.toString()).apply()</span>
+<span class="nc" id="L446">        } catch (e: Exception) {</span>
+<span class="nc" id="L447">            com.aoooa.adb.AdbManager.debugLog(&quot;[Prefs] 日志黑名单保存失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L449">    }</span>
+
+    /** MCP 服务是否已启用 */
+    var mcpEnabled: Boolean
+<span class="fc" id="L453">        get() = sp.getBoolean(&quot;mcp_enabled&quot;, false)</span>
+<span class="nc" id="L454">        set(value) { sp.edit().putBoolean(&quot;mcp_enabled&quot;, value).apply() }</span>
+
+    /** MCP 服务是否允许局域网外部访问（true: 0.0.0.0, false: 127.0.0.1） */
+    var mcpAllowLan: Boolean
+<span class="nc" id="L458">        get() = sp.getBoolean(&quot;mcp_allow_lan&quot;, false)</span>
+<span class="nc" id="L459">        set(value) { sp.edit().putBoolean(&quot;mcp_allow_lan&quot;, value).apply() }</span>
+
+    /** MCP 服务监听端口号（默认 8080） */
+    var mcpPort: Int
+<span class="fc" id="L463">        get() = sp.getInt(&quot;mcp_port&quot;, 8080).coerceIn(1024, 65535)</span>
+<span class="fc" id="L464">        set(value) { sp.edit().putInt(&quot;mcp_port&quot;, value.coerceIn(1024, 65535)).apply() }</span>
+
+    /** MCP 安全拦截规则 JSON 串（存储精准拦截与命令拦截规则列表） */
+    var mcpRulesJson: String
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">        get() = sp.getString(&quot;mcp_rules_json&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="fc" id="L469">        set(value) { sp.edit().putString(&quot;mcp_rules_json&quot;, value).apply() }</span>
+
+    /** MCP 服务是否开启鉴权验证 (标准 Bearer Token) */
+    var mcpAuthEnabled: Boolean
+<span class="nc" id="L473">        get() = sp.getBoolean(&quot;mcp_auth_enabled&quot;, false)</span>
+<span class="nc" id="L474">        set(value) { sp.edit().putBoolean(&quot;mcp_auth_enabled&quot;, value).apply() }</span>
+
+    /** MCP 服务访问密钥 Token（内存缓存，避免每次鉴权读取 SharedPreferences 或重复写盘） */
+    var mcpAuthToken: String
+        get() {
+<span class="fc" id="L479">            val cached = cachedMcpAuthToken</span>
+<span class="fc bfc" id="L480" title="All 6 branches covered.">            if (!cached.isNullOrBlank()) return cached</span>
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">            var token = sp.getString(&quot;mcp_auth_token&quot;, &quot;&quot;) ?: &quot;&quot;</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">            if (token.isBlank()) {</span>
+<span class="fc" id="L483">                token = java.util.UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)</span>
+<span class="fc" id="L484">                sp.edit().putString(&quot;mcp_auth_token&quot;, token).apply()</span>
+            }
+<span class="fc" id="L486">            cachedMcpAuthToken = token</span>
+<span class="fc" id="L487">            return token</span>
+        }
+        set(value) {
+<span class="fc" id="L490">            cachedMcpAuthToken = value</span>
+<span class="fc" id="L491">            sp.edit().putString(&quot;mcp_auth_token&quot;, value).apply()</span>
+<span class="fc" id="L492">        }</span>
+
+    /** 是否开启标准 HTTP 模式 (SHTTP) */
+    var mcpEnableHttp: Boolean
+<span class="nc" id="L496">        get() = sp.getBoolean(&quot;mcp_enable_http&quot;, true)</span>
+<span class="nc" id="L497">        set(value) { sp.edit().putBoolean(&quot;mcp_enable_http&quot;, value).apply() }</span>
+
+    /** 是否开启 SSE 长连接模式 */
+    var mcpEnableSse: Boolean
+<span class="nc" id="L501">        get() = sp.getBoolean(&quot;mcp_enable_sse&quot;, true)</span>
+<span class="nc" id="L502">        set(value) { sp.edit().putBoolean(&quot;mcp_enable_sse&quot;, value).apply() }</span>
+
+    /** SSE 最大并发客户端连接数量限制 (默认 2 台) */
+    var mcpMaxSseClients: Int
+<span class="nc" id="L506">        get() = sp.getInt(&quot;mcp_max_sse_clients&quot;, 2)</span>
+<span class="nc" id="L507">        set(value) { sp.edit().putInt(&quot;mcp_max_sse_clients&quot;, value).apply() }</span>
+
+    /** 默认预设指令列表 */
+    fun getDefaultCommands(): List&lt;com.aoooa.adb.model.CommandItem&gt; {
+<span class="fc" id="L511">        return listOf(</span>
+<span class="fc" id="L512">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L513">                id = &quot;cmd_shizuku&quot;,</span>
+<span class="fc" id="L514">                nameZh = &quot;启动 Shizuku 服务&quot;,</span>
+<span class="fc" id="L515">                nameEn = &quot;Start Shizuku Service&quot;,</span>
+<span class="fc" id="L516">                command = &quot;sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/files/start.sh || sh /data/user/0/moe.shizuku.privileged.api/files/start.sh&quot;,</span>
+<span class="fc" id="L517">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L518">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L520">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L521">                id = &quot;cmd_dhizuku&quot;,</span>
+<span class="fc" id="L522">                nameZh = &quot;激活 Dhizuku (Device Owner)&quot;,</span>
+<span class="fc" id="L523">                nameEn = &quot;Activate Dhizuku (Device Owner)&quot;,</span>
+<span class="fc" id="L524">                command = &quot;dpm set-device-owner com.rosan.dhizuku/.server.DhizukuDAReceiver&quot;,</span>
+<span class="fc" id="L525">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L526">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L528">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L529">                id = &quot;cmd_hail&quot;,</span>
+<span class="fc" id="L530">                nameZh = &quot;激活 雹 Hail (Device Owner)&quot;,</span>
+<span class="fc" id="L531">                nameEn = &quot;Activate Hail (Device Owner)&quot;,</span>
+<span class="fc" id="L532">                command = &quot;dpm set-device-owner com.aistra.hail/.receiver.DeviceAdminReceiver&quot;,</span>
+<span class="fc" id="L533">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L534">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L536">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L537">                id = &quot;cmd_stopapp&quot;,</span>
+<span class="fc" id="L538">                nameZh = &quot;激活 小黑屋 (Device Owner)&quot;,</span>
+<span class="fc" id="L539">                nameEn = &quot;Activate StopApp (Device Owner)&quot;,</span>
+<span class="fc" id="L540">                command = &quot;dpm set-device-owner web1n.stopapp/.receiver.AdminReceiver&quot;,</span>
+<span class="fc" id="L541">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L542">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L544">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L545">                id = &quot;cmd_icebox&quot;,</span>
+<span class="fc" id="L546">                nameZh = &quot;激活 冰箱 IceBox (Device Owner)&quot;,</span>
+<span class="fc" id="L547">                nameEn = &quot;Activate IceBox (Device Owner)&quot;,</span>
+<span class="fc" id="L548">                command = &quot;dpm set-device-owner com.catchingnow.icebox/.receiver.DPMReceiver&quot;,</span>
+<span class="fc" id="L549">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L550">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L552">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L553">                id = &quot;cmd_brevent&quot;,</span>
+<span class="fc" id="L554">                nameZh = &quot;激活 黑阈 Brevent&quot;,</span>
+<span class="fc" id="L555">                nameEn = &quot;Activate Brevent&quot;,</span>
+<span class="fc" id="L556">                command = &quot;sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh&quot;,</span>
+<span class="fc" id="L557">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L558">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L560">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L561">                id = &quot;cmd_thanox&quot;,</span>
+<span class="fc" id="L562">                nameZh = &quot;激活 Thanox&quot;,</span>
+<span class="fc" id="L563">                nameEn = &quot;Activate Thanox&quot;,</span>
+<span class="fc" id="L564">                command = &quot;sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh&quot;,</span>
+<span class="fc" id="L565">                category = &quot;framework&quot;,</span>
+<span class="fc" id="L566">                isBuiltin = true</span>
+            ),
+
+            // 系统诊断 (system)
+<span class="fc" id="L570">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L571">                id = &quot;cmd_pkgs&quot;,</span>
+<span class="fc" id="L572">                nameZh = &quot;查看第三方应用包名&quot;,</span>
+<span class="fc" id="L573">                nameEn = &quot;List 3rd-party installed packages&quot;,</span>
+<span class="fc" id="L574">                command = &quot;pm list packages -3&quot;,</span>
+<span class="fc" id="L575">                category = &quot;system&quot;,</span>
+<span class="fc" id="L576">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L578">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L579">                id = &quot;cmd_battery&quot;,</span>
+<span class="fc" id="L580">                nameZh = &quot;查看电池健康与温度&quot;,</span>
+<span class="fc" id="L581">                nameEn = &quot;Dump battery health &amp; status&quot;,</span>
+<span class="fc" id="L582">                command = &quot;dumpsys battery&quot;,</span>
+<span class="fc" id="L583">                category = &quot;system&quot;,</span>
+<span class="fc" id="L584">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L586">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L587">                id = &quot;cmd_wmsize&quot;,</span>
+<span class="fc" id="L588">                nameZh = &quot;查看屏幕物理分辨率&quot;,</span>
+<span class="fc" id="L589">                nameEn = &quot;Display physical resolution&quot;,</span>
+<span class="fc" id="L590">                command = &quot;wm size&quot;,</span>
+<span class="fc" id="L591">                category = &quot;system&quot;,</span>
+<span class="fc" id="L592">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L594">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L595">                id = &quot;cmd_wmdensity&quot;,</span>
+<span class="fc" id="L596">                nameZh = &quot;查看屏幕物理密度 (DPI)&quot;,</span>
+<span class="fc" id="L597">                nameEn = &quot;Display physical density (DPI)&quot;,</span>
+<span class="fc" id="L598">                command = &quot;wm density&quot;,</span>
+<span class="fc" id="L599">                category = &quot;system&quot;,</span>
+<span class="fc" id="L600">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L602">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L603">                id = &quot;cmd_focus&quot;,</span>
+<span class="fc" id="L604">                nameZh = &quot;查看当前焦点窗口应用&quot;,</span>
+<span class="fc" id="L605">                nameEn = &quot;Dump current focused window&quot;,</span>
+<span class="fc" id="L606">                command = &quot;dumpsys window | grep -E 'mCurrentFocus'&quot;,</span>
+<span class="fc" id="L607">                category = &quot;system&quot;,</span>
+<span class="fc" id="L608">                isBuiltin = true</span>
+            ),
+
+            // 电源管理 (power)
+<span class="fc" id="L612">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L613">                id = &quot;cmd_reboot&quot;,</span>
+<span class="fc" id="L614">                nameZh = &quot;重启设备&quot;,</span>
+<span class="fc" id="L615">                nameEn = &quot;Reboot Device&quot;,</span>
+<span class="fc" id="L616">                command = &quot;reboot&quot;,</span>
+<span class="fc" id="L617">                category = &quot;power&quot;,</span>
+<span class="fc" id="L618">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L620">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L621">                id = &quot;cmd_reboot_rec&quot;,</span>
+<span class="fc" id="L622">                nameZh = &quot;重启至 Recovery 模式&quot;,</span>
+<span class="fc" id="L623">                nameEn = &quot;Reboot to Recovery&quot;,</span>
+<span class="fc" id="L624">                command = &quot;reboot recovery&quot;,</span>
+<span class="fc" id="L625">                category = &quot;power&quot;,</span>
+<span class="fc" id="L626">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L628">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L629">                id = &quot;cmd_reboot_bootloader&quot;,</span>
+<span class="fc" id="L630">                nameZh = &quot;重启至 Bootloader / Fastboot&quot;,</span>
+<span class="fc" id="L631">                nameEn = &quot;Reboot to Bootloader / Fastboot&quot;,</span>
+<span class="fc" id="L632">                command = &quot;reboot bootloader&quot;,</span>
+<span class="fc" id="L633">                category = &quot;power&quot;,</span>
+<span class="fc" id="L634">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L636">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L637">                id = &quot;cmd_poweroff&quot;,</span>
+<span class="fc" id="L638">                nameZh = &quot;安全关机&quot;,</span>
+<span class="fc" id="L639">                nameEn = &quot;Power Off&quot;,</span>
+<span class="fc" id="L640">                command = &quot;reboot -p&quot;,</span>
+<span class="fc" id="L641">                category = &quot;power&quot;,</span>
+<span class="fc" id="L642">                isBuiltin = true</span>
+            ),
+
+            // Fastboot 刷机与诊断 (fastboot)
+<span class="fc" id="L646">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L647">                id = &quot;cmd_fb_getvar_all&quot;,</span>
+<span class="fc" id="L648">                nameZh = &quot;查看所有变量参数&quot;,</span>
+<span class="fc" id="L649">                nameEn = &quot;Get all device variables&quot;,</span>
+<span class="fc" id="L650">                command = &quot;getvar:all&quot;,</span>
+<span class="fc" id="L651">                category = &quot;fastboot&quot;,</span>
+<span class="fc" id="L652">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L654">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L655">                id = &quot;cmd_fb_unlocked&quot;,</span>
+<span class="fc" id="L656">                nameZh = &quot;查看 Bootloader 解锁状态&quot;,</span>
+<span class="fc" id="L657">                nameEn = &quot;Check Bootloader unlock status&quot;,</span>
+<span class="fc" id="L658">                command = &quot;getvar:unlocked&quot;,</span>
+<span class="fc" id="L659">                category = &quot;fastboot&quot;,</span>
+<span class="fc" id="L660">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L662">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L663">                id = &quot;cmd_fb_slot&quot;,</span>
+<span class="fc" id="L664">                nameZh = &quot;查看当前活动槽位&quot;,</span>
+<span class="fc" id="L665">                nameEn = &quot;Check current active slot&quot;,</span>
+<span class="fc" id="L666">                command = &quot;getvar:current-slot&quot;,</span>
+<span class="fc" id="L667">                category = &quot;fastboot&quot;,</span>
+<span class="fc" id="L668">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L670">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L671">                id = &quot;cmd_fb_reboot&quot;,</span>
+<span class="fc" id="L672">                nameZh = &quot;Fastboot 重启至系统&quot;,</span>
+<span class="fc" id="L673">                nameEn = &quot;Fastboot Reboot to System&quot;,</span>
+<span class="fc" id="L674">                command = &quot;reboot&quot;,</span>
+<span class="fc" id="L675">                category = &quot;fastboot&quot;,</span>
+<span class="fc" id="L676">                isBuiltin = true</span>
+            ),
+<span class="fc" id="L678">            com.aoooa.adb.model.CommandItem(</span>
+<span class="fc" id="L679">                id = &quot;cmd_fb_reboot_rec&quot;,</span>
+<span class="fc" id="L680">                nameZh = &quot;Fastboot 重启至 Recovery&quot;,</span>
+<span class="fc" id="L681">                nameEn = &quot;Fastboot Reboot to Recovery&quot;,</span>
+<span class="fc" id="L682">                command = &quot;reboot-recovery&quot;,</span>
+<span class="fc" id="L683">                category = &quot;fastboot&quot;,</span>
+<span class="fc" id="L684">                isBuiltin = true</span>
+            )
+        )
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

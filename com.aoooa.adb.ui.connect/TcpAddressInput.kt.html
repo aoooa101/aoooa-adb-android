@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TcpAddressInput.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.connect</a> &gt; <span class="el_source">TcpAddressInput.kt</span></div><h1>TcpAddressInput.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.connect
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.adb.TcpEndpoint
+import com.aoooa.adb.ui.i18n.TcpConnectStrings
+
+<span class="fc bfc" id="L24" title="All 2 branches covered.">internal fun acceptsTcpAddressDraft(value: String): Boolean = value.length &lt;= 100</span>
+
+@Composable
+internal fun TcpAddressInput(
+    value: String,
+    onChange: (String) -&gt; Unit,
+    labels: TcpConnectStrings,
+    recent: List&lt;TcpEndpoint&gt;,
+    onSelect: (TcpEndpoint) -&gt; Unit,
+    trailingIcon: @Composable () -&gt; Unit
+<span class="fc" id="L34">) {</span>
+<span class="fc" id="L35">    var showRecent by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L36">    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current</span>
+    fun closeRecent() {
+<span class="nc" id="L38">        showRecent = false</span>
+<span class="nc" id="L39">        focusManager.clearFocus()</span>
+<span class="nc" id="L40">    }</span>
+<span class="fc" id="L41">    Column(Modifier.fillMaxWidth()) {</span>
+<span class="fc" id="L42">        OutlinedTextField(</span>
+<span class="fc" id="L43">            value = value,</span>
+<span class="pc bpc" id="L44" title="1 of 4 branches missed.">            onValueChange = { if (acceptsTcpAddressDraft(it)) onChange(it) },</span>
+<span class="fc" id="L45">            placeholder = { Text(labels.hint) },</span>
+<span class="fc" id="L46">            modifier = Modifier.fillMaxWidth().onFocusChanged { showRecent = it.isFocused },</span>
+<span class="fc" id="L47">            singleLine = true,</span>
+<span class="fc" id="L48">            trailingIcon = trailingIcon</span>
+        )
+<span class="pc bpc" id="L50" title="2 of 6 branches missed.">        if (showRecent &amp;&amp; recent.isNotEmpty()) {</span>
+<span class="fc" id="L51">            Column(</span>
+<span class="fc" id="L52">                Modifier.fillMaxWidth().heightIn(max = 180.dp)</span>
+<span class="fc" id="L53">                    .verticalScroll(rememberScrollState())</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">                    .semantics { contentDescription = labels.recent }</span>
+            ) {
+<span class="fc" id="L56">                recent.forEach { endpoint -&gt;</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">                    DropdownMenuItem(text = { Text(endpoint.display) }, onClick = {</span>
+<span class="nc" id="L58">                        closeRecent()</span>
+<span class="nc" id="L59">                        onSelect(endpoint)</span>
+<span class="nc" id="L60">                    })</span>
+<span class="fc" id="L61">                }</span>
+<span class="fc" id="L62">            }</span>
+        }
+<span class="fc" id="L64">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

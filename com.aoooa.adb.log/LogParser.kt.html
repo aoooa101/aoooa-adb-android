@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogParser.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.log</a> &gt; <span class="el_source">LogParser.kt</span></div><h1>LogParser.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.log
+
+/**
+ * 日志行解析与分类。
+ *
+ * 支持 logcat `-v time`（含 PID 分隔）与 `-v threadtime` 两种行格式，
+ * 并按崩溃 / ANR / 堆栈 / 系统日志等特征归类，供界面着色与类型快筛使用。
+ */
+enum class LogKind {
+<span class="fc" id="L10">    NORMAL,</span>
+<span class="fc" id="L11">    ERROR,</span>
+<span class="fc" id="L12">    CRASH,       // FATAL EXCEPTION / Process death / native dump 头</span>
+<span class="fc" id="L13">    STACK,       // 堆栈续行（at / Caused by / Native frames）</span>
+<span class="fc" id="L14">    ANR,</span>
+<span class="fc" id="L15">    SYSTEM</span>
+}
+
+object LogParser {
+
+<span class="fc" id="L20">    private val logcatTimeRegex = Regex(</span>
+<span class="fc" id="L21">        &quot;&quot;&quot;^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([VDIWEF])/([^(:]+)(?:\(\s*(\d+)\))?:\s*(.*)$&quot;&quot;&quot;</span>
+    )
+
+    // logcat -v threadtime：09-06 12:34:56.789  1234  1250 I Tag: message
+<span class="fc" id="L25">    private val logcatThreadtimeRegex = Regex(</span>
+<span class="fc" id="L26">        &quot;&quot;&quot;^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+([^:]+):\s*(.*)$&quot;&quot;&quot;</span>
+    )
+
+    // 应用堆栈 / 崩溃 / ANR 等特征（入库分类，参考 AndroidRuntime FATAL + ANR + native dump）
+<span class="fc" id="L30">    private val reFatalException = Regex(&quot;&quot;&quot;FATAL EXCEPTION&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+<span class="fc" id="L31">    private val reProcessLine = Regex(&quot;&quot;&quot;^\s*Process:\s*[\w.]+,\s*PID:\s*\d+&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+<span class="fc" id="L32">    private val reJavaStackAt = Regex(&quot;&quot;&quot;^\s*at\s+[\w.$/&lt;\[\]\-]+\([\w.:$]+\)&quot;&quot;&quot;)</span>
+<span class="fc" id="L33">    private val reCausedBy = Regex(&quot;&quot;&quot;^\s*Caused by:&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+<span class="fc" id="L34">    private val reSuppressed = Regex(&quot;&quot;&quot;^\s*Suppressed:&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+<span class="fc" id="L35">    private val reMore = Regex(&quot;&quot;&quot;^\s*\.\.\.\s*\d+\s+more&quot;&quot;&quot;)</span>
+<span class="fc" id="L36">    private val reAnr = Regex(&quot;&quot;&quot;\bANR in\b|Input dispatching timed out|Application Not Responding&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+<span class="fc" id="L37">    private val reNativeCrash = Regex(&quot;&quot;&quot;Fatal signal|SIGSEGV|SIGABRT|SIGBUS|SIGILL|&gt;&gt;&gt; .+ &lt;&lt;&lt;|^\s*backtrace:|#\d+\s+pc\s+&quot;&quot;&quot;, RegexOption.IGNORE_CASE)</span>
+
+    /** 系统组件 Tag，用于把系统日志与普通错误区分开。 */
+<span class="fc" id="L40">    val reSystemTags = setOf(</span>
+<span class="fc" id="L41">        &quot;ActivityManager&quot;, &quot;WindowManager&quot;, &quot;PackageManager&quot;, &quot;ActivityTaskManager&quot;,</span>
+<span class="fc" id="L42">        &quot;SystemServer&quot;, &quot;zygote&quot;, &quot;Zygote&quot;, &quot;art&quot;, &quot;AndroidRuntime&quot;, &quot;DEBUG&quot;, &quot;libc&quot;,</span>
+<span class="fc" id="L43">        &quot;crash_dump&quot;, &quot;tombstoned&quot;, &quot;lowmemorykiller&quot;</span>
+    )
+
+    /**
+     * 按内容特征判定日志类型。
+     *
+     * @param level 日志级别（V/D/I/W/E/F）
+     * @param tag 日志 Tag
+     * @param message 日志正文；为空时回退到 [raw]
+     * @param raw 原始整行
+     */
+    fun classify(level: String, tag: String, message: String, raw: String): LogKind {
+<span class="pc bpc" id="L55" title="2 of 4 branches missed.">        val msg = if (message.isNotBlank()) message else raw</span>
+<span class="fc" id="L56">        val combined = &quot;$tag $msg&quot;</span>
+<span class="fc" id="L57">        val lv = level.uppercase()</span>
+<span class="fc" id="L58">        val isAndroidRuntimeCrash =</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">            tag.equals(&quot;AndroidRuntime&quot;, true) &amp;&amp;</span>
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">                lv in setOf(&quot;E&quot;, &quot;F&quot;) &amp;&amp;</span>
+<span class="pc bpc" id="L61" title="1 of 2 branches missed.">                (combined.contains(&quot;Exception&quot;, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                    combined.contains(&quot;Error&quot;, ignoreCase = true) ||</span>
+<span class="pc bnc" id="L63" title="All 2 branches missed.">                    reFatalException.containsMatchIn(combined))</span>
+
+<span class="fc" id="L65">        return when {</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">            reFatalException.containsMatchIn(combined) ||</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">                reProcessLine.containsMatchIn(msg) ||</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">                isAndroidRuntimeCrash -&gt; LogKind.CRASH</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">            reAnr.containsMatchIn(combined) -&gt; LogKind.ANR</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">            reNativeCrash.containsMatchIn(combined) &amp;&amp;</span>
+<span class="pc bpc" id="L71" title="3 of 4 branches missed.">                (tag.equals(&quot;DEBUG&quot;, true) || tag.equals(&quot;libc&quot;, true) ||</span>
+<span class="nc bnc" id="L72" title="All 4 branches missed.">                    tag.contains(&quot;crash&quot;, true) || combined.contains(&quot;backtrace&quot;, true) ||</span>
+<span class="pc bnc" id="L73" title="All 4 branches missed.">                    combined.contains(&quot;Fatal signal&quot;, true) || combined.contains(&quot;&gt;&gt;&gt;&quot;)) -&gt; LogKind.CRASH</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            reJavaStackAt.containsMatchIn(msg) ||</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">                reCausedBy.containsMatchIn(msg) ||</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">                reSuppressed.containsMatchIn(msg) ||</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">                reMore.containsMatchIn(msg) ||</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">                msg.trimStart().startsWith(&quot;at &quot;) -&gt; LogKind.STACK</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            lv in setOf(&quot;E&quot;, &quot;F&quot;) -&gt; {</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">                if (reSystemTags.any { tag.equals(it, true) }) LogKind.SYSTEM else LogKind.ERROR</span>
+            }
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            reSystemTags.any { tag.equals(it, true) } -&gt; LogKind.SYSTEM</span>
+<span class="fc" id="L83">            else -&gt; LogKind.NORMAL</span>
+        }
+    }
+
+    /** 解析单行日志；无法匹配已知格式时整行作为正文。 */
+    fun parse(line: String): LogLine {
+<span class="fc" id="L89">        val tt = logcatThreadtimeRegex.find(line)</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        if (tt != null) {</span>
+<span class="fc" id="L91">            val (time, pid, tid, level, tag, message) = tt.destructured</span>
+<span class="fc" id="L92">            val cleanTag = tag.trim()</span>
+<span class="fc" id="L93">            return LogLine(</span>
+<span class="fc" id="L94">                raw = line,</span>
+<span class="fc" id="L95">                time = time,</span>
+<span class="fc" id="L96">                pid = pid.trim(),</span>
+<span class="fc" id="L97">                tid = tid.trim(),</span>
+<span class="fc" id="L98">                level = level,</span>
+<span class="fc" id="L99">                tag = cleanTag,</span>
+<span class="fc" id="L100">                message = message,</span>
+<span class="fc" id="L101">                kind = classify(level, cleanTag, message, line)</span>
+            )
+        }
+<span class="fc" id="L104">        val tm = logcatTimeRegex.find(line)</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (tm != null) {</span>
+<span class="fc" id="L106">            val (time, level, tag, pidStr, message) = tm.destructured</span>
+<span class="fc" id="L107">            val cleanTag = tag.trim()</span>
+<span class="fc" id="L108">            return LogLine(</span>
+<span class="fc" id="L109">                raw = line,</span>
+<span class="fc" id="L110">                time = time,</span>
+<span class="fc" id="L111">                level = level,</span>
+<span class="fc" id="L112">                tag = cleanTag,</span>
+<span class="fc" id="L113">                pid = pidStr.trim(),</span>
+<span class="fc" id="L114">                message = message,</span>
+<span class="fc" id="L115">                kind = classify(level, cleanTag, message, line)</span>
+            )
+        }
+<span class="fc" id="L118">        val kind = classify(&quot;&quot;, &quot;&quot;, line, line)</span>
+<span class="fc" id="L119">        return LogLine(raw = line, message = line, kind = kind)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

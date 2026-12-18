@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpSseSessions.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpSseSessions.kt</span></div><h1>McpSseSessions.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import java.io.PrintWriter
+import java.util.UUID
+
+/** 每个 SSE 流持有独立消息地址和分页缓存；注册表锁不覆盖网络写入。 */
+<span class="fc" id="L7">internal class McpSseSessions {</span>
+<span class="fc" id="L8">    class Session(val writer: PrintWriter) {</span>
+<span class="fc" id="L9">        val key = &quot;sessionId=${UUID.randomUUID()}&quot;</span>
+<span class="fc" id="L10">        val endpoint = &quot;/messages?$key&quot;</span>
+<span class="fc" id="L11">        val pages = McpOutputCache()</span>
+    }
+
+    sealed class Route {
+<span class="pc" id="L15">        data class Denied(val status: Int) : Route()</span>
+<span class="fc" id="L16">        class Accepted(val session: Session?) : Route() {</span>
+            fun respond(json: String, send: (Session, String) -&gt; Boolean): Pair&lt;Int, String&gt; {
+<span class="fc bfc" id="L18" title="All 2 branches covered.">                if (json.isBlank()) return 202 to &quot;&quot;</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">                if (session == null) return 200 to json</span>
+<span class="fc bfc" id="L20" title="All 2 branches covered.">                return if (send(session, json)) 202 to &quot;&quot; else 404 to &quot;&quot;</span>
+            }
+        }
+    }
+
+    fun route(path: String, query: String, http: Boolean, sse: Boolean): Route {
+<span class="fc bfc" id="L26" title="All 4 branches covered.">        if (path != &quot;/messages&quot;) return if (http) Route.Accepted(null) else Route.Denied(403)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (!sse) return Route.Denied(403)</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        val session = resolve(query) ?: return Route.Denied(404)</span>
+<span class="fc" id="L29">        return Route.Accepted(session)</span>
+    }
+
+<span class="fc" id="L32">    private val streams = mutableMapOf&lt;String, Session&gt;()</span>
+<span class="fc" id="L33">    val size: Int get() = synchronized(this) { streams.size }</span>
+
+    @Synchronized fun open(writer: PrintWriter, limit: Int): Session? {
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        if (streams.size &gt;= limit) return null</span>
+<span class="fc" id="L37">        return Session(writer).also { streams[it.key] = it }</span>
+    }
+
+<span class="fc" id="L40">    @Synchronized fun resolve(query: String): Session? = streams[query]</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">    fun active(session: Session) = resolve(session.key) === session</span>
+
+    fun remove(session: Session) {
+<span class="pc bpc" id="L44" title="1 of 2 branches missed.">        synchronized(this) { if (streams[session.key] === session) streams.remove(session.key) }</span>
+<span class="fc" id="L45">        session.pages.close()</span>
+<span class="fc" id="L46">    }</span>
+
+    fun closeAll() {
+<span class="fc" id="L49">        val removed = synchronized(this) { streams.values.toList().also { streams.clear() } }</span>
+<span class="fc" id="L50">        removed.forEach {</span>
+<span class="fc" id="L51">            it.pages.close()</span>
+<span class="pc" id="L52">            runCatching { it.writer.close() }</span>
+<span class="fc" id="L53">        }</span>
+<span class="fc" id="L54">    }</span>
+
+<span class="fc" id="L56">    fun ping(session: Session) = write(session, &quot;: ping\r\n\r\n&quot;)</span>
+
+    fun reply(session: Session, json: String): Boolean =
+<span class="fc bfc" id="L59" title="All 6 branches covered.">        json.isNotBlank() &amp;&amp; write(session, &quot;event: message\r\ndata: $json\r\n\r\n&quot;)</span>
+
+<span class="fc" id="L61">    private fun write(session: Session, frame: String): Boolean = synchronized(session.writer) {</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (!active(session)) return@synchronized false</span>
+<span class="fc" id="L63">        session.writer.print(frame)</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (session.writer.checkError()) {</span>
+<span class="fc" id="L65">            remove(session)</span>
+<span class="fc" id="L66">            false</span>
+<span class="fc" id="L67">        } else true</span>
+<span class="fc" id="L68">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

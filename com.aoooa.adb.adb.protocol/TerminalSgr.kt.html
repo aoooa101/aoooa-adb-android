@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalSgr.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.protocol</a> &gt; <span class="el_source">TerminalSgr.kt</span></div><h1>TerminalSgr.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.protocol
+
+<span class="fc" id="L3">internal data class TerminalSgr(val foreground: Int? = null, val background: Int? = null) {</span>
+    fun applyParameters(parameters: String): TerminalSgr {
+<span class="fc" id="L5">        var result = this</span>
+<span class="fc" id="L6">        val groups = parameters.split(';')</span>
+<span class="fc" id="L7">        var i = 0</span>
+<span class="fc bfc" id="L8" title="All 2 branches covered.">        while (i &lt; groups.size) {</span>
+<span class="fc" id="L9">            val group = groups[i++]</span>
+<span class="fc" id="L10">            val parts = group.split(':')</span>
+<span class="pc bpc" id="L11" title="2 of 4 branches missed.">            val code = if (group.isEmpty()) 0 else parts[0].toIntOrNull()</span>
+<span class="pc bpc" id="L12" title="4 of 12 branches missed.">            if (code == 38 || code == 48 || code == 58) {</span>
+<span class="fc bfc" id="L13" title="All 2 branches covered.">                val sub = if (parts.size &gt; 1) parts.drop(1) else {</span>
+<span class="fc" id="L14">                    val mode = groups.getOrNull(i++)</span>
+<span class="pc bpc" id="L15" title="1 of 4 branches missed.">                    val count = when (mode) { &quot;2&quot; -&gt; 3; &quot;5&quot; -&gt; 1; else -&gt; 0 }</span>
+<span class="fc" id="L16">                    val values = groups.drop(i).take(count)</span>
+<span class="fc" id="L17">                    i += count</span>
+<span class="fc" id="L18">                    listOfNotNull(mode) + values</span>
+                }
+<span class="fc" id="L20">                val color = when (sub.firstOrNull()) {</span>
+<span class="pc bpc" id="L21" title="2 of 6 branches missed.">                    &quot;5&quot; -&gt; if (sub.size == 2) component(sub[1])?.let(::indexed) else null</span>
+<span class="pc bpc" id="L22" title="3 of 8 branches missed.">                    &quot;2&quot; -&gt; if (sub.size == 4 || (sub.size == 5 &amp;&amp; sub[1] in listOf(&quot;&quot;, &quot;0&quot;))) {</span>
+<span class="fc" id="L23">                        val channels = sub.takeLast(3).map(::component)</span>
+<span class="fc bfc" id="L24" title="All 4 branches covered.">                        if (channels.all { it != null }) rgb(channels[0]!!, channels[1]!!, channels[2]!!) else null</span>
+<span class="nc" id="L25">                    } else null</span>
+<span class="nc" id="L26">                    else -&gt; null</span>
+                }
+<span class="pc bpc" id="L28" title="1 of 5 branches missed.">                if (color != null) result = when (code) { 38 -&gt; result.copy(foreground = color); 48 -&gt; result.copy(background = color); else -&gt; result }</span>
+<span class="pc bpc" id="L29" title="1 of 2 branches missed.">            } else if (parts.size == 1) {</span>
+<span class="fc" id="L30">                result = when (code) {</span>
+<span class="pc bpc" id="L31" title="1 of 4 branches missed.">                    0 -&gt; TerminalSgr()</span>
+<span class="pc bpc" id="L32" title="1 of 4 branches missed.">                    39 -&gt; result.copy(foreground = null)</span>
+<span class="pc bpc" id="L33" title="1 of 4 branches missed.">                    49 -&gt; result.copy(background = null)</span>
+<span class="pc bpc" id="L34" title="3 of 6 branches missed.">                    in 30..37 -&gt; result.copy(foreground = indexed(code!! - 30))</span>
+<span class="nc bnc" id="L35" title="All 6 branches missed.">                    in 40..47 -&gt; result.copy(background = indexed(code!! - 40))</span>
+<span class="nc bnc" id="L36" title="All 6 branches missed.">                    in 90..97 -&gt; result.copy(foreground = indexed(code!! - 90 + 8))</span>
+<span class="nc bnc" id="L37" title="All 6 branches missed.">                    in 100..107 -&gt; result.copy(background = indexed(code!! - 100 + 8))</span>
+<span class="nc" id="L38">                    else -&gt; result</span>
+                }
+            }
+        }
+<span class="fc" id="L42">        return result</span>
+    }
+
+    companion object {
+<span class="fc" id="L46">        private val palette = intArrayOf(0x94A3B8, 0xF87171, 0x4ADE80, 0xFBBF24, 0x60A5FA, 0xC084FC, 0x38BDF8, 0xF8FAFC,</span>
+<span class="fc" id="L47">            0x64748B, 0xF87171, 0x4ADE80, 0xFBBF24, 0x60A5FA, 0xC084FC, 0x38BDF8, 0xF8FAFC)</span>
+<span class="fc" id="L48">        private val levels = intArrayOf(0, 95, 135, 175, 215, 255)</span>
+<span class="pc bpc" id="L49" title="2 of 8 branches missed.">        private fun component(s: String) = s.toIntOrNull()?.takeIf { it in 0..255 }</span>
+<span class="fc" id="L50">        private fun rgb(r: Int, g: Int, b: Int) = (0xff shl 24) or (r shl 16) or (g shl 8) or b</span>
+<span class="fc" id="L51">        private fun indexed(n: Int): Int = when {</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">            n &lt; 16 -&gt; (0xff shl 24) or palette[n]</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">            n &lt; 232 -&gt; (n - 16).let { rgb(levels[it / 36], levels[it / 6 % 6], levels[it % 6]) }</span>
+<span class="nc" id="L54">            else -&gt; (8 + (n - 232) * 10).let { rgb(it, it, it) }</span>
+<span class="fc" id="L55">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

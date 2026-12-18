@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShizukuCommandClient.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.shizuku</a> &gt; <span class="el_source">ShizukuCommandClient.kt</span></div><h1>ShizukuCommandClient.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.shizuku
+
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import com.aoooa.adb.BuildConfig
+import rikka.shizuku.Shizuku
+import java.io.Closeable
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/** 管理一次命令的 UserService 绑定、管道及取消。 */
+internal object ShizukuCommandClient {
+<span class="nc" id="L21">    private val main = Handler(Looper.getMainLooper())</span>
+<span class="nc" id="L22">    private val cleanup = Executors.newCachedThreadPool { task -&gt;</span>
+<span class="nc" id="L23">        Thread(task, &quot;shizuku-command-cleanup&quot;).apply { isDaemon = true }</span>
+    }
+
+<span class="nc" id="L26">    class Session(</span>
+<span class="nc" id="L27">        val input: ParcelFileDescriptor.AutoCloseInputStream,</span>
+<span class="nc" id="L28">        private val dispose: () -&gt; Unit</span>
+    ) : Closeable {
+<span class="nc" id="L30">        private val closed = AtomicBoolean(false)</span>
+        override fun close() {
+<span class="nc bnc" id="L32" title="All 2 branches missed.">            if (closed.compareAndSet(false, true)) {</span>
+<span class="nc" id="L33">                runCatching { input.close() }</span>
+<span class="nc" id="L34">                dispose()</span>
+            }
+<span class="nc" id="L36">        }</span>
+    }
+
+    fun open(command: Array&lt;String&gt;): Session {
+<span class="nc bnc" id="L40" title="All 4 branches missed.">        check(Looper.myLooper() !== Looper.getMainLooper()) { &quot;UserService binding requires a worker thread&quot; }</span>
+<span class="nc" id="L41">        val token = UUID.randomUUID().toString()</span>
+<span class="nc" id="L42">        val args = Shizuku.UserServiceArgs(ComponentName(BuildConfig.APPLICATION_ID, CommandUserService::class.java.name))</span>
+<span class="nc" id="L43">            .tag(&quot;command-$token&quot;)</span>
+<span class="nc" id="L44">            .version(BuildConfig.VERSION_CODE)</span>
+<span class="nc" id="L45">            .processNameSuffix(&quot;command&quot;)</span>
+<span class="nc" id="L46">            .daemon(false)</span>
+<span class="nc" id="L47">        val ready = CountDownLatch(1)</span>
+<span class="nc" id="L48">        val service = AtomicReference&lt;ICommandService?&gt;()</span>
+<span class="nc" id="L49">        val failure = AtomicReference&lt;Exception?&gt;()</span>
+<span class="nc" id="L50">        val cancelled = AtomicBoolean(false)</span>
+<span class="nc" id="L51">        val connection = object : ServiceConnection {</span>
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+<span class="nc bnc" id="L53" title="All 2 branches missed.">                if (!cancelled.get()) service.set(ICommandService.Stub.asInterface(binder))</span>
+<span class="nc" id="L54">                ready.countDown()</span>
+<span class="nc" id="L55">            }</span>
+            override fun onServiceDisconnected(name: ComponentName) {
+<span class="nc" id="L57">                service.set(null)</span>
+<span class="nc" id="L58">                ready.countDown()</span>
+<span class="nc" id="L59">            }</span>
+        }
+        fun dispose() {
+<span class="nc bnc" id="L62" title="All 2 branches missed.">            if (!cancelled.compareAndSet(false, true)) return</span>
+<span class="nc" id="L63">            cleanup.execute {</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">                runCatching { service.getAndSet(null)?.stop(token) }</span>
+<span class="nc" id="L65">                main.post { runCatching { Shizuku.unbindUserService(args, connection, true) } }</span>
+<span class="nc" id="L66">            }</span>
+<span class="nc" id="L67">        }</span>
+<span class="nc" id="L68">        main.post {</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">            if (!cancelled.get()) {</span>
+<span class="nc" id="L70">                try {</span>
+<span class="nc" id="L71">                    Shizuku.bindUserService(args, connection)</span>
+<span class="nc" id="L72">                } catch (e: Exception) {</span>
+<span class="nc" id="L73">                    failure.set(e)</span>
+<span class="nc" id="L74">                    ready.countDown()</span>
+                }
+            }
+<span class="nc" id="L77">        }</span>
+<span class="nc" id="L78">        try {</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            check(ready.await(15, TimeUnit.SECONDS)) { &quot;UserService binding timed out&quot; }</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            failure.get()?.let { throw it }</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            val remote = service.get() ?: error(&quot;UserService disconnected&quot;)</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            val descriptor = remote.start(command, token) ?: error(&quot;UserService output unavailable&quot;)</span>
+<span class="nc" id="L83">            return Session(ParcelFileDescriptor.AutoCloseInputStream(descriptor), ::dispose)</span>
+<span class="nc" id="L84">        } catch (e: Exception) {</span>
+<span class="nc" id="L85">            dispose()</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            if (e is InterruptedException) Thread.currentThread().interrupt()</span>
+<span class="nc" id="L87">            throw e</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

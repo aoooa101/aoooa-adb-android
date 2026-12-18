@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShizukuManager.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.shizuku</a> &gt; <span class="el_source">ShizukuManager.kt</span></div><h1>ShizukuManager.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.shizuku
+
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.runtime.mutableStateOf
+import rikka.shizuku.Shizuku
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
+
+/**
+ * Shizuku 权限与服务管理：
+ * 1. 负责 Binder 存活探测与鉴权；
+ * 2. 封装 requestPermission 交互；
+ * 3. 在 Shizuku 环境下执行 shell/logcat 命令。
+ */
+object ShizukuManager {
+    const val REQUEST_CODE_PERMISSION = 7001
+
+<span class="pc" id="L21">    val isBinderAlive = mutableStateOf(false)</span>
+<span class="fc" id="L22">    val isAuthorized = mutableStateOf(false)</span>
+
+    @Volatile
+    private var isInitialized = false
+
+    /** 后台状态检查执行器：远程 Binder 探测不在主线程执行。 */
+<span class="fc" id="L28">    private val statusExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -&gt;</span>
+<span class="fc" id="L29">        Thread(r, &quot;shizuku-status&quot;).apply { isDaemon = true }</span>
+    }
+<span class="fc" id="L31">    private val checkInFlight = java.util.concurrent.atomic.AtomicBoolean(false)</span>
+
+<span class="fc" id="L33">    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {</span>
+<span class="nc" id="L34">        checkStatus()</span>
+<span class="nc" id="L35">    }</span>
+
+<span class="fc" id="L37">    private val binderDeadListener = Shizuku.OnBinderDeadListener {</span>
+<span class="nc" id="L38">        isBinderAlive.value = false</span>
+<span class="nc" id="L39">        isAuthorized.value = false</span>
+<span class="nc" id="L40">    }</span>
+
+<span class="fc" id="L42">    private val requestPermissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult -&gt;</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if (requestCode == REQUEST_CODE_PERMISSION) {</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">            isAuthorized.value = (grantResult == PackageManager.PERMISSION_GRANTED)</span>
+<span class="nc" id="L45">            com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 授权回调: isAuthorized=${isAuthorized.value}&quot;)</span>
+        }
+<span class="nc" id="L47">    }</span>
+
+    fun init() {
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        if (isInitialized) {</span>
+<span class="nc" id="L51">            checkStatus()</span>
+<span class="nc" id="L52">            return</span>
+        }
+<span class="fc" id="L54">        try {</span>
+<span class="fc" id="L55">            Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)</span>
+<span class="fc" id="L56">            Shizuku.addBinderDeadListener(binderDeadListener)</span>
+<span class="fc" id="L57">            Shizuku.addRequestPermissionResultListener(requestPermissionResultListener)</span>
+<span class="fc" id="L58">            isInitialized = true</span>
+<span class="fc" id="L59">            checkStatus()</span>
+<span class="nc" id="L60">        } catch (e: Exception) {</span>
+<span class="nc" id="L61">            com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 初始化监听异常: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L63">    }</span>
+
+    /**
+     * 异步检查 Shizuku 状态。
+     * 远程 Binder 调用可能阻塞，因此统一在后台单线程执行，避免阻塞主线程。
+     */
+    fun checkStatus() {
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        if (!checkInFlight.compareAndSet(false, true)) return</span>
+<span class="fc" id="L71">        statusExecutor.execute {</span>
+<span class="fc" id="L72">            try {</span>
+<span class="fc" id="L73">                checkStatusBlocking()</span>
+            } finally {
+<span class="fc" id="L75">                checkInFlight.set(false)</span>
+            }
+<span class="fc" id="L77">        }</span>
+<span class="fc" id="L78">    }</span>
+
+    private fun checkStatusBlocking() {
+<span class="fc" id="L81">        try {</span>
+<span class="fc" id="L82">            val ping = Shizuku.pingBinder()</span>
+<span class="fc" id="L83">            isBinderAlive.value = ping</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">            if (ping) {</span>
+<span class="nc" id="L85">                val granted = try {</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">                    Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED</span>
+<span class="nc" id="L87">                } catch (e: Exception) {</span>
+<span class="nc" id="L88">                    com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 检查权限异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L89">                    false</span>
+                }
+<span class="nc" id="L91">                isAuthorized.value = granted</span>
+            } else {
+<span class="fc" id="L93">                isAuthorized.value = false</span>
+            }
+<span class="nc" id="L95">        } catch (e: Exception) {</span>
+<span class="nc" id="L96">            com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 检查状态异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L97">            isBinderAlive.value = false</span>
+<span class="nc" id="L98">            isAuthorized.value = false</span>
+        }
+<span class="fc" id="L100">    }</span>
+
+    fun requestPermission() {
+<span class="nc" id="L103">        try {</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            if (Shizuku.pingBinder()) {</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">                if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {</span>
+<span class="nc" id="L106">                    Shizuku.requestPermission(REQUEST_CODE_PERMISSION)</span>
+                } else {
+<span class="nc" id="L108">                    isAuthorized.value = true</span>
+                }
+            } else {
+<span class="nc" id="L111">                com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] Binder 未就绪，无法发起授权申请&quot;)</span>
+            }
+<span class="nc" id="L113">        } catch (e: Exception) {</span>
+<span class="nc" id="L114">            com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 请求授权异常: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L116">    }</span>
+
+<span class="fc" id="L118">    private val commandTimeouts = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task -&gt;</span>
+<span class="nc" id="L119">        Thread(task, &quot;shizuku-command-timeout&quot;).apply { isDaemon = true }</span>
+    }
+
+    /** 通过 UserService 执行有限输出命令，超时关闭管道并终止远端命令。 */
+    fun exec(command: String): String {
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        if (!isAuthorized.value) return &quot;&quot;</span>
+<span class="nc" id="L125">        return try {</span>
+<span class="nc" id="L126">            ShizukuCommandClient.open(arrayOf(&quot;sh&quot;, &quot;-c&quot;, command)).use { session -&gt;</span>
+<span class="nc" id="L127">                val timeout = commandTimeouts.schedule({ session.close() }, 30, java.util.concurrent.TimeUnit.SECONDS)</span>
+<span class="nc" id="L128">                try {</span>
+<span class="nc" id="L129">                    val reader = InputStreamReader(session.input, StandardCharsets.UTF_8)</span>
+<span class="nc" id="L130">                    val result = StringBuilder()</span>
+<span class="nc" id="L131">                    val buffer = CharArray(4096)</span>
+<span class="nc" id="L132">                    while (true) {</span>
+<span class="nc" id="L133">                        val n = reader.read(buffer)</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">                        if (n &lt; 0) break</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">                        if (n == 0) throw java.io.IOException(&quot;Command reader made no progress&quot;)</span>
+<span class="nc bnc" id="L136" title="All 4 branches missed.">                        check(result.length + n &lt;= 4 * 1024 * 1024) { &quot;Command output limit exceeded&quot; }</span>
+<span class="nc" id="L137">                        result.append(buffer, 0, n)</span>
+                    }
+<span class="nc" id="L139">                    result.toString().trimEnd('\n')</span>
+                } finally {
+<span class="nc" id="L141">                    timeout.cancel(false)</span>
+<span class="nc" id="L142">                }</span>
+            }
+<span class="nc" id="L144">        } catch (e: Exception) {</span>
+<span class="nc" id="L145">            com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] 执行命令异常: ${e.javaClass.simpleName}&quot;)</span>
+<span class="nc" id="L146">            &quot;&quot;</span>
+        }
+    }
+
+    /** 后台绑定 UserService 并逐行读取 Logcat，关闭句柄可取消绑定及读取。 */
+<span class="nc" id="L151">    fun startLogcatProcess(args: String = &quot;-v time&quot;, onLine: (String) -&gt; Unit): AutoCloseable? {</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">        if (!isAuthorized.value) return null</span>
+<span class="nc" id="L153">        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)</span>
+<span class="nc" id="L154">        val active = java.util.concurrent.atomic.AtomicReference&lt;ShizukuCommandClient.Session?&gt;()</span>
+<span class="nc" id="L155">        val worker = Thread({</span>
+<span class="nc" id="L156">            try {</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">                val options = args.ifBlank { &quot;-v time&quot; }.trim().split(Regex(&quot;\\s+&quot;))</span>
+<span class="nc" id="L158">                ShizukuCommandClient.open((listOf(&quot;logcat&quot;) + options).toTypedArray()).use { session -&gt;</span>
+<span class="nc" id="L159">                    active.set(session)</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">                    if (stopped.get()) return@use</span>
+<span class="nc" id="L161">                    BufferedReader(InputStreamReader(session.input, StandardCharsets.UTF_8)).use { reader -&gt;</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                        while (!stopped.get()) {</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                            val line = reader.readLine() ?: break</span>
+<span class="nc" id="L164">                            onLine(line + &quot;\n&quot;)</span>
+                        }
+<span class="nc" id="L166">                    }</span>
+<span class="nc" id="L167">                }</span>
+<span class="nc" id="L168">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">                if (!stopped.get()) {</span>
+<span class="nc" id="L170">                    com.aoooa.adb.AdbManager.debugLog(&quot;[Shizuku] Logcat 读取异常: ${e.javaClass.simpleName}&quot;)</span>
+                }
+            } finally {
+<span class="nc bnc" id="L173" title="All 2 branches missed.">                active.getAndSet(null)?.close()</span>
+            }
+<span class="nc" id="L175">        }, &quot;shizuku-logcat-reader&quot;).apply { isDaemon = true; start() }</span>
+<span class="nc" id="L176">        return AutoCloseable {</span>
+<span class="nc" id="L177">            stopped.set(true)</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">            active.getAndSet(null)?.close()</span>
+<span class="nc" id="L179">            worker.interrupt()</span>
+<span class="nc" id="L180">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

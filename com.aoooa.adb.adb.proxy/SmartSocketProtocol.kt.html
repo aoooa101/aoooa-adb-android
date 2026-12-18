@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SmartSocketProtocol.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.proxy</a> &gt; <span class="el_source">SmartSocketProtocol.kt</span></div><h1>SmartSocketProtocol.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.proxy
+
+import java.io.EOFException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.Locale
+
+/** ADB Smart Socket 的四位十六进制长度及状态报文。 */
+internal object SmartSocketProtocol {
+    fun readRequest(input: InputStream): String? {
+<span class="fc" id="L11">        val first = input.read()</span>
+<span class="fc bfc" id="L12" title="All 2 branches covered.">        if (first &lt; 0) return null</span>
+<span class="fc" id="L13">        val header = byteArrayOf(first.toByte()) + readExactly(input, 3)</span>
+<span class="fc" id="L14">        val text = String(header, Charsets.US_ASCII)</span>
+<span class="fc bfc" id="L15" title="All 2 branches covered.">        require(text.all { it in &quot;0123456789abcdefABCDEF&quot; }) { &quot;invalid request length&quot; }</span>
+<span class="fc" id="L16">        val length = text.toInt(16)</span>
+<span class="fc bfc" id="L17" title="All 4 branches covered.">        require(length &gt; 0) { &quot;empty service&quot; }</span>
+<span class="fc" id="L18">        return String(readExactly(input, length), Charsets.UTF_8)</span>
+    }
+
+    fun readExactly(input: InputStream, length: Int): ByteArray {
+<span class="fc" id="L22">        val data = ByteArray(length)</span>
+<span class="fc" id="L23">        var offset = 0</span>
+<span class="fc bfc" id="L24" title="All 2 branches covered.">        while (offset &lt; length) {</span>
+<span class="fc" id="L25">            val count = input.read(data, offset, length - offset)</span>
+<span class="fc bfc" id="L26" title="All 2 branches covered.">            if (count &lt; 0) throw EOFException(&quot;truncated request&quot;)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">            if (count == 0) throw java.io.IOException(&quot;Request reader made no progress&quot;)</span>
+<span class="fc" id="L28">            offset += count</span>
+        }
+<span class="fc" id="L30">        return data</span>
+    }
+
+    fun okay(output: OutputStream) {
+<span class="fc" id="L34">        output.write(&quot;OKAY&quot;.toByteArray(Charsets.US_ASCII))</span>
+<span class="fc" id="L35">        output.flush()</span>
+<span class="fc" id="L36">    }</span>
+
+    fun data(output: OutputStream, text: String) {
+<span class="fc" id="L39">        val bytes = text.toByteArray(Charsets.UTF_8)</span>
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">        require(bytes.size &lt;= 0xffff) { &quot;response too large&quot; }</span>
+<span class="fc" id="L41">        output.write(String.format(Locale.US, &quot;%04x&quot;, bytes.size).toByteArray(Charsets.US_ASCII))</span>
+<span class="fc" id="L42">        output.write(bytes)</span>
+<span class="fc" id="L43">        output.flush()</span>
+<span class="fc" id="L44">    }</span>
+
+    fun reply(output: OutputStream, text: String) {
+<span class="fc" id="L47">        okay(output)</span>
+<span class="fc" id="L48">        data(output, text)</span>
+<span class="fc" id="L49">    }</span>
+
+    fun fail(output: OutputStream, reason: String) {
+<span class="fc" id="L52">        output.write(&quot;FAIL&quot;.toByteArray(Charsets.US_ASCII))</span>
+<span class="fc" id="L53">        data(output, reason.take(4096))</span>
+<span class="fc" id="L54">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

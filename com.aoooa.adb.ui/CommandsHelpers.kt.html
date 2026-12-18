@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommandsHelpers.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">CommandsHelpers.kt</span></div><h1>CommandsHelpers.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.model.CommandItem
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.Strings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 为动态应用生成可执行授权命令：pm grant + 必要 appops */
+internal fun buildDynamicGrantCommands(pkg: String, perms: List&lt;String&gt;): List&lt;String&gt; {
+<span class="nc" id="L51">    val cmds = linkedSetOf&lt;String&gt;()</span>
+<span class="nc bnc" id="L52" title="All 2 branches missed.">    for (perm in perms.distinct()) {</span>
+<span class="nc" id="L53">        cmds.add(&quot;pm grant $pkg $perm&quot;)</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        ADB_PERMISSION_APPOPS[perm]?.forEach { op -&gt;</span>
+<span class="nc" id="L55">            cmds.add(&quot;appops set $pkg $op allow&quot;)</span>
+<span class="nc" id="L56">        }</span>
+    }
+<span class="nc" id="L58">    return cmds.toList()</span>
+}
+
+/**
+ * 扫描设备中声明了特权权限的第三方应用。
+ * 输出格式：pkg&lt;TAB&gt;perm1,perm2
+ */
+internal fun scanPrivilegedAppsViaAdbSmart(connection: com.aoooa.adb.adb.AdbConnection): Map&lt;String, List&lt;String&gt;&gt; {
+<span class="nc" id="L66">    val permList = ADB_PRIVILEGED_PERMISSIONS.keys.joinToString(&quot;|&quot;) { it.replace(&quot;.&quot;, &quot;[.]&quot;) }</span>
+    // 在设备端用短脚本汇总，避免对每个包往返多次 dumpsys
+<span class="nc" id="L68">    val script = &quot;&quot;&quot;</span>
+        pm list packages -3 2&gt;/dev/null | sed 's/^package://' | while read -r pkg; do
+          [ -z &quot;${&quot;$&quot;}pkg&quot; ] &amp;&amp; continue
+          dump=${&quot;$&quot;}(dumpsys package &quot;${&quot;$&quot;}pkg&quot; 2&gt;/dev/null)
+<span class="nc" id="L72">          matched=${&quot;$&quot;}(printf '%s\n' &quot;${&quot;$&quot;}dump&quot; | grep -oE '$permList' | sort -u | tr '\n' ',')</span>
+          matched=${&quot;$&quot;}{matched%,}
+          [ -n &quot;${&quot;$&quot;}matched&quot; ] &amp;&amp; printf '%s\t%s\n' &quot;${&quot;$&quot;}pkg&quot; &quot;${&quot;$&quot;}matched&quot;
+        done
+<span class="nc" id="L76">    &quot;&quot;&quot;.trimIndent()</span>
+
+<span class="nc" id="L78">    val out = try {</span>
+<span class="nc" id="L79">        connection.shell(script)</span>
+<span class="nc" id="L80">    } catch (_: Exception) {</span>
+<span class="nc" id="L81">        &quot;&quot;</span>
+    }
+<span class="nc" id="L83">    val result = linkedMapOf&lt;String, List&lt;String&gt;&gt;()</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">    for (line in out.split('\n')) {</span>
+<span class="nc" id="L85">        val t = line.trim()</span>
+<span class="nc bnc" id="L86" title="All 6 branches missed.">        if (t.isEmpty() || !t.contains('\t')) continue</span>
+<span class="nc" id="L87">        val pkg = t.substringBefore('\t').trim()</span>
+<span class="nc bnc" id="L88" title="All 6 branches missed.">        val perms = t.substringAfter('\t').split(',').map { it.trim() }.filter { it.isNotEmpty() &amp;&amp; ADB_PRIVILEGED_PERMISSIONS.containsKey(it) }</span>
+<span class="nc bnc" id="L89" title="All 8 branches missed.">        if (pkg.isNotBlank() &amp;&amp; perms.isNotEmpty()) {</span>
+<span class="nc" id="L90">            result[pkg] = perms.distinct()</span>
+        }
+    }
+<span class="nc" id="L93">    return result</span>
+}
+
+internal fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {
+<span class="nc" id="L97">    return try {</span>
+<span class="nc" id="L98">        val pm = context.packageManager</span>
+<span class="nc" id="L99">        val appInfo = pm.getApplicationInfo(packageName, 0)</span>
+<span class="nc" id="L100">        val drawable = appInfo.loadIcon(pm)</span>
+<span class="nc bnc" id="L101" title="All 4 branches missed.">        val bitmap = if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
+<span class="nc" id="L102">            drawable.bitmap</span>
+        } else {
+<span class="nc" id="L104">            val bmp = Bitmap.createBitmap(</span>
+<span class="nc" id="L105">                drawable.intrinsicWidth.coerceAtLeast(1),</span>
+<span class="nc" id="L106">                drawable.intrinsicHeight.coerceAtLeast(1),</span>
+<span class="nc" id="L107">                Bitmap.Config.ARGB_8888</span>
+            )
+<span class="nc" id="L109">            val canvas = Canvas(bmp)</span>
+<span class="nc" id="L110">            drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
+<span class="nc" id="L111">            drawable.draw(canvas)</span>
+<span class="nc" id="L112">            bmp</span>
+        }
+<span class="nc" id="L114">        bitmap.asImageBitmap()</span>
+<span class="nc" id="L115">    } catch (_: Exception) {</span>
+<span class="nc" id="L116">        null</span>
+    }
+}
+
+/** 从 Content Uri 解析文件名辅助函数 */
+internal fun getFileNameFromUri(context: Context, uri: Uri): String {
+<span class="nc" id="L122">    var name = &quot;&quot;</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">    if (uri.scheme == &quot;content&quot;) {</span>
+<span class="nc" id="L124">        val cursor = context.contentResolver.query(uri, null, null, null, null)</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        cursor?.use {</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">            if (it.moveToFirst()) {</span>
+<span class="nc" id="L127">                val idx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                if (idx != -1) name = it.getString(idx)</span>
+            }
+<span class="nc" id="L130">        }</span>
+    }
+<span class="nc bnc" id="L132" title="All 2 branches missed.">    if (name.isBlank()) {</span>
+<span class="nc bnc" id="L133" title="All 4 branches missed.">        name = uri.path?.substringAfterLast('/') ?: &quot;file_${System.currentTimeMillis()}&quot;</span>
+    }
+<span class="nc" id="L135">    return name</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

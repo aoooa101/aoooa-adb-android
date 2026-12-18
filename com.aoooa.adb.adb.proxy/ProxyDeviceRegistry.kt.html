@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProxyDeviceRegistry.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.proxy</a> &gt; <span class="el_source">ProxyDeviceRegistry.kt</span></div><h1>ProxyDeviceRegistry.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.proxy
+
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.AdbConnection
+
+/** 将应用当前连接映射为单设备 ADB Server 传输身份。 */
+internal object ProxyDeviceRegistry {
+<span class="nc" id="L8">    data class Device(val connection: AdbConnection, val serial: String, val model: String,</span>
+<span class="nc" id="L9">                      val usb: Boolean, val id: Long) {</span>
+<span class="nc bnc" id="L10" title="All 2 branches missed.">        fun listing(long: Boolean): String = if (long) {</span>
+<span class="nc" id="L11">            &quot;$serial\tdevice model:${token(model)} transport_id:$id\n&quot;</span>
+<span class="nc" id="L12">        } else &quot;$serial\tdevice\n&quot;</span>
+    }
+
+    private var previous: AdbConnection? = null
+    private var nextId = 0L
+
+    @Synchronized
+    fun current(): Device? {
+<span class="fc" id="L20">        val connection = AdbManager.connection</span>
+<span class="pc bpc" id="L21" title="3 of 4 branches missed.">        if (!AdbManager.connected.value || AdbManager.isFastbootMode.value ||</span>
+<span class="nc bnc" id="L22" title="All 4 branches missed.">            connection == null || !connection.isAuthenticated) {</span>
+<span class="fc" id="L23">            previous = null</span>
+<span class="fc" id="L24">            return null</span>
+        }
+<span class="nc bnc" id="L26" title="All 2 branches missed.">        if (previous !== connection) {</span>
+<span class="nc" id="L27">            previous = connection</span>
+<span class="nc" id="L28">            nextId++</span>
+        }
+<span class="nc bnc" id="L30" title="All 2 branches missed.">        val serial = token(AdbManager.deviceName.value.ifBlank { &quot;device-$nextId&quot; })</span>
+<span class="nc" id="L31">        return Device(connection, serial, AdbManager.model.value, connection.isUsbTransport, nextId)</span>
+    }
+
+    fun select(selector: String): Device? {
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">        val device = current() ?: return null</span>
+<span class="nc bnc" id="L36" title="All 2 branches missed.">        return device.takeIf {</span>
+<span class="nc" id="L37">            when {</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">                selector == &quot;any&quot; -&gt; true</span>
+<span class="nc bnc" id="L39" title="All 2 branches missed.">                selector == &quot;usb&quot; -&gt; it.usb</span>
+<span class="nc bnc" id="L40" title="All 4 branches missed.">                selector == &quot;local&quot; -&gt; !it.usb</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">                selector.startsWith(&quot;serial:&quot;) -&gt; it.serial == selector.removePrefix(&quot;serial:&quot;)</span>
+<span class="nc bnc" id="L42" title="All 6 branches missed.">                selector.startsWith(&quot;id:&quot;) -&gt; it.id == selector.removePrefix(&quot;id:&quot;).toLongOrNull()</span>
+<span class="nc" id="L43">                else -&gt; false</span>
+<span class="nc" id="L44">            }</span>
+        }
+    }
+
+<span class="nc" id="L48">    private fun token(text: String): String = text.map {</span>
+<span class="nc bnc" id="L49" title="All 6 branches missed.">        if (it.isWhitespace() || it.code &lt; 32 || it.code == 127) '_' else it</span>
+<span class="nc" id="L50">    }.joinToString(&quot;&quot;)</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

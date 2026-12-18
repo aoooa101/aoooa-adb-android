@@ -1,0 +1,910 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbMcpServer.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">AdbMcpServer.kt</span></div><h1>AdbMcpServer.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.BuildConfig
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.*
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.charset.StandardCharsets
+
+/**
+ * ADB MCP (Model Context Protocol) 独立服务实现：
+ * 1. 提供基于标准 HTTP / SSE 的轻量级双模通信服务；
+ * 2. 支持 Bearer Token 标准 HTTP 鉴权验证与 WWW-Authenticate 规范；
+ * 3. 采用协程互斥锁 (Mutex) 实现并发命令排队执行机制；
+ * 4. 接入安全规则引擎并在执行前拦截危险命令；
+ * 5. 接入长输出单坑位缓存与翻页控制机制；
+ * 6. 联动系统前台通知栏展示运行状态与局域网访问地址。
+ */
+object AdbMcpServer {
+
+<span class="pc" id="L34">    val isRunning = mutableStateOf(false)</span>
+
+    /** 启动流程进行中标记，防止并发重复绑定端口。 */
+    @Volatile
+    private var isStarting = false
+
+    /** 启动代际号：停止或重启时递增，用于作废在途的端口绑定。 */
+<span class="fc" id="L41">    private val startToken = java.util.concurrent.atomic.AtomicInteger(0)</span>
+
+    private var appContext: Context? = null
+    private var serverSocket: ServerSocket? = null
+    private var serverJob: Job? = null
+<span class="fc" id="L46">    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())</span>
+
+    /** 全局命令执行互斥锁：限制并发排队执行，防止多命令争抢底层通道 */
+<span class="fc" id="L49">    private val commandMutex = Mutex()</span>
+
+    /** SSE 活跃客户端连接输出流集合 */
+<span class="fc" id="L52">    private val sessions = McpSseSessions()</span>
+<span class="fc" id="L53">    private val httpSessions = McpHttpSessions()</span>
+
+    /** 当前监听地址缓存：由启动/重启流程在 IO 线程刷新，界面只读取该状态，避免组合期枚举网卡 */
+<span class="fc" id="L56">    private val cachedAddresses = mutableStateOf&lt;List&lt;String&gt;&gt;(emptyList())</span>
+
+    /**
+     * 启动 MCP 服务端。
+     * 端口绑定与地址枚举属于阻塞操作，统一在 IO 协程中执行，调用方（含主线程）立即返回。
+     *
+     * @return true 表示启动请求已受理；实际监听结果通过 [isRunning] 与日志体现
+     */
+    @Synchronized
+<span class="nc" id="L65">    fun start(context: Context? = null): Boolean {</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        if (context != null) {</span>
+<span class="nc" id="L67">            appContext = context.applicationContext</span>
+        }
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        if (isRunning.value) return true</span>
+<span class="nc bnc" id="L70" title="All 2 branches missed.">        if (isStarting) return false</span>
+
+        // 允许局域网访问但未启用鉴权时，仅作提示并继续按用户选择启动
+<span class="nc bnc" id="L73" title="All 4 branches missed.">        if (Prefs.mcpAllowLan &amp;&amp; !Prefs.mcpAuthEnabled) {</span>
+<span class="nc" id="L74">            AdbManager.log(I18n.current.logMcpLanNoAuth)</span>
+<span class="nc" id="L75">            AdbManager.debugLog(&quot;[MCP] 安全提示: allowLan=true 且 authEnabled=false&quot;)</span>
+        }
+
+<span class="nc" id="L78">        isStarting = true</span>
+<span class="nc" id="L79">        val token = startToken.incrementAndGet()</span>
+<span class="nc" id="L80">        scope.launch {</span>
+<span class="nc" id="L81">            val port = Prefs.mcpPort</span>
+<span class="nc" id="L82">            val allowLan = Prefs.mcpAllowLan</span>
+<span class="nc" id="L83">            try {</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">                val bindAddress = if (allowLan) {</span>
+<span class="nc" id="L85">                    InetAddress.getByName(&quot;0.0.0.0&quot;)</span>
+                } else {
+<span class="nc" id="L87">                    InetAddress.getByName(&quot;127.0.0.1&quot;)</span>
+                }
+
+<span class="nc" id="L90">                val socket = ServerSocket()</span>
+<span class="nc" id="L91">                socket.reuseAddress = true</span>
+<span class="nc" id="L92">                socket.bind(InetSocketAddress(bindAddress, port))</span>
+
+                // 绑定期间可能已执行停止或重新启动，此时不得提交运行状态
+<span class="nc bnc" id="L95" title="All 2 branches missed.">                if (startToken.get() != token) {</span>
+<span class="nc" id="L96">                    isStarting = false</span>
+<span class="nc" id="L97">                    try {</span>
+<span class="nc" id="L98">                        socket.close()</span>
+<span class="nc" id="L99">                    } catch (e: Exception) {</span>
+<span class="nc" id="L100">                        AdbManager.debugLog(&quot;[MCP] 作废的监听端口关闭失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                    }
+<span class="nc" id="L102">                    return@launch</span>
+                }
+
+<span class="nc" id="L105">                serverSocket = socket</span>
+<span class="nc" id="L106">                isRunning.value = true</span>
+<span class="nc" id="L107">                isStarting = false</span>
+
+<span class="nc bnc" id="L109" title="All 2 branches missed.">                serverJob = scope.launch {</span>
+<span class="nc bnc" id="L110" title="All 4 branches missed.">                    while (isActive &amp;&amp; !socket.isClosed) {</span>
+<span class="nc" id="L111">                        try {</span>
+<span class="nc" id="L112">                            val client = socket.accept()</span>
+<span class="nc" id="L113">                            launch { handleClientSocket(client) }</span>
+<span class="nc" id="L114">                        } catch (e: Exception) {</span>
+<span class="nc" id="L115">                            AdbManager.debugLog(&quot;[MCP] accept 循环结束: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L116">                            break</span>
+                        }
+                    }
+<span class="nc" id="L119">                }</span>
+
+<span class="nc" id="L121">                val addrs = computeListeningAddresses()</span>
+<span class="nc" id="L122">                cachedAddresses.value = addrs</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                AdbManager.log(String.format(I18n.current.logMcpStarted, addrs.firstOrNull() ?: &quot;&quot;))</span>
+<span class="nc" id="L124">                AdbManager.debugLog(&quot;[MCP] ServerSocket 成功监听: ${addrs.joinToString(&quot;, &quot;)}&quot;)</span>
+
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                appContext?.let { ctx -&gt;</span>
+<span class="nc" id="L127">                    McpNotificationHelper.showMcpRunningNotification(ctx, addrs)</span>
+<span class="nc" id="L128">                }</span>
+<span class="nc" id="L129">            } catch (e: Exception) {</span>
+<span class="nc" id="L130">                isStarting = false</span>
+<span class="nc bnc" id="L131" title="All 4 branches missed.">                AdbManager.log(String.format(I18n.current.logMcpStartFailed, port, e.localizedMessage ?: e.message ?: &quot;&quot;))</span>
+<span class="nc" id="L132">                AdbManager.debugLog(&quot;[MCP] ServerSocket 启动异常: ${e.stackTraceToString()}&quot;)</span>
+                // 启动失败时同步回落开关状态，避免界面显示为已启用
+<span class="nc" id="L134">                Prefs.mcpEnabled = false</span>
+<span class="nc" id="L135">                stop()</span>
+            }
+<span class="nc" id="L137">        }</span>
+<span class="nc" id="L138">        return true</span>
+    }
+
+    /**
+     * 停止 MCP 服务端。
+     */
+    @Synchronized
+    fun stop() {
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">        if (isRunning.value) {</span>
+<span class="nc" id="L147">            AdbManager.log(I18n.current.logMcpStopped)</span>
+<span class="nc" id="L148">            AdbManager.debugLog(&quot;[MCP] 服务及连接已释放&quot;)</span>
+        }
+<span class="fc" id="L150">        isRunning.value = false</span>
+<span class="fc" id="L151">        isStarting = false</span>
+<span class="fc" id="L152">        startToken.incrementAndGet()</span>
+<span class="fc" id="L153">        cachedAddresses.value = emptyList()</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        serverJob?.cancel()</span>
+<span class="fc" id="L155">        serverJob = null</span>
+
+<span class="fc" id="L157">        try {</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">            serverSocket?.close()</span>
+<span class="nc" id="L159">        } catch (_: Exception) {}</span>
+<span class="fc" id="L160">        serverSocket = null</span>
+
+        // 清理所有已连接的 SSE 客户端
+<span class="fc" id="L163">        sessions.closeAll()</span>
+<span class="fc" id="L164">        httpSessions.clear()</span>
+
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        appContext?.let { ctx -&gt;</span>
+<span class="nc" id="L167">            McpNotificationHelper.cancelNotification(ctx)</span>
+<span class="nc" id="L168">        }</span>
+<span class="fc" id="L169">    }</span>
+
+    /**
+     * 重启 MCP 服务端。
+     */
+    @Synchronized
+<span class="nc" id="L175">    fun restart(context: Context? = null): Boolean {</span>
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        if (context != null) {</span>
+<span class="nc" id="L177">            appContext = context.applicationContext</span>
+        }
+<span class="nc" id="L179">        stop()</span>
+<span class="nc" id="L180">        return start(context)</span>
+    }
+
+    /**
+     * 获取当前服务监听的所有可用访问地址列表。
+     * 直接返回启动流程中缓存的快照，不做网卡枚举，可在组合阶段安全调用。
+     */
+<span class="nc" id="L187">    fun getListeningAddresses(): List&lt;String&gt; = cachedAddresses.value</span>
+
+    /**
+     * 在后台重新枚举并刷新访问地址缓存。
+     * 供界面在局域网开关变化后调用，避免在组合阶段执行网卡枚举。
+     */
+    fun refreshListeningAddresses() {
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        if (!isRunning.value) {</span>
+<span class="nc" id="L195">            cachedAddresses.value = emptyList()</span>
+<span class="nc" id="L196">            return</span>
+        }
+<span class="nc" id="L198">        scope.launch {</span>
+<span class="nc" id="L199">            cachedAddresses.value = computeListeningAddresses()</span>
+<span class="nc" id="L200">        }</span>
+<span class="nc" id="L201">    }</span>
+
+    /**
+     * 枚举当前可用的访问地址（含局域网 IP）。
+     * 会遍历全部网络接口，属于阻塞操作，只能在后台线程或协程中调用。
+     */
+    private fun computeListeningAddresses(): List&lt;String&gt; {
+<span class="nc" id="L208">        val port = Prefs.mcpPort</span>
+<span class="nc" id="L209">        val addresses = mutableListOf&lt;String&gt;()</span>
+<span class="nc" id="L210">        addresses.add(&quot;http://127.0.0.1:$port&quot;)</span>
+
+<span class="nc bnc" id="L212" title="All 2 branches missed.">        if (Prefs.mcpAllowLan) {</span>
+<span class="nc" id="L213">            try {</span>
+<span class="nc" id="L214">                val interfaces = NetworkInterface.getNetworkInterfaces()</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">                while (interfaces.hasMoreElements()) {</span>
+<span class="nc" id="L216">                    val networkInterface = interfaces.nextElement()</span>
+<span class="nc bnc" id="L217" title="All 4 branches missed.">                    if (!networkInterface.isUp || networkInterface.isLoopback) continue</span>
+
+<span class="nc" id="L219">                    val inetAddresses = networkInterface.inetAddresses</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">                    while (inetAddresses.hasMoreElements()) {</span>
+<span class="nc" id="L221">                        val addr = inetAddresses.nextElement()</span>
+<span class="nc bnc" id="L222" title="All 8 branches missed.">                        if (!addr.isLoopbackAddress &amp;&amp; addr.hostAddress?.contains(':') == false) {</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">                            val ip = addr.hostAddress ?: continue</span>
+<span class="nc" id="L224">                            val url = &quot;http://$ip:$port&quot;</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">                            if (!addresses.contains(url)) {</span>
+<span class="nc" id="L226">                                addresses.add(url)</span>
+                            }
+                        }
+                    }
+                }
+<span class="nc" id="L231">            } catch (e: Exception) {</span>
+<span class="nc" id="L232">                AdbManager.debugLog(&quot;[MCP] 网卡地址枚举失败，已跳过该网卡: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+        }
+
+<span class="nc" id="L236">        return addresses</span>
+    }
+
+    /**
+     * 处理单次客户端 Socket 请求（支持 HTTP GET, POST 与 OPTIONS）。
+     */
+    /** 单次请求读取与保活空闲等待的超时（毫秒）。 */
+    private const val SOCKET_READ_TIMEOUT_MS = 15_000
+    /** HTTP 请求行与单个头部行的最大字节数。 */
+    private const val MAX_HEADER_LINE_BYTES = 8 * 1024
+    /** 单个请求允许的头部行数上限。 */
+    private const val MAX_HEADER_LINES = 100
+    /** 单次请求体最大字节数。 */
+    private const val MAX_BODY_BYTES = 5 * 1024 * 1024
+
+    /**
+     * 已解析的 HTTP 请求元数据。
+     */
+<span class="nc" id="L254">    private class HttpRequest(</span>
+<span class="nc" id="L255">        val method: String,</span>
+<span class="nc" id="L256">        val path: String,</span>
+<span class="nc" id="L257">        val query: String,</span>
+<span class="nc" id="L258">        val accept: String,</span>
+<span class="nc" id="L259">        val authorization: String,</span>
+<span class="nc" id="L260">        val origin: String?,</span>
+<span class="nc" id="L261">        val protocol: String?,</span>
+<span class="nc" id="L262">        val sessionId: String?,</span>
+<span class="nc" id="L263">        val contentLength: Int,</span>
+<span class="nc" id="L264">        val keepAlive: Boolean</span>
+    )
+
+    /**
+     * 从输入流读取一行 ASCII 文本（以 LF 结束，自动去除 CR）。
+     * 超过单行长度上限或流已结束时返回 null。
+     */
+    private fun readAsciiLine(input: InputStream): String? {
+<span class="nc" id="L272">        val sb = StringBuilder(128)</span>
+<span class="nc" id="L273">        while (true) {</span>
+<span class="nc" id="L274">            val b = input.read()</span>
+<span class="nc bnc" id="L275" title="All 6 branches missed.">            if (b &lt; 0) return if (sb.isEmpty()) null else sb.toString()</span>
+<span class="nc bnc" id="L276" title="All 2 branches missed.">            if (b == '\n'.code) {</span>
+<span class="nc bnc" id="L277" title="All 6 branches missed.">                if (sb.isNotEmpty() &amp;&amp; sb[sb.length - 1] == '\r') sb.setLength(sb.length - 1)</span>
+<span class="nc" id="L278">                return sb.toString()</span>
+            }
+<span class="nc bnc" id="L280" title="All 2 branches missed.">            if (sb.length &gt;= MAX_HEADER_LINE_BYTES) return null</span>
+<span class="nc" id="L281">            sb.append(b.toChar())</span>
+        }
+    }
+
+    /**
+     * 读取指定长度的请求体。
+     * 长度不足表示连接中断，返回 null。
+     */
+    private fun readBody(input: InputStream, length: Int): ByteArray? {
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        if (length == 0) return ByteArray(0)</span>
+<span class="nc" id="L291">        val buffer = ByteArray(length)</span>
+<span class="nc" id="L292">        var offset = 0</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        while (offset &lt; length) {</span>
+<span class="nc" id="L294">            val n = input.read(buffer, offset, length - offset)</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">            if (n &lt;= 0) return null</span>
+<span class="nc" id="L296">            offset += n</span>
+        }
+<span class="nc" id="L298">        return buffer</span>
+    }
+
+    /**
+     * 解析请求行与请求头，返回 null 表示连接结束或请求不合法。
+     * HTTP/1.1 默认复用连接，可通过 Connection 头显式覆盖。
+     */
+    private fun readHttpRequest(input: InputStream): HttpRequest? {
+<span class="nc bnc" id="L306" title="All 2 branches missed.">        var requestLine = readAsciiLine(input) ?: return null</span>
+<span class="nc" id="L307">        var blankGuard = 0</span>
+<span class="nc bnc" id="L308" title="All 4 branches missed.">        while (requestLine.isEmpty()) {</span>
+<span class="nc bnc" id="L309" title="All 2 branches missed.">            if (++blankGuard &gt; 4) return null</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">            requestLine = readAsciiLine(input) ?: return null</span>
+        }
+<span class="nc" id="L312">        val parts = requestLine.split(&quot; &quot;)</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">        if (parts.size &lt; 2) return null</span>
+<span class="nc bnc" id="L314" title="All 2 branches missed.">        val version = parts.getOrNull(2) ?: &quot;HTTP/1.0&quot;</span>
+
+<span class="nc" id="L316">        var accept = &quot;&quot;</span>
+<span class="nc" id="L317">        var authorization = &quot;&quot;</span>
+<span class="nc" id="L318">        var origin: String? = null</span>
+<span class="nc" id="L319">        var protocol: String? = null</span>
+<span class="nc" id="L320">        var sessionId: String? = null</span>
+<span class="nc" id="L321">        var contentLengthRaw = &quot;0&quot;</span>
+<span class="nc" id="L322">        var connectionHeader = &quot;&quot;</span>
+<span class="nc" id="L323">        var lineCount = 0</span>
+<span class="nc" id="L324">        while (true) {</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">            val line = readAsciiLine(input) ?: return null</span>
+<span class="nc bnc" id="L326" title="All 4 branches missed.">            if (line.isEmpty()) break</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">            if (++lineCount &gt; MAX_HEADER_LINES) return null</span>
+<span class="nc" id="L328">            val separator = line.indexOf(':')</span>
+<span class="nc bnc" id="L329" title="All 2 branches missed.">            if (separator &lt;= 0) continue</span>
+<span class="nc" id="L330">            val name = line.substring(0, separator).trim().lowercase()</span>
+<span class="nc" id="L331">            val value = line.substring(separator + 1).trim()</span>
+<span class="nc bnc" id="L332" title="All 8 branches missed.">            when (name) {</span>
+<span class="nc" id="L333">                &quot;content-length&quot; -&gt; contentLengthRaw = value</span>
+<span class="nc" id="L334">                &quot;accept&quot; -&gt; accept = value</span>
+<span class="nc" id="L335">                &quot;authorization&quot; -&gt; authorization = value</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">                &quot;origin&quot; -&gt; origin = if (origin == null) value else &quot;&quot;</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">                &quot;mcp-protocol-version&quot; -&gt; protocol = if (protocol == null) value else &quot;&quot;</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">                &quot;mcp-session-id&quot; -&gt; sessionId = if (sessionId == null) value else &quot;&quot;</span>
+<span class="nc" id="L339">                &quot;connection&quot; -&gt; connectionHeader = value</span>
+            }
+        }
+<span class="nc bnc" id="L342" title="All 2 branches missed.">        val contentLength = contentLengthRaw.toIntOrNull() ?: return null</span>
+<span class="nc" id="L343">        val keepAlive = when {</span>
+<span class="nc bnc" id="L344" title="All 2 branches missed.">            connectionHeader.contains(&quot;close&quot;, ignoreCase = true) -&gt; false</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">            connectionHeader.contains(&quot;keep-alive&quot;, ignoreCase = true) -&gt; true</span>
+<span class="nc" id="L346">            else -&gt; version.equals(&quot;HTTP/1.1&quot;, ignoreCase = true)</span>
+        }
+<span class="nc" id="L348">        return HttpRequest(</span>
+<span class="nc" id="L349">            method = parts[0].uppercase(),</span>
+<span class="nc" id="L350">            path = parts[1].substringBefore(&quot;?&quot;),</span>
+<span class="nc" id="L351">            query = parts[1].substringAfter(&quot;?&quot;, &quot;&quot;),</span>
+<span class="nc" id="L352">            accept = accept,</span>
+<span class="nc" id="L353">            authorization = authorization,</span>
+<span class="nc" id="L354">            origin = origin,</span>
+<span class="nc" id="L355">            protocol = protocol,</span>
+<span class="nc" id="L356">            sessionId = sessionId,</span>
+<span class="nc" id="L357">            contentLength = contentLength,</span>
+<span class="nc" id="L358">            keepAlive = keepAlive</span>
+        )
+    }
+
+    /**
+     * 处理单次客户端 Socket 连接。
+     * 在同一连接上循环处理请求（HTTP keep-alive），SSE 等长连接在单次响应后关闭。
+     */
+    private suspend fun handleClientSocket(socket: Socket) {
+        // 开启 TCP_NODELAY，禁用 Nagle 算法，消除小包网络延迟
+<span class="nc" id="L368">        socket.tcpNoDelay = true</span>
+        // 读取与保活空闲等待共用该超时，防止挂起连接长期占用线程
+<span class="nc" id="L370">        socket.soTimeout = SOCKET_READ_TIMEOUT_MS</span>
+
+<span class="nc" id="L372">        socket.use { s -&gt;</span>
+<span class="nc" id="L373">            val pages = McpOutputCache()</span>
+<span class="nc" id="L374">            try {</span>
+<span class="nc" id="L375">                val input = BufferedInputStream(s.getInputStream(), 16 * 1024)</span>
+<span class="nc" id="L376">                val printWriter = PrintWriter(</span>
+<span class="nc" id="L377">                    BufferedWriter(OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8), 8 * 1024),</span>
+<span class="nc" id="L378">                    false</span>
+                )
+<span class="nc" id="L380">                while (true) {</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">                    val request = try {</span>
+<span class="nc" id="L382">                        readHttpRequest(input)</span>
+<span class="nc" id="L383">                    } catch (e: java.net.SocketTimeoutException) {</span>
+                        return@use
+<span class="nc" id="L385">                    } catch (e: Exception) {</span>
+<span class="nc" id="L386">                        AdbManager.debugLog(&quot;[MCP] 请求解析异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                        return@use
+                    } ?: return@use
+
+<span class="nc" id="L390">                    AdbManager.debugLog(&quot;[MCP] 收到请求: ${request.method} ${request.path}&quot;)</span>
+<span class="nc" id="L391">                    val reusable = try {</span>
+<span class="nc" id="L392">                        handleHttpRequest(request, input, printWriter, s, pages)</span>
+<span class="nc" id="L393">                    } catch (e: Exception) {</span>
+<span class="nc" id="L394">                        AdbManager.debugLog(&quot;[MCP] 请求处理异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L395">                        false</span>
+                    }
+<span class="nc" id="L397">                    printWriter.flush()</span>
+<span class="nc bnc" id="L398" title="All 2 branches missed.">                    if (!reusable) return@use</span>
+                }
+            } finally {
+<span class="nc" id="L401">                pages.close()</span>
+            }
+        }
+<span class="nc" id="L404">    }</span>
+
+    /**
+     * 处理一条已解析的 HTTP 请求。
+     * 返回 true 表示连接可继续复用，false 表示响应完成后需要关闭连接。
+     */
+<span class="nc" id="L410">    private suspend fun handleHttpRequest(</span>
+        request: HttpRequest,
+        input: InputStream,
+        out: PrintWriter,
+        socket: Socket,
+        httpPages: McpOutputCache
+    ): Boolean {
+<span class="nc" id="L417">        val method = request.method</span>
+<span class="nc" id="L418">        val path = request.path</span>
+<span class="nc" id="L419">        val keepAlive = request.keepAlive</span>
+        // 未消费请求体时不能复用连接，否则残留字节会被当作下一条请求解析
+<span class="nc bnc" id="L421" title="All 4 branches missed.">        val reusableWhenBodyEmpty = keepAlive &amp;&amp; request.contentLength == 0</span>
+
+<span class="nc bnc" id="L423" title="All 2 branches missed.">        if (!McpProtocol.acceptsOrigin(request.origin)) {</span>
+<span class="nc" id="L424">            sendHttpResponse(out, 403, &quot;Forbidden&quot;, &quot;text/plain&quot;, &quot;Origin rejected&quot;, false)</span>
+<span class="nc" id="L425">            return false</span>
+        }
+<span class="nc bnc" id="L427" title="All 2 branches missed.">        if (method == &quot;OPTIONS&quot;) {</span>
+<span class="nc bnc" id="L428" title="All 2 branches missed.">            sendHttpOptionsResponse(out, keepAlive)</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">            return reusableWhenBodyEmpty</span>
+        }
+
+        // 3. 标准 Bearer 鉴权校验（基于 MCP 官方 OAuth 2.1 / RFC 6750 规范）
+<span class="nc bnc" id="L433" title="All 2 branches missed.">        if (Prefs.mcpAuthEnabled) {</span>
+<span class="nc bnc" id="L434" title="All 2 branches missed.">            if (!isValidCredential(request.authorization, Prefs.mcpAuthToken)) {</span>
+<span class="nc" id="L435">                AdbManager.debugLog(&quot;[MCP] 鉴权失败: 凭据无效 (path: $path)&quot;)</span>
+<span class="nc bnc" id="L436" title="All 2 branches missed.">                sendHttpUnauthorizedResponse(out, keepAlive)</span>
+<span class="nc bnc" id="L437" title="All 2 branches missed.">                return reusableWhenBodyEmpty</span>
+            }
+        }
+
+<span class="nc bnc" id="L441" title="All 2 branches missed.">        if (!McpProtocol.acceptsHeader(request.protocol)) {</span>
+<span class="nc" id="L442">            sendHttpResponse(out, 400, &quot;Bad Request&quot;, &quot;text/plain&quot;, &quot;Unsupported MCP-Protocol-Version&quot;, false)</span>
+<span class="nc" id="L443">            return false</span>
+        }
+<span class="nc bnc" id="L445" title="All 2 branches missed.">        val httpSession = request.sessionId?.let { id -&gt;</span>
+<span class="nc bnc" id="L446" title="All 6 branches missed.">            if (path != &quot;/mcp&quot; &amp;&amp; path != &quot;/&quot; || !Prefs.mcpEnableHttp) {</span>
+<span class="nc" id="L447">                sendHttpResponse(out, 404, &quot;Not Found&quot;, &quot;text/plain&quot;, &quot;Unknown session&quot;, false)</span>
+<span class="nc" id="L448">                return false</span>
+            }
+<span class="nc" id="L450">            val entry = httpSessions.lookup(id)</span>
+<span class="nc bnc" id="L451" title="All 2 branches missed.">            if (entry == null) {</span>
+<span class="nc" id="L452">                sendHttpResponse(out, 404, &quot;Not Found&quot;, &quot;text/plain&quot;, &quot;Expired session&quot;, false)</span>
+<span class="nc" id="L453">                return false</span>
+            }
+<span class="nc bnc" id="L455" title="All 4 branches missed.">            if (request.protocol != null &amp;&amp; request.protocol != entry.version) {</span>
+<span class="nc" id="L456">                sendHttpResponse(out, 400, &quot;Bad Request&quot;, &quot;text/plain&quot;, &quot;Protocol mismatch&quot;, false)</span>
+<span class="nc" id="L457">                return false</span>
+            }
+<span class="nc" id="L459">            entry</span>
+        }
+<span class="nc bnc" id="L461" title="All 4 branches missed.">        if (method == &quot;DELETE&quot; &amp;&amp; httpSession != null) {</span>
+<span class="nc" id="L462">            httpSessions.remove(httpSession.id)</span>
+<span class="nc" id="L463">            sendHttpResponse(out, 200, &quot;OK&quot;, &quot;text/plain&quot;, &quot;&quot;, false)</span>
+<span class="nc" id="L464">            return false</span>
+        }
+<span class="nc bnc" id="L466" title="All 2 branches missed.">        if (method == &quot;GET&quot;) {</span>
+<span class="nc bnc" id="L467" title="All 6 branches missed.">            if (McpProtocol.postOnly(path, request.protocol ?: httpSession?.version)) {</span>
+<span class="nc" id="L468">                sendHttpResponse(out, 405, &quot;Method Not Allowed&quot;, &quot;text/plain&quot;, &quot;Use POST for MCP requests&quot;, false)</span>
+<span class="nc" id="L469">                return false</span>
+            }
+<span class="nc bnc" id="L471" title="All 4 branches missed.">            val isSseRequest = request.accept.contains(&quot;text/event-stream&quot;) || path == &quot;/sse&quot; ||</span>
+<span class="nc bnc" id="L472" title="All 4 branches missed.">                (path == &quot;/mcp&quot; &amp;&amp; request.accept.contains(&quot;text/event-stream&quot;))</span>
+<span class="nc bnc" id="L473" title="All 2 branches missed.">            if (isSseRequest) {</span>
+<span class="nc bnc" id="L474" title="All 2 branches missed.">                if (!Prefs.mcpEnableSse) {</span>
+<span class="nc" id="L475">                    AdbManager.debugLog(&quot;[MCP] SSE 请求被拒: 当前已关闭 SSE 模式 (path: $path)&quot;)</span>
+<span class="nc bnc" id="L476" title="All 2 branches missed.">                    sendHttpResponse(out, 403, &quot;Forbidden&quot;, &quot;text/plain&quot;, &quot;SSE mode is disabled in settings&quot;, keepAlive)</span>
+<span class="nc bnc" id="L477" title="All 2 branches missed.">                    return reusableWhenBodyEmpty</span>
+                }
+                // SSE 为长连接流式响应，不参与请求复用
+<span class="nc" id="L480">                handleGetRequest(path, request.accept, out, socket)</span>
+<span class="nc" id="L481">                return false</span>
+            }
+<span class="nc" id="L483">            val info = &quot;aoooa-adb MCP Server is running.\n&quot; +</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">                &quot;HTTP Mode: ${if (Prefs.mcpEnableHttp) &quot;Enabled&quot; else &quot;Disabled&quot;}\n&quot; +</span>
+<span class="nc bnc" id="L485" title="All 2 branches missed.">                &quot;SSE Mode: ${if (Prefs.mcpEnableSse) &quot;Enabled&quot; else &quot;Disabled&quot;}\n&quot; +</span>
+                &quot;Endpoints: /, /mcp, /sse&quot;
+<span class="nc bnc" id="L487" title="All 2 branches missed.">            sendHttpResponse(out, 200, &quot;OK&quot;, &quot;text/plain&quot;, info, keepAlive)</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">            return reusableWhenBodyEmpty</span>
+        }
+
+<span class="nc bnc" id="L491" title="All 2 branches missed.">        if (method == &quot;POST&quot;) {</span>
+<span class="nc" id="L492">            val route = sessions.route(path, request.query, Prefs.mcpEnableHttp, Prefs.mcpEnableSse)</span>
+<span class="nc" id="L493">            val session = when (route) {</span>
+<span class="nc bnc" id="L494" title="All 2 branches missed.">                is McpSseSessions.Route.Denied -&gt; {</span>
+<span class="nc bnc" id="L495" title="All 2 branches missed.">                    val text = if (route.status == 403) &quot;Forbidden&quot; else &quot;Not Found&quot;</span>
+<span class="nc" id="L496">                    sendHttpResponse(out, route.status, text, &quot;text/plain&quot;, text, false)</span>
+<span class="nc" id="L497">                    return false</span>
+                }
+<span class="nc" id="L499">                is McpSseSessions.Route.Accepted -&gt; route.session</span>
+            }
+
+            // 请求体超限时未消费字节流，连接不可复用
+<span class="nc bnc" id="L503" title="All 4 branches missed.">            if (request.contentLength &lt; 0 || request.contentLength &gt; MAX_BODY_BYTES) {</span>
+<span class="nc" id="L504">                sendHttpResponse(out, 413, &quot;Payload Too Large&quot;, &quot;text/plain&quot;, &quot;Payload Too Large&quot;, false)</span>
+<span class="nc" id="L505">                return false</span>
+            }
+
+<span class="nc bnc" id="L508" title="All 2 branches missed.">            val bodyBytes = readBody(input, request.contentLength) ?: return false</span>
+<span class="nc" id="L509">            val body = String(bodyBytes, StandardCharsets.UTF_8)</span>
+<span class="nc bnc" id="L510" title="All 4 branches missed.">            if (session != null &amp;&amp; !sessions.active(session)) {</span>
+<span class="nc" id="L511">                sendHttpResponse(out, 404, &quot;Not Found&quot;, &quot;text/plain&quot;, &quot;Expired SSE endpoint&quot;, false)</span>
+<span class="nc" id="L512">                return false</span>
+            }
+<span class="nc bnc" id="L514" title="All 6 branches missed.">            val result = dispatchRpc(body, session?.pages ?: httpSession?.pages ?: httpPages,</span>
+<span class="nc bnc" id="L515" title="All 8 branches missed.">                session == null &amp;&amp; httpSession == null &amp;&amp; (path == &quot;/mcp&quot; || path == &quot;/&quot;))</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">            if (result.sessionId != null) {</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">                sendHttpResponse(out, 200, &quot;OK&quot;, &quot;application/json&quot;, result.json, keepAlive, result.sessionId)</span>
+<span class="nc bnc" id="L518" title="All 2 branches missed.">                return keepAlive</span>
+            }
+<span class="nc" id="L520">            val responseJson = result.json</span>
+
+<span class="nc" id="L522">            val (status, payload) = (route as McpSseSessions.Route.Accepted).respond(responseJson, sessions::reply)</span>
+<span class="nc bnc" id="L523" title="All 3 branches missed.">            when (status) {</span>
+<span class="nc bnc" id="L524" title="All 2 branches missed.">                200 -&gt; sendHttpResponse(out, 200, &quot;OK&quot;, &quot;application/json&quot;, payload, keepAlive)</span>
+<span class="nc bnc" id="L525" title="All 2 branches missed.">                202 -&gt; sendHttpResponse(out, 202, &quot;Accepted&quot;, &quot;text/plain&quot;, &quot;&quot;, keepAlive)</span>
+<span class="nc bnc" id="L526" title="All 2 branches missed.">                else -&gt; sendHttpResponse(out, 404, &quot;Not Found&quot;, &quot;text/plain&quot;, &quot;&quot;, keepAlive)</span>
+            }
+<span class="nc bnc" id="L528" title="All 2 branches missed.">            return keepAlive</span>
+        }
+
+<span class="nc bnc" id="L531" title="All 2 branches missed.">        sendHttpResponse(out, 405, &quot;Method Not Allowed&quot;, &quot;text/plain&quot;, &quot;Method Not Allowed&quot;, keepAlive)</span>
+<span class="nc bnc" id="L532" title="All 2 branches missed.">        return reusableWhenBodyEmpty</span>
+    }
+
+    /**
+     * 校验 Bearer 凭据：
+     * 1. 兼容 &quot;Bearer &amp;lt;token&amp;gt;&quot; 与裸 token 两种携带方式；
+     * 2. 采用常数时间比较，避免通过响应耗时逐字节猜测凭据。
+     */
+    private fun isValidCredential(authorization: String, expectedToken: String): Boolean {
+<span class="nc bnc" id="L541" title="All 4 branches missed.">        if (expectedToken.isEmpty()) return false</span>
+<span class="nc bnc" id="L542" title="All 2 branches missed.">        val provided = if (authorization.startsWith(&quot;Bearer &quot;, ignoreCase = true)) {</span>
+<span class="nc" id="L543">            authorization.substring(7).trim()</span>
+        } else {
+<span class="nc" id="L545">            authorization.trim()</span>
+        }
+<span class="nc bnc" id="L547" title="All 4 branches missed.">        if (provided.isEmpty()) return false</span>
+<span class="nc" id="L548">        return java.security.MessageDigest.isEqual(</span>
+<span class="nc" id="L549">            provided.toByteArray(StandardCharsets.UTF_8),</span>
+<span class="nc" id="L550">            expectedToken.toByteArray(StandardCharsets.UTF_8)</span>
+        )
+    }
+
+    /**
+     * 处理 GET 请求：支持 SSE 事件流建立与普通状态探测。
+     */
+    private suspend fun handleGetRequest(path: String, accept: String, out: PrintWriter, socket: Socket) {
+<span class="nc bnc" id="L558" title="All 8 branches missed.">        val isSseRequest = accept.contains(&quot;text/event-stream&quot;) || path == &quot;/sse&quot; || (path == &quot;/mcp&quot; &amp;&amp; accept.contains(&quot;text/event-stream&quot;))</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">        if (!isSseRequest) return</span>
+
+<span class="nc" id="L561">        val maxClients = Prefs.mcpMaxSseClients.coerceAtLeast(1)</span>
+<span class="nc" id="L562">        val session = sessions.open(out, maxClients)</span>
+<span class="nc bnc" id="L563" title="All 2 branches missed.">        if (session == null) {</span>
+<span class="nc" id="L564">            AdbManager.debugLog(&quot;[MCP] SSE 连接超限: 当前已达上限 ($maxClients)&quot;)</span>
+<span class="nc" id="L565">            sendHttpResponse(out, 429, &quot;Too Many Requests&quot;, &quot;text/plain&quot;, &quot;Too Many Requests: Maximum SSE clients reached ($maxClients)&quot;)</span>
+<span class="nc" id="L566">            return</span>
+        }
+
+<span class="nc" id="L569">        try {</span>
+<span class="nc" id="L570">            socket.soTimeout = 0</span>
+<span class="nc" id="L571">            synchronized(out) {</span>
+<span class="nc" id="L572">                out.print(&quot;HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n&quot;)</span>
+<span class="nc" id="L573">                out.print(&quot;Cache-Control: no-cache\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\n\r\n&quot;)</span>
+<span class="nc" id="L574">                out.print(&quot;event: endpoint\r\ndata: ${session.endpoint}\r\n\r\n&quot;)</span>
+<span class="nc bnc" id="L575" title="All 2 branches missed.">                if (out.checkError()) return</span>
+<span class="nc" id="L576">            }</span>
+<span class="nc" id="L577">            AdbManager.debugLog(&quot;[MCP] SSE 客户端建立连接成功 (当前活动连接数: ${sessions.size})&quot;)</span>
+<span class="nc bnc" id="L578" title="All 6 branches missed.">            while (isRunning.value &amp;&amp; !socket.isClosed &amp;&amp; sessions.active(session)) {</span>
+<span class="nc" id="L579">                delay(15000)</span>
+<span class="nc bnc" id="L580" title="All 2 branches missed.">                if (!sessions.ping(session)) break</span>
+            }
+        } finally {
+<span class="nc" id="L583">            sessions.remove(session)</span>
+<span class="nc" id="L584">            AdbManager.debugLog(&quot;[MCP] SSE 客户端断开连接 (当前活动连接数: ${sessions.size})&quot;)</span>
+        }
+<span class="nc" id="L586">    }</span>
+
+<span class="nc" id="L588">    private fun sendHttpUnauthorizedResponse(out: PrintWriter, keepAlive: Boolean = false) {</span>
+<span class="nc" id="L589">        val body = &quot;Unauthorized: Invalid or missing Bearer token.\r\n&quot;</span>
+<span class="nc" id="L590">        val bytes = body.toByteArray(StandardCharsets.UTF_8)</span>
+<span class="nc" id="L591">        out.print(&quot;HTTP/1.1 401 Unauthorized\r\n&quot;)</span>
+<span class="nc" id="L592">        out.print(&quot;Content-Type: text/plain; charset=utf-8\r\n&quot;)</span>
+<span class="nc" id="L593">        out.print(&quot;WWW-Authenticate: Bearer realm=\&quot;aoooa-adb-mcp\&quot;\r\n&quot;)</span>
+<span class="nc" id="L594">        out.print(&quot;Content-Length: ${bytes.size}\r\n&quot;)</span>
+<span class="nc" id="L595">        out.print(&quot;Access-Control-Allow-Origin: *\r\n&quot;)</span>
+<span class="nc" id="L596">        out.print(&quot;Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n&quot;)</span>
+<span class="nc" id="L597">        out.print(&quot;Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n&quot;)</span>
+<span class="nc bnc" id="L598" title="All 2 branches missed.">        out.print(if (keepAlive) &quot;Connection: keep-alive\r\n\r\n&quot; else &quot;Connection: close\r\n\r\n&quot;)</span>
+<span class="nc" id="L599">        out.print(body)</span>
+<span class="nc" id="L600">        out.flush()</span>
+<span class="nc" id="L601">    }</span>
+
+    /**
+     * 发送标准 HTTP 响应。
+     *
+     * @param keepAlive 为 true 时声明连接复用，避免客户端为每次调用重新建立 TCP 连接
+     */
+<span class="nc" id="L608">    private fun sendHttpResponse(</span>
+        out: PrintWriter,
+        status: Int,
+        statusText: String,
+        contentType: String,
+        body: String,
+<span class="nc" id="L614">        keepAlive: Boolean = false,</span>
+<span class="nc" id="L615">        sessionId: String? = null</span>
+    ) {
+<span class="nc" id="L617">        val bytes = body.toByteArray(StandardCharsets.UTF_8)</span>
+<span class="nc" id="L618">        out.print(&quot;HTTP/1.1 $status $statusText\r\n&quot;)</span>
+<span class="nc bnc" id="L619" title="All 2 branches missed.">        if (sessionId != null) {</span>
+<span class="nc" id="L620">            out.print(&quot;MCP-Session-Id: $sessionId\r\nAccess-Control-Expose-Headers: MCP-Session-Id\r\n&quot;)</span>
+        }
+<span class="nc bnc" id="L622" title="All 2 branches missed.">        if (status == 405) out.print(&quot;Allow: POST, DELETE, OPTIONS\r\n&quot;)</span>
+<span class="nc" id="L623">        out.print(&quot;Content-Type: $contentType; charset=utf-8\r\n&quot;)</span>
+<span class="nc" id="L624">        out.print(&quot;Content-Length: ${bytes.size}\r\n&quot;)</span>
+<span class="nc" id="L625">        out.print(&quot;Access-Control-Allow-Origin: *\r\n&quot;)</span>
+<span class="nc" id="L626">        out.print(&quot;Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n&quot;)</span>
+<span class="nc" id="L627">        out.print(&quot;Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n&quot;)</span>
+<span class="nc bnc" id="L628" title="All 2 branches missed.">        out.print(if (keepAlive) &quot;Connection: keep-alive\r\n\r\n&quot; else &quot;Connection: close\r\n\r\n&quot;)</span>
+<span class="nc" id="L629">        out.print(body)</span>
+<span class="nc" id="L630">        out.flush()</span>
+<span class="nc" id="L631">    }</span>
+
+    /**
+     * 发送 CORS 预检响应。
+     */
+<span class="nc" id="L636">    private fun sendHttpOptionsResponse(out: PrintWriter, keepAlive: Boolean = false) {</span>
+<span class="nc" id="L637">        out.print(&quot;HTTP/1.1 204 No Content\r\n&quot;)</span>
+<span class="nc" id="L638">        out.print(&quot;Access-Control-Allow-Origin: *\r\n&quot;)</span>
+<span class="nc" id="L639">        out.print(&quot;Access-Control-Allow-Headers: Content-Type, Accept, Authorization, MCP-Protocol-Version, MCP-Session-Id\r\n&quot;)</span>
+<span class="nc" id="L640">        out.print(&quot;Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n&quot;)</span>
+<span class="nc bnc" id="L641" title="All 2 branches missed.">        out.print(if (keepAlive) &quot;Connection: keep-alive\r\n\r\n&quot; else &quot;Connection: close\r\n\r\n&quot;)</span>
+<span class="nc" id="L642">        out.flush()</span>
+<span class="nc" id="L643">    }</span>
+
+    /**
+     * JSON-RPC 消息调度器：处理 initialize, tools/list 与 tools/call 请求。
+     */
+<span class="fc" id="L648">    internal data class RpcResult(val json: String, val sessionId: String?)</span>
+
+<span class="pc" id="L650">    internal suspend fun dispatchRpc(body: String, pages: McpOutputCache, allowHttpSession: Boolean,</span>
+<span class="nc" id="L651">        registry: McpHttpSessions = httpSessions): RpcResult {</span>
+<span class="fc" id="L652">        var created: String? = null</span>
+<span class="pc bpc" id="L653" title="1 of 4 branches missed.">        val json = handleJsonRpcRequest(body, pages) { version -&gt;</span>
+<span class="fc bfc" id="L654" title="All 4 branches covered.">            if (!allowHttpSession || version == &quot;2024-11-05&quot;) true else {</span>
+<span class="fc" id="L655">                currentCoroutineContext().ensureActive()</span>
+<span class="pc bpc" id="L656" title="1 of 2 branches missed.">                created = registry.open(version)?.id</span>
+<span class="pc bpc" id="L657" title="1 of 2 branches missed.">                created != null</span>
+<span class="fc" id="L658">            }</span>
+        }
+<span class="fc" id="L660">        return RpcResult(json, created)</span>
+    }
+
+<span class="fc" id="L663">    internal suspend fun handleJsonRpcRequest(body: String, pages: McpOutputCache,</span>
+<span class="fc" id="L664">        onInitialize: suspend (String) -&gt; Boolean = { true }): String {</span>
+<span class="fc" id="L665">        val json = try {</span>
+<span class="fc" id="L666">            val reader = org.json.JSONTokener(body)</span>
+<span class="fc bfc" id="L667" title="All 4 branches covered.">            val obj = reader.nextValue() as? JSONObject</span>
+<span class="fc" id="L668">                ?: return createJsonRpcError(null, -32600, &quot;Invalid Request&quot;).toString()</span>
+<span class="fc bfc" id="L669" title="All 2 branches covered.">            if (reader.nextClean() != '\u0000') return createJsonRpcError(null, -32700, &quot;Parse error&quot;).toString()</span>
+<span class="fc" id="L670">            obj</span>
+<span class="fc" id="L671">        } catch (_: org.json.JSONException) {</span>
+<span class="fc" id="L672">            return createJsonRpcError(null, -32700, &quot;Parse error&quot;).toString()</span>
+        }
+<span class="fc" id="L674">        val id = json.opt(&quot;id&quot;)</span>
+<span class="fc bfc" id="L675" title="All 2 branches covered.">        val method = json.opt(&quot;method&quot;) as? String</span>
+<span class="pc bpc" id="L676" title="4 of 10 branches missed.">        if (json.opt(&quot;jsonrpc&quot;) != &quot;2.0&quot; || (json.has(&quot;id&quot;) &amp;&amp; id !is String &amp;&amp; id !is Int &amp;&amp; id !is Long)) {</span>
+<span class="nc" id="L677">            return createJsonRpcError(null, -32600, &quot;Invalid Request&quot;).toString()</span>
+        }
+<span class="fc bfc" id="L679" title="All 2 branches covered.">        if (method == null) {</span>
+<span class="pc bpc" id="L680" title="3 of 6 branches missed.">            if (!json.has(&quot;method&quot;) &amp;&amp; json.has(&quot;id&quot;) &amp;&amp; (json.has(&quot;result&quot;) xor json.has(&quot;error&quot;))) return &quot;&quot;</span>
+<span class="nc" id="L681">            return createJsonRpcError(null, -32600, &quot;Invalid Request&quot;).toString()</span>
+        }
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        if (!json.has(&quot;id&quot;)) return &quot;&quot;</span>
+<span class="pc bpc" id="L684" title="1 of 4 branches missed.">        if (json.has(&quot;params&quot;) &amp;&amp; json.optJSONObject(&quot;params&quot;) == null) {</span>
+<span class="nc" id="L685">            return createJsonRpcError(id, -32602, &quot;Invalid params&quot;).toString()</span>
+        }
+<span class="fc" id="L687">        return try {</span>
+<span class="pc bpc" id="L688" title="2 of 5 branches missed.">            when (method) {</span>
+                &quot;initialize&quot; -&gt; {
+<span class="pc bpc" id="L690" title="1 of 4 branches missed.">                    val requested = json.optJSONObject(&quot;params&quot;)?.opt(&quot;protocolVersion&quot;) as? String</span>
+<span class="fc bfc" id="L691" title="All 2 branches covered.">                    val selected = McpProtocol.negotiate(requested)</span>
+<span class="fc" id="L692">                        ?: return createJsonRpcError(id, -32602, &quot;Missing or invalid protocolVersion&quot;).toString()</span>
+<span class="pc bpc" id="L693" title="1 of 2 branches missed.">                    if (!onInitialize(selected)) return createJsonRpcError(id, -32000, &quot;Session capacity reached&quot;).toString()</span>
+<span class="fc" id="L694">                    val result = JSONObject().apply {</span>
+<span class="fc" id="L695">                        put(&quot;protocolVersion&quot;, selected)</span>
+<span class="fc" id="L696">                        put(&quot;capabilities&quot;, JSONObject().apply {</span>
+<span class="fc" id="L697">                            put(&quot;tools&quot;, JSONObject().apply {</span>
+<span class="fc" id="L698">                                put(&quot;listChanged&quot;, false)</span>
+<span class="fc" id="L699">                            })</span>
+<span class="fc" id="L700">                        })</span>
+<span class="fc" id="L701">                        put(&quot;serverInfo&quot;, JSONObject().apply {</span>
+<span class="fc" id="L702">                            put(&quot;name&quot;, &quot;aoooa-adb-mcp&quot;)</span>
+<span class="fc" id="L703">                            put(&quot;version&quot;, BuildConfig.VERSION_NAME)</span>
+<span class="fc" id="L704">                        })</span>
+<span class="fc" id="L705">                    }</span>
+<span class="fc" id="L706">                    createJsonRpcResponse(id, result).toString()</span>
+                }
+                &quot;tools/list&quot; -&gt; {
+<span class="nc" id="L709">                    val toolsArray = JSONArray().apply {</span>
+<span class="nc" id="L710">                        put(buildShellToolDefinition())</span>
+<span class="nc" id="L711">                        put(buildRulesToolDefinition())</span>
+<span class="nc" id="L712">                    }</span>
+<span class="nc" id="L713">                    val result = JSONObject().apply {</span>
+<span class="nc" id="L714">                        put(&quot;tools&quot;, toolsArray)</span>
+<span class="nc" id="L715">                    }</span>
+<span class="nc" id="L716">                    createJsonRpcResponse(id, result).toString()</span>
+                }
+                &quot;tools/call&quot; -&gt; {
+<span class="nc bnc" id="L719" title="All 2 branches missed.">                    val params = json.optJSONObject(&quot;params&quot;) ?: JSONObject()</span>
+<span class="nc bnc" id="L720" title="All 4 branches missed.">                    val toolName = params.opt(&quot;name&quot;) as? String</span>
+<span class="nc" id="L721">                        ?: return createJsonRpcError(id, -32602, &quot;Missing tool name&quot;).toString()</span>
+<span class="nc bnc" id="L722" title="All 4 branches missed.">                    if (params.has(&quot;arguments&quot;) &amp;&amp; params.optJSONObject(&quot;arguments&quot;) == null) {</span>
+<span class="nc" id="L723">                        return createJsonRpcError(id, -32602, &quot;Invalid arguments&quot;).toString()</span>
+                    }
+<span class="nc bnc" id="L725" title="All 2 branches missed.">                    val args = params.optJSONObject(&quot;arguments&quot;) ?: JSONObject()</span>
+
+<span class="nc" id="L727">                    val toolResult = when (toolName) {</span>
+<span class="nc bnc" id="L728" title="All 2 branches missed.">                        &quot;execute_shell_command&quot; -&gt; handleExecuteShellTool(args, pages)</span>
+<span class="nc bnc" id="L729" title="All 2 branches missed.">                        &quot;list_security_rules&quot; -&gt; handleListRulesTool()</span>
+<span class="nc" id="L730">                        else -&gt; return createJsonRpcError(id, -32602, &quot;Unknown tool&quot;).toString()</span>
+                    }
+
+<span class="nc" id="L733">                    val result = JSONObject().apply {</span>
+<span class="nc" id="L734">                        put(&quot;content&quot;, JSONArray().apply {</span>
+<span class="nc" id="L735">                            put(JSONObject().apply {</span>
+<span class="nc" id="L736">                                put(&quot;type&quot;, &quot;text&quot;)</span>
+<span class="nc" id="L737">                                put(&quot;text&quot;, toolResult.text)</span>
+<span class="nc" id="L738">                            })</span>
+<span class="nc" id="L739">                        })</span>
+<span class="nc" id="L740">                        put(&quot;isError&quot;, toolResult.isError)</span>
+<span class="nc" id="L741">                    }</span>
+<span class="nc" id="L742">                    createJsonRpcResponse(id, result).toString()</span>
+                }
+                &quot;ping&quot; -&gt; {
+<span class="fc" id="L745">                    createJsonRpcResponse(id, JSONObject()).toString()</span>
+                }
+                else -&gt; {
+<span class="fc" id="L748">                    createJsonRpcError(id, -32601, &quot;Method not found: $method&quot;).toString()</span>
+                }
+            }
+<span class="nc" id="L751">        } catch (e: CancellationException) {</span>
+<span class="nc" id="L752">            throw e</span>
+<span class="pc" id="L753">        } catch (_: Exception) {</span>
+<span class="nc" id="L754">            createJsonRpcError(id, -32603, &quot;Internal error&quot;).toString()</span>
+        }
+    }
+
+    /**
+     * 构建 execute_shell_command 工具元数据定义。
+     */
+    private fun buildShellToolDefinition(): JSONObject {
+<span class="nc" id="L762">        return JSONObject().apply {</span>
+<span class="nc" id="L763">            put(&quot;name&quot;, &quot;execute_shell_command&quot;)</span>
+<span class="nc" id="L764">            put(&quot;description&quot;, McpStrings.shellToolDesc)</span>
+<span class="nc" id="L765">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
+<span class="nc" id="L766">                put(&quot;type&quot;, &quot;object&quot;)</span>
+<span class="nc" id="L767">                put(&quot;properties&quot;, JSONObject().apply {</span>
+<span class="nc" id="L768">                    put(&quot;command&quot;, JSONObject().apply {</span>
+<span class="nc" id="L769">                        put(&quot;type&quot;, &quot;string&quot;)</span>
+<span class="nc" id="L770">                        put(&quot;description&quot;, McpStrings.shellParamCommand)</span>
+<span class="nc" id="L771">                    })</span>
+<span class="nc" id="L772">                    put(&quot;page&quot;, JSONObject().apply {</span>
+<span class="nc" id="L773">                        put(&quot;type&quot;, &quot;integer&quot;)</span>
+<span class="nc" id="L774">                        put(&quot;description&quot;, McpStrings.shellParamPage)</span>
+<span class="nc" id="L775">                    })</span>
+<span class="nc" id="L776">                })</span>
+<span class="nc" id="L777">                put(&quot;required&quot;, JSONArray().apply {</span>
+<span class="nc" id="L778">                    put(&quot;command&quot;)</span>
+<span class="nc" id="L779">                })</span>
+<span class="nc" id="L780">            })</span>
+<span class="nc" id="L781">        }</span>
+    }
+
+    /**
+     * 构建 list_security_rules 工具元数据定义。
+     */
+    private fun buildRulesToolDefinition(): JSONObject {
+<span class="nc" id="L788">        return JSONObject().apply {</span>
+<span class="nc" id="L789">            put(&quot;name&quot;, &quot;list_security_rules&quot;)</span>
+<span class="nc" id="L790">            put(&quot;description&quot;, McpStrings.rulesToolDesc)</span>
+<span class="nc" id="L791">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
+<span class="nc" id="L792">                put(&quot;type&quot;, &quot;object&quot;)</span>
+<span class="nc" id="L793">                put(&quot;properties&quot;, JSONObject())</span>
+<span class="nc" id="L794">            })</span>
+<span class="nc" id="L795">        }</span>
+    }
+
+    /**
+     * 工具执行结果承载模型：分离响应文本与错误状态位。
+     */
+<span class="nc" id="L801">    private data class ToolExecutionResult(</span>
+<span class="nc" id="L802">        val text: String,</span>
+<span class="nc" id="L803">        val isError: Boolean = false</span>
+<span class="nc" id="L804">    )</span>
+
+    /**
+     * 处理安全拦截规则列表查询工具调用。
+     */
+    private fun handleListRulesTool(): ToolExecutionResult {
+<span class="nc" id="L810">        return ToolExecutionResult(</span>
+<span class="nc" id="L811">            text = McpRuleEngine.getRulesSummaryJson().toString(2),</span>
+<span class="nc" id="L812">            isError = false</span>
+        )
+    }
+
+    /**
+     * 处理 Shell 工具调用：包含状态预检、排队互斥锁、规则拦截、底层复用与长输出分页。
+     */
+    private suspend fun handleExecuteShellTool(args: JSONObject, pages: McpOutputCache): ToolExecutionResult {
+<span class="nc" id="L820">        val page = args.optInt(&quot;page&quot;, 1)</span>
+
+        // 若直接请求第 2 页及以后的数据，优先读取缓存
+<span class="nc bnc" id="L823" title="All 2 branches missed.">        if (page &gt; 1) {</span>
+<span class="nc" id="L824">            val cachedPage = pages.readPage(page)</span>
+<span class="nc bnc" id="L825" title="All 2 branches missed.">            if (cachedPage != null) {</span>
+<span class="nc" id="L826">                return ToolExecutionResult(cachedPage, isError = false)</span>
+            }
+<span class="nc" id="L828">            return ToolExecutionResult(McpStrings.shellCacheExpired, isError = true)</span>
+        }
+
+<span class="nc" id="L831">        val command = args.optString(&quot;command&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L832" title="All 4 branches missed.">        if (command.isEmpty()) {</span>
+<span class="nc" id="L833">            return ToolExecutionResult(McpStrings.shellEmptyCmd, isError = true)</span>
+        }
+
+        // 1. 安全规则引擎检测
+<span class="nc" id="L837">        val check = McpRuleEngine.check(command)</span>
+<span class="nc bnc" id="L838" title="All 2 branches missed.">        if (!check.allowed) {</span>
+<span class="nc" id="L839">            AdbManager.log(String.format(I18n.current.logMcpCmdBlocked, maskSensitiveArgs(command)))</span>
+<span class="nc bnc" id="L840" title="All 2 branches missed.">            AdbManager.debugLog(&quot;[MCP] 命中规则: ${check.matchedRule?.pattern}, 说明: ${check.reason}&quot;)</span>
+<span class="nc" id="L841">            return ToolExecutionResult(McpStrings.shellBlocked(check.reason), isError = true)</span>
+        }
+
+        // 2. 连接状态前置毫秒级预检：未连接或未授权立即秒拒，避免底层 Socket 挂起阻塞
+<span class="nc" id="L845">        val activeConn = AdbManager.connection</span>
+<span class="nc bnc" id="L846" title="All 4 branches missed.">        if (activeConn == null || !activeConn.isAuthenticated) {</span>
+<span class="nc" id="L847">            AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或未授权&quot;)</span>
+<span class="nc" id="L848">            return ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
+        }
+
+        // 3. 协程互斥锁排队执行：防止多模型批量并发打崩底层连接
+<span class="nc" id="L852">        return commandMutex.withLock {</span>
+<span class="nc" id="L853">            val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L854" title="All 4 branches missed.">            if (conn == null || !conn.isAuthenticated) {</span>
+<span class="nc" id="L855">                AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或授权已失效&quot;)</span>
+<span class="nc" id="L856">                return@withLock ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
+            }
+
+<span class="nc" id="L859">            try {</span>
+<span class="nc" id="L860">                AdbManager.log(String.format(I18n.current.logMcpCmdExec, maskSensitiveArgs(command)))</span>
+<span class="nc" id="L861">                val startMs = System.currentTimeMillis()</span>
+                // 4. 复用现有底层非交互式 shell 通道
+<span class="nc" id="L863">                val output = conn.shell(command)</span>
+<span class="nc" id="L864">                val cost = System.currentTimeMillis() - startMs</span>
+<span class="nc" id="L865">                AdbManager.debugLog(&quot;[MCP] 执行完成 (耗时 ${cost}ms, 输出 ${output.length} 字符)&quot;)</span>
+
+                // 5. 长输出分页判定与缓存登记
+<span class="nc" id="L868">                currentCoroutineContext().ensureActive()</span>
+<span class="nc" id="L869">                val (finalText, _) = pages.registerOutput(command, output, pageSize = 120)</span>
+<span class="nc" id="L870">                ToolExecutionResult(finalText, isError = false)</span>
+<span class="nc" id="L871">            } catch (e: Exception) {</span>
+<span class="nc" id="L872">                AdbManager.debugLog(&quot;[MCP] 执行异常: ${e.message}&quot;)</span>
+<span class="nc bnc" id="L873" title="All 2 branches missed.">                ToolExecutionResult(String.format(I18n.current.mcpExecError, e.message ?: &quot;&quot;), isError = true)</span>
+<span class="nc" id="L874">            }</span>
+        }
+    }
+
+    /** 执行日志中需要脱敏的参数名（兼容 &quot;-x value&quot; 与 &quot;-x=value&quot; 写法）。 */
+<span class="fc" id="L879">    private val SENSITIVE_ARG_PATTERN = Regex(</span>
+<span class="fc" id="L880">        &quot;(?i)((?:--?|\\s)(?:password|passwd|pwd|token|secret|api[-_]?key|auth[-_]?key|psk)(?:=|\\s+))&quot; +</span>
+            &quot;(\&quot;[^\&quot;]*\&quot;|'[^']*'|[^\\s;]+)&quot;
+    )
+
+    /**
+     * 对执行日志中的命令做敏感参数脱敏。
+     * 只替换密钥类参数的值，命令主体保持原样以便审计排查。
+     */
+    private fun maskSensitiveArgs(command: String): String =
+<span class="nc" id="L889">        SENSITIVE_ARG_PATTERN.replace(command) { match -&gt; match.groupValues[1] + &quot;***&quot; }</span>
+
+    private fun createJsonRpcResponse(id: Any?, result: JSONObject): JSONObject {
+<span class="fc" id="L892">        return JSONObject().apply {</span>
+<span class="fc" id="L893">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
+<span class="pc bpc" id="L894" title="1 of 2 branches missed.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
+<span class="fc" id="L895">            put(&quot;result&quot;, result)</span>
+<span class="fc" id="L896">        }</span>
+    }
+
+    private fun createJsonRpcError(id: Any?, code: Int, message: String): JSONObject {
+<span class="fc" id="L900">        return JSONObject().apply {</span>
+<span class="fc" id="L901">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
+<span class="fc bfc" id="L902" title="All 2 branches covered.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
+<span class="fc" id="L903">            put(&quot;error&quot;, JSONObject().apply {</span>
+<span class="fc" id="L904">                put(&quot;code&quot;, code)</span>
+<span class="fc" id="L905">                put(&quot;message&quot;, message)</span>
+<span class="fc" id="L906">            })</span>
+<span class="fc" id="L907">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

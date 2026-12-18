@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalLineBuffer.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.protocol</a> &gt; <span class="el_source">TerminalLineBuffer.kt</span></div><h1>TerminalLineBuffer.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.protocol
+
+/** 当前文本行的光标覆盖与 SGR 样式；不模拟多行全屏终端。 */
+<span class="fc" id="L4">internal class TerminalLineBuffer {</span>
+<span class="fc" id="L5">    private data class Cell(val character: Int, val style: String)</span>
+<span class="fc" id="L6">    private val cells = ArrayList&lt;Cell&gt;()</span>
+    private var cursor = 0
+<span class="fc" id="L8">    private var colors = TerminalSgr()</span>
+<span class="fc" id="L9">    private var style = &quot;&quot;</span>
+
+<span class="fc" id="L11">    fun append(character: Char) = appendCodePoint(character.code)</span>
+
+    fun appendCodePoint(character: Int) {
+<span class="pc bpc" id="L14" title="1 of 2 branches missed.">        while (cells.size &lt; cursor) cells.add(Cell(' '.code, &quot;&quot;))</span>
+<span class="fc" id="L15">        val cell = Cell(character, style)</span>
+<span class="fc bfc" id="L16" title="All 2 branches covered.">        if (cursor &lt; cells.size) cells[cursor] = cell else cells.add(cell)</span>
+<span class="fc" id="L17">        cursor++</span>
+<span class="fc" id="L18">    }</span>
+
+    fun sgr(sequence: String) {
+<span class="fc" id="L21">        val parameters = sequence.removePrefix(&quot;\u001b[&quot;).removeSuffix(&quot;m&quot;)</span>
+<span class="fc" id="L22">        val next = colors.applyParameters(parameters)</span>
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">        if (next == colors) return</span>
+<span class="fc" id="L24">        colors = next</span>
+<span class="fc" id="L25">        style = when {</span>
+<span class="pc bpc" id="L26" title="3 of 4 branches missed.">            next.foreground == null &amp;&amp; next.background == null -&gt; &quot;&quot;</span>
+<span class="pc bpc" id="L27" title="2 of 4 branches missed.">            parameters.length &lt;= 32 &amp;&amp; TerminalSgr().applyParameters(parameters) == next -&gt; sequence</span>
+<span class="nc" id="L28">            else -&gt; buildString {</span>
+                fun emit(prefix: Int, argb: Int) {
+<span class="nc" id="L30">                    append(&quot;\u001b[${prefix};2;${argb ushr 16 and 255};${argb ushr 8 and 255};${argb and 255}m&quot;)</span>
+<span class="nc" id="L31">                }</span>
+<span class="nc bnc" id="L32" title="All 2 branches missed.">                next.foreground?.let { emit(38, it) }</span>
+<span class="nc bnc" id="L33" title="All 2 branches missed.">                next.background?.let { emit(48, it) }</span>
+<span class="nc" id="L34">            }</span>
+        }
+<span class="fc" id="L36">    }</span>
+
+<span class="fc" id="L38">    fun carriageReturn() { cursor = 0 }</span>
+<span class="fc" id="L39">    fun backspace() { cursor = (cursor - 1).coerceAtLeast(0) }</span>
+<span class="nc" id="L40">    fun move(delta: Int) { cursor = (cursor.toLong() + delta).coerceIn(0L, 65536L).toInt() }</span>
+<span class="fc" id="L41">    fun column(value: Int) { cursor = value.coerceIn(0, 65536) }</span>
+
+    fun erase(mode: Int) {
+<span class="pc bpc" id="L44" title="3 of 4 branches missed.">        when (mode) {</span>
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">            0 -&gt; if (cursor &lt; cells.size) cells.subList(cursor, cells.size).clear()</span>
+<span class="nc bnc" id="L46" title="All 4 branches missed.">            1 -&gt; for (index in 0..minOf(cursor, cells.lastIndex)) cells[index] = Cell(' '.code, &quot;&quot;)</span>
+<span class="nc" id="L47">            2 -&gt; cells.clear()</span>
+        }
+<span class="fc" id="L49">    }</span>
+
+    fun clear() {
+<span class="fc" id="L52">        cells.clear()</span>
+<span class="fc" id="L53">        cursor = 0</span>
+<span class="fc" id="L54">    }</span>
+
+    fun reset() {
+<span class="fc" id="L57">        clear()</span>
+<span class="fc" id="L58">        colors = TerminalSgr()</span>
+<span class="fc" id="L59">        style = &quot;&quot;</span>
+<span class="fc" id="L60">    }</span>
+
+<span class="fc" id="L62">    override fun toString(): String = buildString {</span>
+<span class="fc" id="L63">        var current = &quot;&quot;</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        for (cell in cells) {</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">            if (cell.style != current) {</span>
+<span class="pc bpc" id="L66" title="2 of 4 branches missed.">                if (current.isNotEmpty()) append(&quot;\u001b[0m&quot;)</span>
+<span class="fc" id="L67">                append(cell.style)</span>
+<span class="fc" id="L68">                current = cell.style</span>
+            }
+<span class="fc" id="L70">            appendCodePoint(cell.character)</span>
+        }
+<span class="fc bfc" id="L72" title="All 4 branches covered.">        if (current.isNotEmpty()) append(&quot;\u001b[0m&quot;)</span>
+<span class="fc" id="L73">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

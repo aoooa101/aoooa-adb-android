@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbStreamWriter.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbStreamWriter.kt</span></div><h1>AdbStreamWriter.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** 串行发送单个经典 ADB 流的数据，每个 WRTE 消耗一次 OKAY 额度。 */
+<span class="fc" id="L11">internal class AdbStreamWriter(</span>
+<span class="fc" id="L12">    private val write: (ByteArray) -&gt; Boolean,</span>
+<span class="fc" id="L13">    private val onFailure: () -&gt; Unit,</span>
+<span class="fc" id="L14">    private val timeoutMs: Long = 30_000L</span>
+<span class="fc" id="L15">) {</span>
+<span class="fc" id="L16">    private val closed = AtomicBoolean(false)</span>
+<span class="fc" id="L17">    private val credit = Semaphore(0)</span>
+<span class="fc" id="L18">    private val pending = java.util.concurrent.ConcurrentHashMap.newKeySet&lt;CompletableFuture&lt;Boolean&gt;&gt;()</span>
+<span class="fc" id="L19">    private val executor = ThreadPoolExecutor(</span>
+<span class="fc" id="L20">        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue&lt;Runnable&gt;(256),</span>
+<span class="fc" id="L21">        { task -&gt; Thread(task, &quot;adb-stream-writer&quot;).apply { isDaemon = true } },</span>
+<span class="fc" id="L22">        ThreadPoolExecutor.AbortPolicy()</span>
+    )
+
+    fun ready() {
+<span class="fc bfc" id="L26" title="All 2 branches covered.">        if (!closed.get()) credit.release()</span>
+<span class="fc" id="L27">    }</span>
+
+    fun send(data: ByteArray): CompletableFuture&lt;Boolean&gt; {
+<span class="fc" id="L30">        val result = CompletableFuture&lt;Boolean&gt;()</span>
+<span class="fc bfc" id="L31" title="All 2 branches covered.">        if (closed.get()) return result.apply { complete(false) }</span>
+<span class="fc" id="L32">        val copy = data.copyOf()</span>
+<span class="fc" id="L33">        pending.add(result)</span>
+<span class="fc" id="L34">        try {</span>
+<span class="fc" id="L35">            executor.execute {</span>
+<span class="fc" id="L36">                try {</span>
+<span class="fc bfc" id="L37" title="All 4 branches covered.">                    val sent = !closed.get() &amp;&amp; credit.tryAcquire(timeoutMs, TimeUnit.MILLISECONDS) &amp;&amp;</span>
+<span class="pc bpc" id="L38" title="1 of 4 branches missed.">                        !closed.get() &amp;&amp; write(copy)</span>
+<span class="fc" id="L39">                    result.complete(sent)</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">                    if (!sent) fail()</span>
+<span class="nc" id="L41">                } catch (_: InterruptedException) {</span>
+<span class="nc" id="L42">                    Thread.currentThread().interrupt()</span>
+<span class="nc" id="L43">                    result.complete(false)</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">                    if (!closed.get()) fail()</span>
+<span class="nc" id="L45">                } catch (_: Exception) {</span>
+<span class="nc" id="L46">                    result.complete(false)</span>
+<span class="nc" id="L47">                    fail()</span>
+                } finally {
+<span class="fc" id="L49">                    pending.remove(result)</span>
+                }
+<span class="fc" id="L51">            }</span>
+<span class="nc" id="L52">        } catch (_: java.util.concurrent.RejectedExecutionException) {</span>
+<span class="nc" id="L53">            result.complete(false)</span>
+<span class="nc" id="L54">            pending.remove(result)</span>
+<span class="nc" id="L55">            fail()</span>
+        }
+<span class="fc" id="L57">        return result</span>
+    }
+
+    private fun fail() {
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (closeOnce()) onFailure()</span>
+<span class="fc" id="L62">    }</span>
+
+    private fun closeOnce(): Boolean {
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (!closed.compareAndSet(false, true)) return false</span>
+<span class="fc" id="L66">        executor.shutdownNow()</span>
+<span class="fc" id="L67">        pending.forEach { it.complete(false) }</span>
+<span class="fc" id="L68">        pending.clear()</span>
+<span class="fc" id="L69">        return true</span>
+    }
+
+    fun close() {
+<span class="fc" id="L73">        closeOnce()</span>
+<span class="fc" id="L74">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

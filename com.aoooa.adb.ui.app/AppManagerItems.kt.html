@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppManagerItems.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.app</a> &gt; <span class="el_source">AppManagerItems.kt</span></div><h1>AppManagerItems.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.app
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.documentfile.provider.DocumentFile
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.files.RemoteFiles
+import com.aoooa.adb.adb.installStream
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.adb.openService
+import com.aoooa.adb.ui.i18n.Strings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 列表单项卡片：最左边图标，右侧上方名称（加粗），下方包名，无版本号
+ */
+@Composable
+internal fun AppListItem(
+    context: Context,
+    app: ManagedAppItem,
+    s: Strings,
+    onClick: () -&gt; Unit
+<span class="nc" id="L64">) {</span>
+<span class="nc" id="L65">    Card(</span>
+<span class="nc" id="L66">        modifier = Modifier</span>
+<span class="nc" id="L67">            .fillMaxWidth()</span>
+<span class="nc" id="L68">            .clickable(onClick = onClick),</span>
+<span class="nc" id="L69">        shape = RoundedCornerShape(10.dp),</span>
+<span class="nc" id="L70">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L71">    ) {</span>
+<span class="nc" id="L72">        Row(</span>
+<span class="nc" id="L73">            modifier = Modifier</span>
+<span class="nc" id="L74">                .fillMaxWidth()</span>
+<span class="nc" id="L75">                .padding(horizontal = 12.dp, vertical = 10.dp),</span>
+<span class="nc" id="L76">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+            // 最左侧：应用图标
+<span class="nc" id="L79">            AppIconView(context, app.packageName, Modifier.size(44.dp))</span>
+
+<span class="nc" id="L81">            Spacer(Modifier.width(12.dp))</span>
+
+            // 右侧上下两行：上方名称，下方包名（无版本号）
+<span class="nc" id="L84">            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L85">                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L86">                    Text(</span>
+<span class="nc" id="L87">                        text = app.label,</span>
+<span class="nc" id="L88">                        style = MaterialTheme.typography.bodyLarge,</span>
+<span class="nc" id="L89">                        fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L90">                        maxLines = 1,</span>
+<span class="nc" id="L91">                        overflow = TextOverflow.Ellipsis,</span>
+<span class="nc" id="L92">                        modifier = Modifier.weight(1f, fill = false)</span>
+                    )
+<span class="nc bnc" id="L94" title="All 2 branches missed.">                    if (app.isDisabled) {</span>
+<span class="nc" id="L95">                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L96">                        Surface(</span>
+<span class="nc" id="L97">                            shape = RoundedCornerShape(4.dp),</span>
+<span class="nc" id="L98">                            color = MaterialTheme.colorScheme.errorContainer</span>
+<span class="nc" id="L99">                        ) {</span>
+<span class="nc" id="L100">                            Text(s.appStatusDisabled, fontSize = 10.sp, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))</span>
+                        }
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                    } else if (app.isUninstalled) {</span>
+<span class="nc" id="L103">                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L104">                        Surface(</span>
+<span class="nc" id="L105">                            shape = RoundedCornerShape(4.dp),</span>
+<span class="nc" id="L106">                            color = MaterialTheme.colorScheme.tertiaryContainer</span>
+<span class="nc" id="L107">                        ) {</span>
+<span class="nc" id="L108">                            Text(s.appStatusUninstalled, fontSize = 10.sp, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))</span>
+                        }
+                    }
+<span class="nc" id="L111">                }</span>
+<span class="nc" id="L112">                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L113">                Text(</span>
+<span class="nc" id="L114">                    text = app.packageName,</span>
+<span class="nc" id="L115">                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),</span>
+<span class="nc" id="L116">                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L117">                    maxLines = 1,</span>
+<span class="nc" id="L118">                    overflow = TextOverflow.Ellipsis</span>
+                )
+<span class="nc" id="L120">            }</span>
+<span class="nc" id="L121">        }</span>
+    }
+}
+
+/**
+ * 带有本地 PackageManager 缓存与远程机器人回退的应用图标呈现
+ */
+@Composable
+internal fun AppIconView(
+    context: Context,
+    packageName: String,
+<span class="nc" id="L132">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L134">    val pm = context.packageManager</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">    var bitmap by remember(packageName) { mutableStateOf&lt;Bitmap?&gt;(null) }</span>
+
+<span class="nc bnc" id="L137" title="All 2 branches missed.">    LaunchedEffect(packageName) {</span>
+<span class="nc" id="L138">        withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L139">            try {</span>
+<span class="nc" id="L140">                val appInfo = pm.getApplicationInfo(packageName, 0)</span>
+<span class="nc" id="L141">                val d = pm.getApplicationIcon(appInfo)</span>
+<span class="nc" id="L142">                val bm = drawableToBitmap(d)</span>
+<span class="nc" id="L143">                withContext(Dispatchers.Main) { bitmap = bm }</span>
+<span class="nc" id="L144">            } catch (_: Exception) {</span>
+                // 远程设备未在本地安装时，回退到 null 渲染彩色通用图标
+            }
+<span class="nc" id="L147">        }</span>
+<span class="nc" id="L148">    }</span>
+
+<span class="nc bnc" id="L150" title="All 2 branches missed.">    if (bitmap != null) {</span>
+<span class="nc" id="L151">        Image(</span>
+<span class="nc" id="L152">            bitmap = bitmap!!.asImageBitmap(),</span>
+<span class="nc" id="L153">            contentDescription = null,</span>
+<span class="nc" id="L154">            modifier = modifier.clip(RoundedCornerShape(8.dp))</span>
+        )
+<span class="nc" id="L156">    } else {</span>
+<span class="nc" id="L157">        Box(</span>
+<span class="nc" id="L158">            modifier = modifier</span>
+<span class="nc" id="L159">                .clip(RoundedCornerShape(8.dp))</span>
+<span class="nc" id="L160">                .background(MaterialTheme.colorScheme.primaryContainer),</span>
+<span class="nc" id="L161">            contentAlignment = Alignment.Center</span>
+        ) {
+<span class="nc" id="L163">            Icon(</span>
+<span class="nc" id="L164">                Icons.Filled.Android,</span>
+<span class="nc" id="L165">                contentDescription = null,</span>
+<span class="nc" id="L166">                tint = MaterialTheme.colorScheme.onPrimaryContainer,</span>
+<span class="nc" id="L167">                modifier = Modifier.size(24.dp)</span>
+            )
+<span class="nc" id="L169">        }</span>
+    }
+}
+
+internal fun drawableToBitmap(drawable: Drawable): Bitmap {
+<span class="nc bnc" id="L174" title="All 4 branches missed.">    if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
+<span class="nc" id="L175">        return drawable.bitmap</span>
+    }
+<span class="nc bnc" id="L177" title="All 2 branches missed.">    val width = if (drawable.intrinsicWidth &gt; 0) drawable.intrinsicWidth else 96</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">    val height = if (drawable.intrinsicHeight &gt; 0) drawable.intrinsicHeight else 96</span>
+<span class="nc" id="L179">    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)</span>
+<span class="nc" id="L180">    val canvas = Canvas(bitmap)</span>
+<span class="nc" id="L181">    drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
+<span class="nc" id="L182">    drawable.draw(canvas)</span>
+<span class="nc" id="L183">    return bitmap</span>
+}
+
+/**
+ * 读取当前主控端（手机本机）安装的应用
+ */
+internal fun loadLocalInstalledApps(context: Context): List&lt;LocalAppItem&gt; {
+<span class="nc" id="L190">    val pm = context.packageManager</span>
+<span class="nc" id="L191">    val result = mutableListOf&lt;LocalAppItem&gt;()</span>
+<span class="nc" id="L192">    try {</span>
+<span class="nc" id="L193">        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        for (app in apps) {</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">            val isUserApp = (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0</span>
+<span class="nc" id="L196">            val src = app.sourceDir</span>
+<span class="nc bnc" id="L197" title="All 6 branches missed.">            if (!src.isNullOrBlank()) {</span>
+<span class="nc" id="L198">                val f = File(src)</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">                if (f.exists()) {</span>
+<span class="nc" id="L200">                    val label = try { pm.getApplicationLabel(app).toString() } catch (_: Exception) { app.packageName }</span>
+<span class="nc" id="L201">                    result.add(LocalAppItem(app.packageName, label, f, isUserApp))</span>
+                }
+            }
+        }
+<span class="nc" id="L205">    } catch (_: Exception) {}</span>
+<span class="nc" id="L206">    return result.sortedWith(compareByDescending&lt;LocalAppItem&gt; { it.isUserApp }.thenBy { it.label.lowercase() })</span>
+}
+
+internal fun loadApps(context: Context, conn: com.aoooa.adb.adb.AdbConnection): com.aoooa.adb.ui.AppListing {
+<span class="nc" id="L210">    val pm = context.packageManager</span>
+<span class="nc" id="L211">    val items = mutableListOf&lt;ManagedAppItem&gt;()</span>
+<span class="nc" id="L212">    fun query(command: String) = conn.openService(&quot;shell:$command&quot;, maxOutputBytes = 2 * 1024 * 1024)</span>
+<span class="nc" id="L213">    val ram = com.aoooa.adb.util.RamInfo.parseMemInfo(query(&quot;cat /proc/meminfo&quot;))</span>
+    // 2. 全部活跃应用
+<span class="nc" id="L215">    val allPkgsOut = query(&quot;pm list packages&quot;)</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">    check(allPkgsOut.lineSequence().any { it.startsWith(&quot;package:&quot;) }) { &quot;No installed package list returned&quot; }</span>
+<span class="nc" id="L217">    val activePkgs = allPkgsOut.lineSequence()</span>
+<span class="nc" id="L218">        .map { it.trim() }.filter { it.startsWith(&quot;package:&quot;) }.map { it.removePrefix(&quot;package:&quot;).trim() }</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">        .filter { it.isNotBlank() }</span>
+<span class="nc" id="L220">        .toSet()</span>
+
+    // 3. 系统应用
+<span class="nc" id="L223">    val sysPkgsOut = query(&quot;pm list packages -s&quot;)</span>
+<span class="nc" id="L224">    val sysPkgs = sysPkgsOut.lineSequence()</span>
+<span class="nc" id="L225">        .map { it.trim() }.filter { it.startsWith(&quot;package:&quot;) }.map { it.removePrefix(&quot;package:&quot;).trim() }</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">        .filter { it.isNotBlank() }</span>
+<span class="nc" id="L227">        .toSet()</span>
+
+    // 4. 已停用应用
+<span class="nc" id="L230">    val disabledPkgsOut = query(&quot;pm list packages -d&quot;)</span>
+<span class="nc" id="L231">    val disabledPkgs = disabledPkgsOut.lineSequence()</span>
+<span class="nc" id="L232">        .map { it.trim() }.filter { it.startsWith(&quot;package:&quot;) }.map { it.removePrefix(&quot;package:&quot;).trim() }</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">        .filter { it.isNotBlank() }</span>
+<span class="nc" id="L234">        .toSet()</span>
+
+    // 5. 正在运行的应用 (提取活跃进程宿主包)
+<span class="nc" id="L237">    val runningPkgs = mutableSetOf&lt;String&gt;()</span>
+<span class="nc" id="L238">    val psOut = query(&quot;dumpsys activity processes&quot;)</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">    for (line in psOut.lineSequence()) {</span>
+<span class="nc bnc" id="L240" title="All 2 branches missed.">        if (line.contains(&quot;ProcessRecord{&quot;)) {</span>
+<span class="nc" id="L241">            val match = Regex(&quot;:[a-zA-Z0-9_.]+/&quot;).find(line)</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            if (match != null) {</span>
+<span class="nc" id="L243">                val p = match.value.removePrefix(&quot;:&quot;).removeSuffix(&quot;/&quot;)</span>
+<span class="nc" id="L244">                runningPkgs.add(p)</span>
+            }
+        }
+    }
+
+    // 6. 已被卸载的系统预装应用
+<span class="nc" id="L250">    val uninstalledSysOut = query(&quot;pm list packages -u -s&quot;)</span>
+<span class="nc" id="L251">    val allSysIncludingUninstalled = uninstalledSysOut.lineSequence()</span>
+<span class="nc" id="L252">        .map { it.trim() }.filter { it.startsWith(&quot;package:&quot;) }.map { it.removePrefix(&quot;package:&quot;).trim() }</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">        .filter { it.isNotBlank() }</span>
+<span class="nc" id="L254">        .toSet()</span>
+<span class="nc" id="L255">    val uninstalledSysPkgs = allSysIncludingUninstalled - activePkgs</span>
+
+    // 组装活跃应用
+<span class="nc bnc" id="L258" title="All 2 branches missed.">    for (pkg in activePkgs) {</span>
+<span class="nc" id="L259">        val label = try {</span>
+<span class="nc" id="L260">            val ai = pm.getApplicationInfo(pkg, 0)</span>
+<span class="nc" id="L261">            pm.getApplicationLabel(ai).toString()</span>
+<span class="nc" id="L262">        } catch (_: Exception) {</span>
+<span class="nc" id="L263">            pkg</span>
+        }
+<span class="nc" id="L265">        items.add(</span>
+<span class="nc" id="L266">            ManagedAppItem(</span>
+<span class="nc" id="L267">                packageName = pkg,</span>
+<span class="nc" id="L268">                label = label,</span>
+<span class="nc" id="L269">                isSystem = sysPkgs.contains(pkg),</span>
+<span class="nc" id="L270">                isDisabled = disabledPkgs.contains(pkg),</span>
+<span class="nc" id="L271">                isRunning = runningPkgs.contains(pkg),</span>
+<span class="nc" id="L272">                isUninstalled = false</span>
+            )
+        )
+    }
+
+    // 组装已被卸载的系统应用
+<span class="nc bnc" id="L278" title="All 2 branches missed.">    for (pkg in uninstalledSysPkgs) {</span>
+<span class="nc" id="L279">        val label = try {</span>
+<span class="nc" id="L280">            val ai = pm.getApplicationInfo(pkg, 0)</span>
+<span class="nc" id="L281">            pm.getApplicationLabel(ai).toString()</span>
+<span class="nc" id="L282">        } catch (_: Exception) {</span>
+<span class="nc" id="L283">            pkg</span>
+        }
+<span class="nc" id="L285">        items.add(</span>
+<span class="nc" id="L286">            ManagedAppItem(</span>
+<span class="nc" id="L287">                packageName = pkg,</span>
+<span class="nc" id="L288">                label = label,</span>
+<span class="nc" id="L289">                isSystem = true,</span>
+<span class="nc" id="L290">                isDisabled = false,</span>
+<span class="nc" id="L291">                isRunning = false,</span>
+<span class="nc" id="L292">                isUninstalled = true</span>
+            )
+        )
+    }
+<span class="nc" id="L296">    return com.aoooa.adb.ui.AppListing(items.sortedWith(compareBy&lt;ManagedAppItem&gt; { it.isUninstalled }</span>
+<span class="nc" id="L297">        .thenBy { it.isSystem }.thenBy { it.label.lowercase() }), ram)</span>
+}
+
+internal fun queryFileName(context: Context, uri: Uri): String? {
+<span class="nc bnc" id="L301" title="All 2 branches missed.">    if (uri.scheme == &quot;content&quot;) {</span>
+<span class="nc" id="L302">        try {</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">            context.contentResolver.query(uri, null, null, null, null)?.use { cursor -&gt;</span>
+<span class="nc bnc" id="L304" title="All 2 branches missed.">                if (cursor.moveToFirst()) {</span>
+<span class="nc" id="L305">                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)</span>
+<span class="nc bnc" id="L306" title="All 2 branches missed.">                    if (idx &gt;= 0) return cursor.getString(idx)</span>
+                }
+<span class="nc" id="L308">            }</span>
+<span class="nc" id="L309">        } catch (_: Exception) {}</span>
+    }
+<span class="nc" id="L311">    return uri.lastPathSegment</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TcpConnectStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">TcpConnectStrings.kt</span></div><h1>TcpConnectStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+<span class="pc" id="L3">internal data class TcpConnectStrings(val hint: String, val invalid: String, val recent: String)</span>
+
+<span class="nc" id="L5">private val tcpZh = TcpConnectStrings(&quot;输入 IP，端口可选&quot;, &quot;请输入有效的 IP；端口须为 1–65535，IPv6 带端口时请用 [IPv6]:端口&quot;, &quot;本次运行连接过的地址&quot;)</span>
+<span class="nc" id="L6">private val tcpEn = TcpConnectStrings(&quot;IP address, optional port&quot;, &quot;Enter a valid IP; use port 1–65535 and [IPv6]:port for IPv6 with a port&quot;, &quot;Connected addresses in this session&quot;)</span>
+
+internal val Strings.tcpConnect: TcpConnectStrings
+<span class="nc bnc" id="L9" title="All 2 branches missed.">    get() = if (this === I18n.zh) tcpZh else tcpEn</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

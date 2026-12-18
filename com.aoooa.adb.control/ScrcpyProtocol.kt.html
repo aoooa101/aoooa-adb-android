@@ -1,0 +1,473 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScrcpyProtocol.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">ScrcpyProtocol.kt</span></div><h1>ScrcpyProtocol.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * scrcpy-server v2.7 协议常量与控制消息序列化。
+ * 独立文件，不侵入既有 ADB 认证 / shell / logcat。
+ */
+object ScrcpyProtocol {
+    const val SERVER_VERSION = &quot;2.7&quot;
+    const val SERVER_ASSET_NAME = &quot;scrcpy-server-v2.7&quot;
+    const val SERVER_REMOTE_PATH = &quot;/data/local/tmp/scrcpy-server.jar&quot;
+    const val DEVICE_NAME_FIELD_LENGTH = 64
+    const val CODEC_H264 = 0x68323634 // 'h264'
+    const val CODEC_AAC = 0x00616163 // 'aac'
+    // scrcpy demuxer special codec ids
+    const val CODEC_STREAM_DISABLED = 0
+    const val CODEC_STREAM_ERROR = 1
+    const val PACKET_HEADER_SIZE = 12
+
+    // frame flags (v2.7): pts_flags is big-endian u64
+    // bit63 = CONFIG, bit62 = KEY_FRAME, low 62 bits = PTS
+    const val PACKET_FLAG_CONFIG = 1L shl 63
+    const val PACKET_FLAG_KEY_FRAME = 1L shl 62
+    const val PACKET_PTS_MASK = PACKET_FLAG_KEY_FRAME - 1
+
+    // control message types (v2.7)
+    const val TYPE_INJECT_KEYCODE = 0
+    const val TYPE_INJECT_TOUCH = 2
+    const val TYPE_BACK_OR_SCREEN_ON = 4
+
+    // Android KeyEvent actions
+    const val KEY_ACTION_DOWN = 0
+    const val KEY_ACTION_UP = 1
+
+    // Android MotionEvent actions
+    const val MOTION_ACTION_DOWN = 0
+    const val MOTION_ACTION_UP = 1
+    const val MOTION_ACTION_MOVE = 2
+    const val MOTION_ACTION_CANCEL = 3
+
+    // common keycodes
+    const val KEYCODE_HOME = 3
+    const val KEYCODE_BACK = 4
+    const val KEYCODE_APP_SWITCH = 187
+
+    const val POINTER_ID_FINGER = -2L // SC_POINTER_ID_GENERIC_FINGER
+
+<span class="fc" id="L50">    fun scidHex(scid: Int): String = &quot;%08x&quot;.format(scid and 0x7FFFFFFF)</span>
+
+<span class="fc" id="L52">    fun abstractSocketName(scid: Int): String = &quot;scrcpy_${scidHex(scid)}&quot;</span>
+
+<span class="fc" id="L54">    fun buildServerCommand(</span>
+        scid: Int,
+        maxSize: Int,
+        videoBitRate: Int,
+        controlEnabled: Boolean,
+<span class="fc" id="L59">        audioEnabled: Boolean = false,</span>
+<span class="fc" id="L60">        audioCodec: String = &quot;aac&quot;,</span>
+<span class="fc" id="L61">        audioBitRate: Int = 128_000</span>
+    ): String {
+<span class="fc" id="L63">        val args = buildString {</span>
+<span class="fc" id="L64">            append(SERVER_VERSION)</span>
+<span class="fc" id="L65">            append(&quot; scid=&quot;).append(scidHex(scid))</span>
+<span class="fc" id="L66">            append(&quot; tunnel_forward=true&quot;)</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (audioEnabled) {</span>
+<span class="fc" id="L68">                append(&quot; audio=true&quot;)</span>
+<span class="fc" id="L69">                append(&quot; audio_codec=&quot;).append(audioCodec)</span>
+<span class="fc" id="L70">                append(&quot; audio_bit_rate=&quot;).append(audioBitRate)</span>
+            } else {
+<span class="fc" id="L72">                append(&quot; audio=false&quot;)</span>
+            }
+<span class="fc" id="L74">            append(&quot; control=&quot;).append(controlEnabled)</span>
+<span class="fc" id="L75">            append(&quot; cleanup=true&quot;)</span>
+<span class="fc" id="L76">            append(&quot; max_size=&quot;).append(maxSize)</span>
+<span class="fc" id="L77">            append(&quot; video_bit_rate=&quot;).append(videoBitRate)</span>
+            // 请求较短的关键帧间隔；实际间隔取决于编码器及输入帧率。
+<span class="fc" id="L79">            append(&quot; video_codec_options=i-frame-interval=1&quot;)</span>
+<span class="fc" id="L80">            append(&quot; send_frame_meta=true&quot;)</span>
+<span class="fc" id="L81">            append(&quot; send_device_meta=true&quot;)</span>
+<span class="fc" id="L82">            append(&quot; send_dummy_byte=true&quot;)</span>
+<span class="fc" id="L83">            append(&quot; send_codec_meta=true&quot;)</span>
+<span class="fc" id="L84">        }</span>
+<span class="fc" id="L85">        return &quot;CLASSPATH=$SERVER_REMOTE_PATH app_process / com.genymobile.scrcpy.Server $args&quot;</span>
+    }
+
+<span class="fc" id="L88">    fun injectKeycode(action: Int, keycode: Int, repeat: Int = 0, meta: Int = 0): ByteArray {</span>
+<span class="fc" id="L89">        val bb = ByteBuffer.allocate(14).order(ByteOrder.BIG_ENDIAN)</span>
+<span class="fc" id="L90">        bb.put(TYPE_INJECT_KEYCODE.toByte())</span>
+<span class="fc" id="L91">        bb.put(action.toByte())</span>
+<span class="fc" id="L92">        bb.putInt(keycode)</span>
+<span class="fc" id="L93">        bb.putInt(repeat)</span>
+<span class="fc" id="L94">        bb.putInt(meta)</span>
+<span class="fc" id="L95">        return bb.array()</span>
+    }
+
+<span class="fc" id="L98">    fun injectKeyClick(keycode: Int): List&lt;ByteArray&gt; = listOf(</span>
+<span class="fc" id="L99">        injectKeycode(KEY_ACTION_DOWN, keycode),</span>
+<span class="fc" id="L100">        injectKeycode(KEY_ACTION_UP, keycode)</span>
+<span class="fc" id="L101">    )</span>
+
+<span class="fc" id="L103">    fun injectTouch(</span>
+        action: Int,
+        x: Int,
+        y: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+<span class="fc" id="L109">        pointerId: Long = POINTER_ID_FINGER,</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        pressure: Float = if (action == MOTION_ACTION_UP || action == MOTION_ACTION_CANCEL) 0f else 1f,</span>
+<span class="fc" id="L111">        actionButton: Int = 0,</span>
+<span class="fc" id="L112">        buttons: Int = 0</span>
+    ): ByteArray {
+<span class="fc" id="L114">        val bb = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)</span>
+<span class="fc" id="L115">        bb.put(TYPE_INJECT_TOUCH.toByte())</span>
+<span class="fc" id="L116">        bb.put(action.toByte())</span>
+<span class="fc" id="L117">        bb.putLong(pointerId)</span>
+<span class="fc" id="L118">        bb.putInt(x)</span>
+<span class="fc" id="L119">        bb.putInt(y)</span>
+<span class="fc" id="L120">        bb.putShort((videoWidth.coerceAtLeast(0) and 0xFFFF).toShort())</span>
+<span class="fc" id="L121">        bb.putShort((videoHeight.coerceAtLeast(0) and 0xFFFF).toShort())</span>
+<span class="fc" id="L122">        val p = (pressure.coerceIn(0f, 1f) * 0xFFFF).toInt() and 0xFFFF</span>
+<span class="fc" id="L123">        bb.putShort(p.toShort())</span>
+<span class="fc" id="L124">        bb.putInt(actionButton)</span>
+<span class="fc" id="L125">        bb.putInt(buttons)</span>
+<span class="fc" id="L126">        return bb.array()</span>
+    }
+
+<span class="fc" id="L129">    fun backOrScreenOn(action: Int = KEY_ACTION_DOWN): ByteArray {</span>
+<span class="fc" id="L130">        return byteArrayOf(TYPE_BACK_OR_SCREEN_ON.toByte(), action.toByte())</span>
+    }
+
+    fun isPlausibleVideoSize(width: Int, height: Int): Boolean {
+<span class="pc bpc" id="L134" title="1 of 12 branches missed.">        return width in 16..4096 &amp;&amp; height in 16..4096</span>
+    }
+}
+
+/**
+ * scrcpy 2.7 视频流 demuxer。
+ *
+ * 首个 socket：
+ * 1) 可选 dummy byte（tunnel_forward）
+ * 2) device name 64B
+ * 3) codec meta 12B = codecId(u32 BE) + width(u32 BE) + height(u32 BE)
+ * 之后循环：
+ * 4) frame header 12B = pts_flags(u64 BE) + size(u32 BE)
+ * 5) payload size 字节
+ */
+<span class="fc" id="L149">class ScrcpyVideoDemuxer(</span>
+<span class="fc" id="L150">    private val expectDummyByte: Boolean,</span>
+<span class="fc" id="L151">    private val onSessionSize: (width: Int, height: Int) -&gt; Unit,</span>
+<span class="fc" id="L152">    private val onCodecId: (Int) -&gt; Unit,</span>
+<span class="fc" id="L153">    private val onMediaPacket: (pts: Long, isConfig: Boolean, isKey: Boolean, payload: ByteArray) -&gt; Unit,</span>
+<span class="fc" id="L154">    private val onDeviceName: (String) -&gt; Unit,</span>
+<span class="fc" id="L155">    private val onError: (String) -&gt; Unit</span>
+) {
+<span class="fc" id="L157">    private var buffer = ByteArray(0)</span>
+    private var offset = 0
+<span class="fc bfc" id="L159" title="All 2 branches covered.">    private var stage = if (expectDummyByte) Stage.DUMMY else Stage.DEVICE_NAME</span>
+    private var packetRemaining = 0
+    private var currentPts = 0L
+    private var currentConfig = false
+    private var currentKey = false
+    private var packetBuf: ByteArray? = null
+    private var packetOffset = 0
+    private var fatal = false
+
+<span class="fc" id="L168">    private enum class Stage { DUMMY, DEVICE_NAME, CODEC_META, HEADER, PAYLOAD }</span>
+
+    @Synchronized
+    fun accept(chunk: ByteArray) {
+<span class="pc bpc" id="L172" title="3 of 6 branches missed.">        if (fatal || chunk.isEmpty()) return</span>
+<span class="fc" id="L173">        append(chunk)</span>
+<span class="fc" id="L174">        drain()</span>
+<span class="fc" id="L175">        compactIfNeeded()</span>
+<span class="fc" id="L176">    }</span>
+
+    @Synchronized
+    fun reset() {
+<span class="fc" id="L180">        buffer = ByteArray(0)</span>
+<span class="fc" id="L181">        offset = 0</span>
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">        stage = if (expectDummyByte) Stage.DUMMY else Stage.DEVICE_NAME</span>
+<span class="fc" id="L183">        packetRemaining = 0</span>
+<span class="fc" id="L184">        packetBuf = null</span>
+<span class="fc" id="L185">        packetOffset = 0</span>
+<span class="fc" id="L186">        fatal = false</span>
+<span class="fc" id="L187">        currentPts = 0L</span>
+<span class="fc" id="L188">        currentConfig = false</span>
+<span class="fc" id="L189">        currentKey = false</span>
+<span class="fc" id="L190">    }</span>
+
+    private fun append(chunk: ByteArray) {
+<span class="fc" id="L193">        val available = buffer.size - offset</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        if (available == 0) {</span>
+<span class="fc" id="L195">            buffer = chunk.copyOf()</span>
+<span class="fc" id="L196">            offset = 0</span>
+<span class="fc" id="L197">            return</span>
+        }
+<span class="fc" id="L199">        val merged = ByteArray(available + chunk.size)</span>
+<span class="fc" id="L200">        System.arraycopy(buffer, offset, merged, 0, available)</span>
+<span class="fc" id="L201">        System.arraycopy(chunk, 0, merged, available, chunk.size)</span>
+<span class="fc" id="L202">        buffer = merged</span>
+<span class="fc" id="L203">        offset = 0</span>
+<span class="fc" id="L204">    }</span>
+
+<span class="fc" id="L206">    private fun remaining(): Int = buffer.size - offset</span>
+
+    private fun compactIfNeeded() {
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (offset == 0) return</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        if (offset &gt;= buffer.size) {</span>
+<span class="fc" id="L211">            buffer = ByteArray(0)</span>
+<span class="fc" id="L212">            offset = 0</span>
+<span class="fc" id="L213">            return</span>
+        }
+        // 已消费超过一半时压缩，避免长期持有大缓冲
+<span class="nc bnc" id="L216" title="All 4 branches missed.">        if (offset &gt; 64 * 1024 &amp;&amp; offset * 2 &gt;= buffer.size) {</span>
+<span class="nc" id="L217">            val left = remaining()</span>
+<span class="nc" id="L218">            val nb = ByteArray(left)</span>
+<span class="nc" id="L219">            System.arraycopy(buffer, offset, nb, 0, left)</span>
+<span class="nc" id="L220">            buffer = nb</span>
+<span class="nc" id="L221">            offset = 0</span>
+        }
+<span class="nc" id="L223">    }</span>
+
+    private fun readExact(n: Int): ByteArray? {
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        if (remaining() &lt; n) return null</span>
+<span class="fc" id="L227">        val out = ByteArray(n)</span>
+<span class="fc" id="L228">        System.arraycopy(buffer, offset, out, 0, n)</span>
+<span class="fc" id="L229">        offset += n</span>
+<span class="fc" id="L230">        return out</span>
+    }
+
+    private fun drain() {
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        while (!fatal) {</span>
+<span class="fc bfc" id="L235" title="All 5 branches covered.">            when (stage) {</span>
+                Stage.DUMMY -&gt; {
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">                    if (remaining() &lt; 1) return</span>
+<span class="fc" id="L238">                    offset += 1</span>
+<span class="fc" id="L239">                    stage = Stage.DEVICE_NAME</span>
+                }
+
+                Stage.DEVICE_NAME -&gt; {
+<span class="fc bfc" id="L243" title="All 2 branches covered.">                    val nameBytes = readExact(ScrcpyProtocol.DEVICE_NAME_FIELD_LENGTH) ?: return</span>
+<span class="fc" id="L244">                    var end = nameBytes.indexOf(0)</span>
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">                    if (end &lt; 0) end = nameBytes.size</span>
+<span class="fc" id="L246">                    val name = String(nameBytes, 0, end, Charsets.UTF_8)</span>
+<span class="fc" id="L247">                    onDeviceName(name)</span>
+<span class="fc" id="L248">                    stage = Stage.CODEC_META</span>
+                }
+
+                Stage.CODEC_META -&gt; {
+                    // v2.7: codec(u32) + width(u32) + height(u32)
+<span class="fc bfc" id="L253" title="All 2 branches covered.">                    val meta = readExact(12) ?: return</span>
+<span class="fc" id="L254">                    val bb = ByteBuffer.wrap(meta).order(ByteOrder.BIG_ENDIAN)</span>
+<span class="fc" id="L255">                    val codec = bb.int</span>
+<span class="fc" id="L256">                    val width = bb.int</span>
+<span class="fc" id="L257">                    val height = bb.int</span>
+<span class="fc" id="L258">                    onCodecId(codec)</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">                    if (codec != ScrcpyProtocol.CODEC_H264) {</span>
+<span class="fc" id="L260">                        fatal = true</span>
+<span class="fc" id="L261">                        onError(&quot;unsupported_codec=0x%08X&quot;.format(codec))</span>
+<span class="fc" id="L262">                        return</span>
+                    }
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">                    if (ScrcpyProtocol.isPlausibleVideoSize(width, height)) {</span>
+<span class="fc" id="L265">                        onSessionSize(width, height)</span>
+                    } else {
+<span class="nc" id="L267">                        onError(&quot;bad_init_size=${width}x${height}&quot;)</span>
+                    }
+<span class="fc" id="L269">                    stage = Stage.HEADER</span>
+                }
+
+                Stage.HEADER -&gt; {
+<span class="fc bfc" id="L273" title="All 2 branches covered.">                    val header = readExact(ScrcpyProtocol.PACKET_HEADER_SIZE) ?: return</span>
+<span class="fc" id="L274">                    val bb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)</span>
+<span class="fc" id="L275">                    val ptsFlags = bb.long</span>
+<span class="fc" id="L276">                    val size = bb.int // already unsigned semantics via later check</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">                    currentConfig = (ptsFlags and ScrcpyProtocol.PACKET_FLAG_CONFIG) != 0L</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">                    currentKey = (ptsFlags and ScrcpyProtocol.PACKET_FLAG_KEY_FRAME) != 0L</span>
+<span class="fc" id="L279">                    currentPts = ptsFlags and ScrcpyProtocol.PACKET_PTS_MASK</span>
+                    // Java int 可能是负数；按无符号理解但限制上限
+<span class="fc" id="L281">                    val packetSize = size.toLong() and 0xFFFFFFFFL</span>
+<span class="pc bpc" id="L282" title="1 of 4 branches missed.">                    if (packetSize &lt;= 0L || packetSize &gt; 8L * 1024L * 1024L) {</span>
+<span class="fc" id="L283">                        fatal = true</span>
+<span class="fc" id="L284">                        onError(&quot;bad_packet_size=$packetSize&quot;)</span>
+<span class="fc" id="L285">                        return</span>
+                    }
+<span class="fc" id="L287">                    packetRemaining = packetSize.toInt()</span>
+<span class="fc" id="L288">                    packetBuf = ByteArray(packetRemaining)</span>
+<span class="fc" id="L289">                    packetOffset = 0</span>
+<span class="fc" id="L290">                    stage = Stage.PAYLOAD</span>
+                }
+
+                Stage.PAYLOAD -&gt; {
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">                    val dest = packetBuf ?: return</span>
+<span class="fc" id="L295">                    val need = packetRemaining</span>
+<span class="fc" id="L296">                    val have = remaining()</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">                    if (have &lt;= 0) return</span>
+<span class="fc" id="L298">                    val n = minOf(need, have)</span>
+<span class="fc" id="L299">                    System.arraycopy(buffer, offset, dest, packetOffset, n)</span>
+<span class="fc" id="L300">                    offset += n</span>
+<span class="fc" id="L301">                    packetOffset += n</span>
+<span class="fc" id="L302">                    packetRemaining -= n</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">                    if (packetRemaining &gt; 0) return</span>
+<span class="fc" id="L304">                    val payload = dest</span>
+<span class="fc" id="L305">                    packetBuf = null</span>
+<span class="fc" id="L306">                    packetOffset = 0</span>
+<span class="fc" id="L307">                    onMediaPacket(currentPts, currentConfig, currentKey, payload)</span>
+<span class="fc" id="L308">                    stage = Stage.HEADER</span>
+                }
+            }
+        }
+<span class="nc" id="L312">    }</span>
+}
+
+/**
+ * scrcpy 2.7 音频流 demuxer。
+ *
+ * 音频 socket：
+ * 1) codec id 4B（BE u32；0=设备禁用流，1=配置错误，其它为 codec FourCC）
+ * 2) 循环 frame header 12B + payload
+ */
+<span class="fc" id="L322">class ScrcpyAudioDemuxer(</span>
+<span class="fc" id="L323">    private val onCodecId: (Int) -&gt; Unit,</span>
+<span class="fc" id="L324">    private val onMediaPacket: (pts: Long, isConfig: Boolean, isKey: Boolean, payload: ByteArray) -&gt; Unit,</span>
+<span class="fc" id="L325">    private val onDisabled: () -&gt; Unit,</span>
+<span class="fc" id="L326">    private val onError: (String) -&gt; Unit</span>
+) {
+<span class="fc" id="L328">    private var buffer = ByteArray(0)</span>
+    private var offset = 0
+<span class="fc" id="L330">    private var stage = Stage.CODEC_ID</span>
+    private var packetRemaining = 0
+    private var currentPts = 0L
+    private var currentConfig = false
+    private var currentKey = false
+    private var packetBuf: ByteArray? = null
+    private var packetOffset = 0
+    private var fatal = false
+
+<span class="fc" id="L339">    private enum class Stage { CODEC_ID, HEADER, PAYLOAD }</span>
+
+    @Synchronized
+    fun accept(chunk: ByteArray) {
+<span class="pc bpc" id="L343" title="3 of 6 branches missed.">        if (fatal || chunk.isEmpty()) return</span>
+<span class="fc" id="L344">        append(chunk)</span>
+<span class="fc" id="L345">        drain()</span>
+<span class="fc" id="L346">        compactIfNeeded()</span>
+<span class="fc" id="L347">    }</span>
+
+    @Synchronized
+    fun reset() {
+<span class="nc" id="L351">        buffer = ByteArray(0)</span>
+<span class="nc" id="L352">        offset = 0</span>
+<span class="nc" id="L353">        stage = Stage.CODEC_ID</span>
+<span class="nc" id="L354">        packetRemaining = 0</span>
+<span class="nc" id="L355">        packetBuf = null</span>
+<span class="nc" id="L356">        packetOffset = 0</span>
+<span class="nc" id="L357">        fatal = false</span>
+<span class="nc" id="L358">        currentPts = 0L</span>
+<span class="nc" id="L359">        currentConfig = false</span>
+<span class="nc" id="L360">        currentKey = false</span>
+<span class="nc" id="L361">    }</span>
+
+    private fun append(chunk: ByteArray) {
+<span class="fc" id="L364">        val available = buffer.size - offset</span>
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        if (available == 0) {</span>
+<span class="fc" id="L366">            buffer = chunk.copyOf()</span>
+<span class="fc" id="L367">            offset = 0</span>
+<span class="fc" id="L368">            return</span>
+        }
+<span class="nc" id="L370">        val merged = ByteArray(available + chunk.size)</span>
+<span class="nc" id="L371">        System.arraycopy(buffer, offset, merged, 0, available)</span>
+<span class="nc" id="L372">        System.arraycopy(chunk, 0, merged, available, chunk.size)</span>
+<span class="nc" id="L373">        buffer = merged</span>
+<span class="nc" id="L374">        offset = 0</span>
+<span class="nc" id="L375">    }</span>
+
+<span class="fc" id="L377">    private fun remaining(): Int = buffer.size - offset</span>
+
+    private fun compactIfNeeded() {
+<span class="pc bpc" id="L380" title="1 of 2 branches missed.">        if (offset == 0) return</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">        if (offset &gt;= buffer.size) {</span>
+<span class="fc" id="L382">            buffer = ByteArray(0)</span>
+<span class="fc" id="L383">            offset = 0</span>
+<span class="fc" id="L384">            return</span>
+        }
+<span class="nc bnc" id="L386" title="All 4 branches missed.">        if (offset &gt; 16 * 1024 &amp;&amp; offset * 2 &gt;= buffer.size) {</span>
+<span class="nc" id="L387">            val left = remaining()</span>
+<span class="nc" id="L388">            val nb = ByteArray(left)</span>
+<span class="nc" id="L389">            System.arraycopy(buffer, offset, nb, 0, left)</span>
+<span class="nc" id="L390">            buffer = nb</span>
+<span class="nc" id="L391">            offset = 0</span>
+        }
+<span class="nc" id="L393">    }</span>
+
+    private fun readExact(n: Int): ByteArray? {
+<span class="fc bfc" id="L396" title="All 2 branches covered.">        if (remaining() &lt; n) return null</span>
+<span class="fc" id="L397">        val out = ByteArray(n)</span>
+<span class="fc" id="L398">        System.arraycopy(buffer, offset, out, 0, n)</span>
+<span class="fc" id="L399">        offset += n</span>
+<span class="fc" id="L400">        return out</span>
+    }
+
+    private fun drain() {
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">        while (!fatal) {</span>
+<span class="fc bfc" id="L405" title="All 3 branches covered.">            when (stage) {</span>
+                Stage.CODEC_ID -&gt; {
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">                    val idBytes = readExact(4) ?: return</span>
+<span class="fc" id="L408">                    val codec = ByteBuffer.wrap(idBytes).order(ByteOrder.BIG_ENDIAN).int</span>
+<span class="fc bfc" id="L409" title="All 3 branches covered.">                    when (codec) {</span>
+                        ScrcpyProtocol.CODEC_STREAM_DISABLED -&gt; {
+<span class="fc" id="L411">                            fatal = true</span>
+<span class="fc" id="L412">                            onDisabled()</span>
+<span class="fc" id="L413">                            return</span>
+                        }
+                        ScrcpyProtocol.CODEC_STREAM_ERROR -&gt; {
+<span class="fc" id="L416">                            fatal = true</span>
+<span class="fc" id="L417">                            onError(&quot;audio_stream_error&quot;)</span>
+<span class="fc" id="L418">                            return</span>
+                        }
+                        else -&gt; {
+<span class="fc" id="L421">                            onCodecId(codec)</span>
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">                            if (codec != ScrcpyProtocol.CODEC_AAC) {</span>
+<span class="nc" id="L423">                                fatal = true</span>
+<span class="nc" id="L424">                                onError(&quot;unsupported_audio_codec=0x%08X&quot;.format(codec))</span>
+<span class="nc" id="L425">                                return</span>
+                            }
+<span class="fc" id="L427">                            stage = Stage.HEADER</span>
+                        }
+                    }
+                }
+
+                Stage.HEADER -&gt; {
+<span class="fc bfc" id="L433" title="All 2 branches covered.">                    val header = readExact(ScrcpyProtocol.PACKET_HEADER_SIZE) ?: return</span>
+<span class="fc" id="L434">                    val bb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)</span>
+<span class="fc" id="L435">                    val ptsFlags = bb.long</span>
+<span class="fc" id="L436">                    val size = bb.int</span>
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">                    currentConfig = (ptsFlags and ScrcpyProtocol.PACKET_FLAG_CONFIG) != 0L</span>
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">                    currentKey = (ptsFlags and ScrcpyProtocol.PACKET_FLAG_KEY_FRAME) != 0L</span>
+<span class="fc" id="L439">                    currentPts = ptsFlags and ScrcpyProtocol.PACKET_PTS_MASK</span>
+<span class="fc" id="L440">                    val packetSize = size.toLong() and 0xFFFFFFFFL</span>
+<span class="pc bpc" id="L441" title="2 of 4 branches missed.">                    if (packetSize &lt;= 0L || packetSize &gt; 1L * 1024L * 1024L) {</span>
+<span class="nc" id="L442">                        fatal = true</span>
+<span class="nc" id="L443">                        onError(&quot;bad_audio_packet_size=$packetSize&quot;)</span>
+<span class="nc" id="L444">                        return</span>
+                    }
+<span class="fc" id="L446">                    packetRemaining = packetSize.toInt()</span>
+<span class="fc" id="L447">                    packetBuf = ByteArray(packetRemaining)</span>
+<span class="fc" id="L448">                    packetOffset = 0</span>
+<span class="fc" id="L449">                    stage = Stage.PAYLOAD</span>
+                }
+
+                Stage.PAYLOAD -&gt; {
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">                    val dest = packetBuf ?: return</span>
+<span class="fc" id="L454">                    val need = packetRemaining</span>
+<span class="fc" id="L455">                    val have = remaining()</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">                    if (have &lt;= 0) return</span>
+<span class="fc" id="L457">                    val n = minOf(need, have)</span>
+<span class="fc" id="L458">                    System.arraycopy(buffer, offset, dest, packetOffset, n)</span>
+<span class="fc" id="L459">                    offset += n</span>
+<span class="fc" id="L460">                    packetOffset += n</span>
+<span class="fc" id="L461">                    packetRemaining -= n</span>
+<span class="pc bpc" id="L462" title="1 of 2 branches missed.">                    if (packetRemaining &gt; 0) return</span>
+<span class="fc" id="L463">                    val payload = dest</span>
+<span class="fc" id="L464">                    packetBuf = null</span>
+<span class="fc" id="L465">                    packetOffset = 0</span>
+<span class="fc" id="L466">                    onMediaPacket(currentPts, currentConfig, currentKey, payload)</span>
+<span class="fc" id="L467">                    stage = Stage.HEADER</span>
+                }
+            }
+        }
+<span class="nc" id="L471">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VideoFrameQueue.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">VideoFrameQueue.kt</span></div><h1>VideoFrameQueue.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+/** 有界压缩视频队列；拥塞时从匹配配置的关键帧边界恢复。 */
+<span class="fc" id="L4">internal class VideoFrameQueue(</span>
+<span class="fc" id="L5">    private val maxFrames: Int = 120,</span>
+<span class="fc" id="L6">    private val maxBytes: Int = 16 * 1024 * 1024,</span>
+<span class="fc" id="L7">    private val maxAgeMs: Long = 500L,</span>
+<span class="fc" id="L8">    private val nowMs: () -&gt; Long = { System.nanoTime() / 1_000_000L }</span>
+<span class="fc" id="L9">) {</span>
+<span class="fc" id="L10">    data class Frame(val config: Boolean, val key: Boolean, val data: ByteArray, val pts: Long)</span>
+<span class="fc" id="L11">    data class Next(val frame: Frame, val reset: Boolean)</span>
+<span class="fc" id="L12">    private data class Entry(val frame: Frame, val time: Long, val config: Frame?)</span>
+<span class="fc" id="L13">    private val frames = java.util.ArrayDeque&lt;Entry&gt;()</span>
+    private var bytes = 0
+    private var latestConfig: Frame? = null
+    private var waitingForKey = false
+    private var resetPending = false
+<span class="fc" id="L18">    private var mediaEnabled = true</span>
+
+    /** 暂停期间保留媒体参考链，容量限制仍然生效。 */
+    @Synchronized
+    fun setMediaEnabled(enabled: Boolean) {
+<span class="pc bpc" id="L23" title="1 of 4 branches missed.">        if (enabled &amp;&amp; !mediaEnabled) {</span>
+<span class="fc" id="L24">            val now = nowMs()</span>
+<span class="fc" id="L25">            val retained = frames.map { it.copy(time = now) }</span>
+<span class="fc" id="L26">            frames.clear()</span>
+<span class="fc" id="L27">            frames.addAll(retained)</span>
+        }
+<span class="fc" id="L29">        mediaEnabled = enabled</span>
+<span class="fc" id="L30">    }</span>
+    private var dropped = 0L
+    private var recoveries = 0L
+<span class="fc" id="L33">    private var lastReason = &quot;none&quot;</span>
+
+<span class="fc" id="L35">    init {</span>
+<span class="pc bpc" id="L36" title="4 of 8 branches missed.">        require(maxFrames &gt;= 2 &amp;&amp; maxBytes &gt; 0 &amp;&amp; maxAgeMs &gt; 0)</span>
+<span class="fc" id="L37">    }</span>
+
+    @Synchronized
+    fun offer(frame: Frame) {
+<span class="fc" id="L41">        val now = nowMs()</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        if (frame.data.size &gt; maxBytes) {</span>
+<span class="fc" id="L43">            dropped += frames.size + 1L</span>
+<span class="fc" id="L44">            frames.clear()</span>
+<span class="fc" id="L45">            bytes = 0</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">            if (frame.config) latestConfig = null</span>
+<span class="fc" id="L47">            markReset(&quot;oversized_packet&quot;)</span>
+<span class="fc" id="L48">            waitingForKey = true</span>
+<span class="fc" id="L49">            return</span>
+        }
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (frame.config) latestConfig = frame</span>
+<span class="pc bpc" id="L52" title="1 of 6 branches missed.">        if (waitingForKey &amp;&amp; !frame.config &amp;&amp; !frame.key) {</span>
+<span class="fc" id="L53">            dropped++</span>
+<span class="fc" id="L54">            return</span>
+        }
+<span class="pc bpc" id="L56" title="2 of 6 branches missed.">        if (waitingForKey &amp;&amp; frame.key &amp;&amp; !frame.config) {</span>
+<span class="fc" id="L57">            frames.clear()</span>
+<span class="fc" id="L58">            bytes = 0</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">            latestConfig?.let { append(Entry(it, now, it)) }</span>
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">            if (bytes + frame.data.size &gt; maxBytes) {</span>
+<span class="nc" id="L61">                dropped++</span>
+<span class="nc" id="L62">                return</span>
+            }
+<span class="fc" id="L64">            waitingForKey = false</span>
+        }
+<span class="fc" id="L66">        append(Entry(frame, now, latestConfig))</span>
+<span class="fc" id="L67">        val reason = limitReason(now)</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (reason != null) recover(now, reason)</span>
+<span class="fc" id="L69">    }</span>
+
+    private fun append(entry: Entry) {
+<span class="fc" id="L72">        frames.addLast(entry)</span>
+<span class="fc" id="L73">        bytes += entry.frame.data.size</span>
+<span class="fc" id="L74">    }</span>
+
+<span class="fc" id="L76">    private fun limitReason(now: Long): String? = when {</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        bytes &gt; maxBytes -&gt; &quot;bytes&quot;</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        frames.size &gt; maxFrames -&gt; &quot;packets&quot;</span>
+<span class="fc bfc" id="L79" title="All 10 branches covered.">        mediaEnabled &amp;&amp; frames.firstOrNull()?.let { now - it.time &gt; maxAgeMs } == true -&gt; &quot;age&quot;</span>
+<span class="fc" id="L80">        else -&gt; null</span>
+<span class="fc" id="L81">    }</span>
+
+    private fun markReset(reason: String) {
+<span class="fc" id="L84">        resetPending = true</span>
+<span class="fc" id="L85">        lastReason = reason</span>
+<span class="fc" id="L86">        recoveries++</span>
+<span class="fc" id="L87">    }</span>
+
+    private fun recover(now: Long, reason: String) {
+<span class="fc" id="L90">        val pending = frames.toList()</span>
+<span class="pc bpc" id="L91" title="1 of 4 branches missed.">        val index = pending.indexOfLast { it.frame.key &amp;&amp; !it.frame.config }</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (index &gt;= 0) {</span>
+<span class="fc" id="L93">            val key = pending[index]</span>
+<span class="fc" id="L94">            val suffix = pending.subList(index, pending.size)</span>
+<span class="fc" id="L95">            val config = key.config</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            val count = suffix.size + if (config != null) 1 else 0</span>
+<span class="pc bpc" id="L97" title="2 of 6 branches missed.">            val size = suffix.sumOf { it.frame.data.size.toLong() } + (config?.data?.size ?: 0)</span>
+<span class="pc bpc" id="L98" title="2 of 8 branches missed.">            if (count &lt;= maxFrames &amp;&amp; size &lt;= maxBytes &amp;&amp; (!mediaEnabled || now - key.time &lt;= maxAgeMs)) {</span>
+<span class="fc" id="L99">                frames.clear()</span>
+<span class="fc" id="L100">                bytes = 0</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                config?.let { append(Entry(it, key.time, it)) }</span>
+<span class="fc" id="L102">                suffix.forEach { append(it) }</span>
+<span class="fc" id="L103">                dropped += index.toLong()</span>
+<span class="fc" id="L104">                waitingForKey = false</span>
+<span class="fc" id="L105">                markReset(reason + &quot;_retain_key&quot;)</span>
+<span class="fc" id="L106">                return</span>
+            }
+        }
+        // 年龄超限不单独破坏参考链；没有可用关键帧时继续顺序消费。
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (reason == &quot;age&quot;) return</span>
+<span class="fc" id="L111">        dropped += frames.size.toLong()</span>
+<span class="fc" id="L112">        frames.clear()</span>
+<span class="fc" id="L113">        bytes = 0</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        latestConfig?.let { append(Entry(it, now, it)) }</span>
+<span class="fc" id="L115">        waitingForKey = true</span>
+<span class="fc" id="L116">        markReset(reason + &quot;_wait_key&quot;)</span>
+<span class="fc" id="L117">    }</span>
+
+    @Synchronized
+    fun poll(): Next? {
+<span class="fc bfc" id="L121" title="All 10 branches covered.">        if (!mediaEnabled &amp;&amp; frames.peekFirst()?.frame?.config != true) return null</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (!waitingForKey) {</span>
+<span class="fc" id="L123">            val now = nowMs()</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            limitReason(now)?.let { recover(now, it) }</span>
+        }
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        val entry = frames.pollFirst() ?: return null</span>
+<span class="fc" id="L127">        bytes -= entry.frame.data.size</span>
+<span class="fc" id="L128">        val reset = resetPending</span>
+<span class="fc" id="L129">        resetPending = false</span>
+<span class="fc" id="L130">        return Next(entry.frame, reset)</span>
+    }
+
+    @Synchronized
+<span class="fc" id="L134">    fun needsReset(): Boolean = resetPending</span>
+
+    @Synchronized
+<span class="fc bfc" id="L137" title="All 2 branches covered.">    fun hasFrames(): Boolean = frames.isNotEmpty()</span>
+
+    @Synchronized
+<span class="fc bfc" id="L140" title="All 4 branches covered.">    fun hasConsumableFrames(): Boolean = frames.isNotEmpty() &amp;&amp;</span>
+<span class="pc bpc" id="L141" title="2 of 4 branches missed.">        (mediaEnabled || frames.peekFirst().frame.config)</span>
+
+    @Synchronized
+    fun diagnostics(): String {
+<span class="nc bnc" id="L145" title="All 2 branches missed.">        val age = frames.firstOrNull()?.let { (nowMs() - it.time).coerceAtLeast(0L) } ?: 0L</span>
+<span class="nc" id="L146">        return &quot;queued=${frames.size} queueBytes=$bytes oldestAgeMs=$age waitingKey=$waitingForKey dropped=$dropped resets=$recoveries lastReset=$lastReason&quot;</span>
+    }
+
+    @Synchronized
+    fun clear() {
+<span class="fc" id="L151">        frames.clear()</span>
+<span class="fc" id="L152">        bytes = 0</span>
+<span class="fc" id="L153">        latestConfig = null</span>
+<span class="fc" id="L154">        waitingForKey = false</span>
+<span class="fc" id="L155">        resetPending = false</span>
+<span class="fc" id="L156">        mediaEnabled = true</span>
+<span class="fc" id="L157">        dropped = 0L</span>
+<span class="fc" id="L158">        recoveries = 0L</span>
+<span class="fc" id="L159">        lastReason = &quot;none&quot;</span>
+<span class="fc" id="L160">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

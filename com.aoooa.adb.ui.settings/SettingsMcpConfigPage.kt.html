@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsMcpConfigPage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsMcpConfigPage.kt</span></div><h1>SettingsMcpConfigPage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.mcp.AdbMcpServer
+import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.i18n.Strings
+import java.util.UUID
+
+/**
+ * MCP 服务配置独立管理页面：
+ * 1. 支持自定义服务监听端口号及范围校验（1024 - 65535）；
+ * 2. 支持标准 Bearer 鉴权开关与自由自定义输入访问密钥；
+ * 3. 支持访问密钥一键复制、随机生成与调用方式说明；
+ * 4. 运行中修改端口自动平滑重启服务以保证即时生效。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsMcpConfigPage(
+    s: Strings,
+    onNavigate: (SettingsSubPage) -&gt; Unit
+<span class="nc" id="L42">) {</span>
+<span class="nc" id="L43">    val context = LocalContext.current</span>
+<span class="nc" id="L44">    val isRunning by AdbMcpServer.isRunning</span>
+
+<span class="nc" id="L46">    var portText by remember { mutableStateOf(Prefs.mcpPort.toString()) }</span>
+<span class="nc" id="L47">    var authEnabled by remember { mutableStateOf(Prefs.mcpAuthEnabled) }</span>
+<span class="nc" id="L48">    var tokenText by remember { mutableStateOf(Prefs.mcpAuthToken) }</span>
+
+<span class="nc" id="L50">    val parsedPort = portText.toIntOrNull()</span>
+<span class="nc bnc" id="L51" title="All 8 branches missed.">    val isPortValid = parsedPort != null &amp;&amp; parsedPort in 1024..65535</span>
+
+<span class="nc" id="L53">    Scaffold(</span>
+<span class="nc" id="L54">        topBar = {</span>
+<span class="nc" id="L55">            TopAppBar(</span>
+<span class="nc" id="L56">                title = {</span>
+<span class="nc" id="L57">                    Text(</span>
+<span class="nc" id="L58">                        text = s.mcpConfigPageTitle,</span>
+<span class="nc" id="L59">                        style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L60">                        fontWeight = FontWeight.Bold</span>
+                    )
+                },
+<span class="nc" id="L63">                navigationIcon = {</span>
+<span class="nc" id="L64">                    IconButton(onClick = { onNavigate(SettingsSubPage.MCP) }) {</span>
+<span class="nc" id="L65">                        Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+                    }
+                }
+            )
+        }
+<span class="nc" id="L70">    ) { innerPadding -&gt;</span>
+<span class="nc" id="L71">        LazyColumn(</span>
+<span class="nc" id="L72">            modifier = Modifier</span>
+<span class="nc" id="L73">                .fillMaxSize()</span>
+<span class="nc" id="L74">                .padding(innerPadding),</span>
+<span class="nc" id="L75">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L76">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="nc" id="L77">        ) {</span>
+            // 1. 服务端口自定义卡片
+<span class="nc" id="L79">            item {</span>
+<span class="nc" id="L80">                Card(</span>
+<span class="nc" id="L81">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L82">                    shape = RoundedCornerShape(14.dp)</span>
+<span class="nc" id="L83">                ) {</span>
+<span class="nc" id="L84">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L85">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L86">                            Icon(</span>
+<span class="nc" id="L87">                                Icons.Filled.Tag,</span>
+<span class="nc" id="L88">                                contentDescription = null,</span>
+<span class="nc" id="L89">                                tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L90">                                modifier = Modifier.size(20.dp)</span>
+                            )
+<span class="nc" id="L92">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L93">                            Text(</span>
+<span class="nc" id="L94">                                text = s.mcpPortLabel,</span>
+<span class="nc" id="L95">                                style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L96">                                fontWeight = FontWeight.SemiBold</span>
+                            )
+<span class="nc" id="L98">                        }</span>
+
+<span class="nc" id="L100">                        Spacer(Modifier.height(12.dp))</span>
+
+<span class="nc" id="L102">                        OutlinedTextField(</span>
+<span class="nc" id="L103">                            value = portText,</span>
+<span class="nc" id="L104">                            onValueChange = { input -&gt;</span>
+<span class="nc" id="L105">                                portText = input.filter { it.isDigit() }</span>
+<span class="nc" id="L106">                            },</span>
+<span class="nc" id="L107">                            label = { Text(&quot;Port&quot;) },</span>
+<span class="nc bnc" id="L108" title="All 2 branches missed.">                            isError = !isPortValid,</span>
+<span class="nc" id="L109">                            supportingText = {</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">                                if (!isPortValid) {</span>
+<span class="nc" id="L111">                                    Text(s.mcpPortInvalid, color = MaterialTheme.colorScheme.error)</span>
+                                }
+                            },
+<span class="nc" id="L114">                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="nc" id="L115">                            singleLine = true,</span>
+<span class="nc" id="L116">                            modifier = Modifier.fillMaxWidth()</span>
+                        )
+
+<span class="nc" id="L119">                        Spacer(Modifier.height(8.dp))</span>
+
+<span class="nc" id="L121">                        Row(</span>
+<span class="nc" id="L122">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L123">                            horizontalArrangement = Arrangement.End</span>
+                        ) {
+<span class="nc" id="L125">                            Button(</span>
+<span class="nc bnc" id="L126" title="All 6 branches missed.">                                enabled = isPortValid &amp;&amp; parsedPort != Prefs.mcpPort,</span>
+<span class="nc" id="L127">                                onClick = {</span>
+<span class="nc bnc" id="L128" title="All 4 branches missed.">                                    if (parsedPort != null &amp;&amp; isPortValid) {</span>
+<span class="nc" id="L129">                                        Prefs.mcpPort = parsedPort</span>
+<span class="nc" id="L130">                                        Toast.makeText(context, s.mcpConfigSavedNotice, Toast.LENGTH_SHORT).show()</span>
+<span class="nc bnc" id="L131" title="All 2 branches missed.">                                        if (isRunning) {</span>
+<span class="nc" id="L132">                                            AdbMcpServer.restart(context)</span>
+                                        }
+                                    }
+<span class="nc" id="L135">                                }</span>
+<span class="nc" id="L136">                            ) {</span>
+<span class="nc" id="L137">                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L138">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L139">                                Text(s.confirm)</span>
+                            }
+<span class="nc" id="L141">                        }</span>
+<span class="nc" id="L142">                    }</span>
+                }
+            }
+
+            // 2. 鉴权验证与自定义密钥设置卡片
+<span class="nc" id="L147">            item {</span>
+<span class="nc" id="L148">                Card(</span>
+<span class="nc" id="L149">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L150">                    shape = RoundedCornerShape(14.dp)</span>
+<span class="nc" id="L151">                ) {</span>
+<span class="nc" id="L152">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L153">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L154">                            Icon(</span>
+<span class="nc" id="L155">                                Icons.Filled.VpnKey,</span>
+<span class="nc" id="L156">                                contentDescription = null,</span>
+<span class="nc" id="L157">                                tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L158">                                modifier = Modifier.size(20.dp)</span>
+                            )
+<span class="nc" id="L160">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L161">                            Text(</span>
+<span class="nc" id="L162">                                text = s.mcpTokenLabel,</span>
+<span class="nc" id="L163">                                style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L164">                                fontWeight = FontWeight.SemiBold</span>
+                            )
+<span class="nc" id="L166">                        }</span>
+
+<span class="nc" id="L168">                        Spacer(Modifier.height(12.dp))</span>
+
+                        // 胶囊开关：鉴权验证
+<span class="nc" id="L171">                        FilterChip(</span>
+<span class="nc" id="L172">                            selected = authEnabled,</span>
+<span class="nc" id="L173">                            onClick = {</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">                                val nextAuth = !authEnabled</span>
+<span class="nc" id="L175">                                authEnabled = nextAuth</span>
+<span class="nc" id="L176">                                Prefs.mcpAuthEnabled = nextAuth</span>
+<span class="nc" id="L177">                            },</span>
+<span class="nc" id="L178">                            label = {</span>
+<span class="nc" id="L179">                                Text(</span>
+<span class="nc" id="L180">                                    text = s.mcpSwitchAuth,</span>
+<span class="nc" id="L181">                                    fontSize = 13.sp,</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">                                    fontWeight = if (authEnabled) FontWeight.Bold else FontWeight.Normal</span>
+                                )
+                            },
+<span class="nc" id="L185">                            leadingIcon = {</span>
+<span class="nc" id="L186">                                Icon(</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">                                    if (authEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,</span>
+<span class="nc" id="L188">                                    contentDescription = null,</span>
+<span class="nc" id="L189">                                    modifier = Modifier.size(18.dp)</span>
+                                )
+                            },
+<span class="nc" id="L192">                            modifier = Modifier.fillMaxWidth()</span>
+                        )
+
+<span class="nc bnc" id="L195" title="All 2 branches missed.">                        if (authEnabled) {</span>
+<span class="nc" id="L196">                            Spacer(Modifier.height(14.dp))</span>
+
+<span class="nc" id="L198">                            OutlinedTextField(</span>
+<span class="nc" id="L199">                                value = tokenText,</span>
+<span class="nc" id="L200">                                onValueChange = { input -&gt;</span>
+<span class="nc" id="L201">                                    tokenText = input.trim()</span>
+<span class="nc" id="L202">                                    Prefs.mcpAuthToken = input.trim()</span>
+<span class="nc" id="L203">                                },</span>
+<span class="nc" id="L204">                                label = { Text(s.mcpSecretKeyCustomHint) },</span>
+<span class="nc" id="L205">                                singleLine = true,</span>
+<span class="nc" id="L206">                                trailingIcon = {</span>
+<span class="nc" id="L207">                                    IconButton(</span>
+<span class="nc" id="L208">                                        onClick = {</span>
+<span class="nc" id="L209">                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
+<span class="nc" id="L210">                                            cm.setPrimaryClip(ClipData.newPlainText(&quot;MCP Token&quot;, tokenText))</span>
+<span class="nc" id="L211">                                            Toast.makeText(context, s.mcpTokenCopied, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L212">                                        }</span>
+<span class="nc" id="L213">                                    ) {</span>
+<span class="nc" id="L214">                                        Icon(Icons.Filled.ContentCopy, contentDescription = null)</span>
+                                    }
+                                },
+<span class="nc" id="L217">                                modifier = Modifier.fillMaxWidth()</span>
+                            )
+
+<span class="nc" id="L220">                            Spacer(Modifier.height(10.dp))</span>
+
+<span class="nc" id="L222">                            Row(</span>
+<span class="nc" id="L223">                                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L224">                                horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L225">                                verticalAlignment = Alignment.CenterVertically</span>
+                            ) {
+<span class="nc" id="L227">                                Text(</span>
+<span class="nc" id="L228">                                    text = &quot;Header: Authorization: Bearer &lt;token&gt;&quot;,</span>
+<span class="nc" id="L229">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L230">                                    fontFamily = FontFamily.Monospace,</span>
+<span class="nc" id="L231">                                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L232">                                    modifier = Modifier.weight(1f)</span>
+                                )
+
+<span class="nc" id="L235">                                OutlinedButton(</span>
+<span class="nc" id="L236">                                    onClick = {</span>
+<span class="nc" id="L237">                                        val newToken = UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)</span>
+<span class="nc" id="L238">                                        tokenText = newToken</span>
+<span class="nc" id="L239">                                        Prefs.mcpAuthToken = newToken</span>
+<span class="nc" id="L240">                                    }</span>
+<span class="nc" id="L241">                                ) {</span>
+<span class="nc" id="L242">                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L243">                                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L244">                                    Text(s.mcpTokenGenerate, fontSize = 12.sp)</span>
+                                }
+<span class="nc" id="L246">                            }</span>
+                        }
+<span class="nc" id="L248">                    }</span>
+                }
+            }
+<span class="nc" id="L251">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

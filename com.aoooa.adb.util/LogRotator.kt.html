@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogRotator.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.util</a> &gt; <span class="el_source">LogRotator.kt</span></div><h1>LogRotator.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.util
+
+import android.content.Context
+import java.io.File
+
+/**
+ * 本地日志文件的命名规约、占用统计与自动淘汰工具。
+ *
+ * 淘汰规则：
+ * 1. 存活期：最后修改时间早于 [MAX_LOG_ALIVE_MS] 的文件删除；
+ * 2. 容量：全部日志目录合并统计，超出 [MAX_TOTAL_BYTES] 时按最后修改时间由旧到新删除。
+ *
+ * 统计与淘汰共用 [isManagedLogFile] 筛选条件，界面展示的占用与实际可回收空间保持一致。
+ * 正在写入的文件不参与删除，其体积计入容量上限。
+ */
+object LogRotator {
+
+    private const val LOG_PREFIX = &quot;aoooa-adb_&quot;
+    private const val LOG_SUFFIX = &quot;.log&quot;
+    private const val MAX_LOG_ALIVE_MS = 7L * 24 * 60 * 60 * 1000L // 7 天
+    private const val MAX_TOTAL_BYTES = 20L * 1024 * 1024L // 20 MB
+
+    /** 日志目录候选：外部私有目录优先，内部私有目录作为回退。 */
+<span class="fc" id="L24">    private fun logDirs(context: Context): List&lt;File&gt; = listOfNotNull(</span>
+<span class="fc" id="L25">        context.getExternalFilesDir(&quot;logs&quot;),</span>
+<span class="fc" id="L26">        File(context.filesDir, &quot;logs&quot;)</span>
+<span class="fc" id="L27">    )</span>
+
+    /** 是否为本模块写入的日志文件（与写入侧命名规约一致）。 */
+    fun isManagedLogFile(file: File): Boolean =
+<span class="fc bfc" id="L31" title="All 6 branches covered.">        file.isFile &amp;&amp; file.name.startsWith(LOG_PREFIX) &amp;&amp; file.name.endsWith(LOG_SUFFIX)</span>
+
+    /**
+     * 列出全部日志目录中由本模块写入的日志文件。
+     * 单个目录枚举失败时跳过该目录，不影响其余目录的结果。
+     */
+    fun logFiles(context: Context): List&lt;File&gt; {
+<span class="fc" id="L38">        val result = ArrayList&lt;File&gt;()</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        for (dir in logDirs(context)) {</span>
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">            if (!dir.exists() || !dir.isDirectory) continue</span>
+<span class="pc bpc" id="L41" title="1 of 2 branches missed.">            val files = try {</span>
+<span class="fc" id="L42">                dir.listFiles()</span>
+<span class="nc" id="L43">            } catch (e: Exception) {</span>
+<span class="nc" id="L44">                null</span>
+<span class="nc" id="L45">            } ?: continue</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">            for (file in files) {</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">                if (isManagedLogFile(file)) result.add(file)</span>
+            }
+        }
+<span class="fc" id="L50">        return result</span>
+    }
+
+    /** 统计受管日志文件的总体积（字节）。 */
+<span class="fc bfc" id="L54" title="All 2 branches covered.">    fun totalSize(context: Context): Long = logFiles(context).sumOf { it.length() }</span>
+
+    /**
+     * 执行超期与超量淘汰。
+     *
+     * @param currentLogFile 正在写入的文件，不参与删除
+     * @param logger 淘汰结果与异常的记录回调
+     */
+<span class="pc" id="L62">    fun rotate(context: Context, currentLogFile: File? = null, logger: (String) -&gt; Unit = {}) {</span>
+<span class="fc" id="L63">        val now = System.currentTimeMillis()</span>
+<span class="fc" id="L64">        val current = currentLogFile</span>
+
+<span class="fc" id="L66">        val candidates = ArrayList&lt;File&gt;()</span>
+<span class="fc" id="L67">        try {</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            for (file in logFiles(context)) {</span>
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">                if (current != null &amp;&amp; file.absolutePath == current.absolutePath) continue</span>
+<span class="fc" id="L70">                candidates.add(file)</span>
+            }
+<span class="nc" id="L72">        } catch (e: Exception) {</span>
+<span class="nc" id="L73">            logger(&quot;[LogRotator] 日志目录枚举失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L74">            return</span>
+        }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (candidates.isEmpty()) return</span>
+
+        // 1. 存活期淘汰。lastModified 返回 0 表示时间戳不可读，不参与时间判定，避免误删
+<span class="fc" id="L79">        val survivors = ArrayList&lt;File&gt;(candidates.size)</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (file in candidates) {</span>
+<span class="fc" id="L81">            val modified = file.lastModified()</span>
+<span class="fc bfc" id="L82" title="All 4 branches covered.">            if (modified &gt; 0 &amp;&amp; now - modified &gt; MAX_LOG_ALIVE_MS) {</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">                if (file.delete()) {</span>
+<span class="fc" id="L84">                    logger(&quot;[LogRotator] 淘汰超期日志: ${file.name}&quot;)</span>
+                } else {
+<span class="nc" id="L86">                    logger(&quot;[LogRotator] 超期日志删除失败: ${file.name}&quot;)</span>
+<span class="nc" id="L87">                    survivors.add(file)</span>
+                }
+            } else {
+<span class="fc" id="L90">                survivors.add(file)</span>
+            }
+        }
+
+        // 2. 容量淘汰。正在写入的文件计入总量但不可删除
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">        var totalBytes = survivors.sumOf { it.length() } + (current?.length() ?: 0L)</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        if (totalBytes &lt;= MAX_TOTAL_BYTES) return</span>
+
+<span class="fc" id="L98">        survivors.sortBy { it.lastModified() }</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        for (file in survivors) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            if (totalBytes &lt;= MAX_TOTAL_BYTES) break</span>
+<span class="fc" id="L101">            val size = file.length()</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">            if (file.delete()) {</span>
+<span class="fc" id="L103">                totalBytes -= size</span>
+<span class="fc" id="L104">                logger(&quot;[LogRotator] 容量超限淘汰日志: ${file.name} (${size}B)&quot;)</span>
+            } else {
+<span class="nc" id="L106">                logger(&quot;[LogRotator] 容量超限删除失败: ${file.name}&quot;)</span>
+            }
+        }
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (totalBytes &gt; MAX_TOTAL_BYTES) {</span>
+<span class="nc" id="L110">            logger(&quot;[LogRotator] 日志总量 ${totalBytes}B 仍超出配额，剩余部分为正在写入的文件&quot;)</span>
+        }
+<span class="fc" id="L112">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

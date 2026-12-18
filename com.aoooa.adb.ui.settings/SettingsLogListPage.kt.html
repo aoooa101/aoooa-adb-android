@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsLogListPage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsLogListPage.kt</span></div><h1>SettingsLogListPage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.log.DiagnosticLogStore
+import com.aoooa.adb.ui.i18n.DiagnosticsStrings
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.emptyFilePreview
+import com.aoooa.adb.ui.preview.TextFilePreview
+import com.aoooa.adb.ui.selection.VisibleSelection
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+<span class="nc" id="L33">internal fun SettingsLogListPage(store: DiagnosticLogStore, d: DiagnosticsStrings, onBack: () -&gt; Unit, onExport: (List&lt;File&gt;, Boolean) -&gt; Unit) {</span>
+<span class="nc" id="L34">    val ctx = LocalContext.current</span>
+<span class="nc" id="L35">    val scope = rememberCoroutineScope()</span>
+<span class="nc" id="L36">    var files by remember { mutableStateOf(emptyList&lt;File&gt;()) }</span>
+<span class="nc" id="L37">    var revision by remember { mutableIntStateOf(0) }</span>
+<span class="nc" id="L38">    var editing by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L39">    var menu by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L40">    var confirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L41">    var selected by remember { mutableStateOf(emptySet&lt;File&gt;()) }</span>
+<span class="nc" id="L42">    var preview by remember { mutableStateOf&lt;Triple&lt;File, String, Boolean&gt;?&gt;(null) }</span>
+<span class="nc" id="L43">    fun exitEdit() { editing = false; selected = emptySet() }</span>
+<span class="nc" id="L44">    BackHandler(enabled = editing) { exitEdit() }</span>
+<span class="nc" id="L45">    LaunchedEffect(revision) {</span>
+<span class="nc" id="L46">        val refreshed = withContext(Dispatchers.IO) { store.list() }</span>
+<span class="nc" id="L47">        selected = VisibleSelection.retainVisible(refreshed, selected)</span>
+<span class="nc" id="L48">        files = refreshed</span>
+<span class="nc" id="L49">    }</span>
+<span class="nc" id="L50">    Column(Modifier.fillMaxSize().padding(12.dp)) {</span>
+<span class="nc" id="L51">        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc bnc" id="L52" title="All 6 branches missed.">            TextButton(onClick = { if (editing) exitEdit() else onBack() }) { Text(if (editing) d.cancel else d.back) }</span>
+<span class="nc" id="L53">            Text(d.list, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L54">            Box { IconButton(onClick = { menu = true }) { Icon(Icons.Filled.Menu, d.edit) }; DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { DropdownMenuItem(text = { Text(d.edit) }, onClick = { editing = true; menu = false }) } }</span>
+<span class="nc" id="L55">        }</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">        if (editing) Row {</span>
+<span class="nc" id="L57">            TextButton(onClick = { selected = VisibleSelection.toggle(files, selected) }) { Text(d.selectAll) }</span>
+<span class="nc bnc" id="L58" title="All 4 branches missed.">            TextButton(enabled = selected.isNotEmpty(), onClick = { onExport(files.filter { it in selected }, true) }) { Text(d.export) }</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">            TextButton(enabled = selected.isNotEmpty(), onClick = { confirm = true }) { Text(d.delete) }</span>
+<span class="nc" id="L60">        }</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        if (files.isEmpty()) Text(d.empty)</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        LazyColumn { items(files, key = { it.absolutePath }) { f -&gt;</span>
+<span class="nc" id="L63">            Row(Modifier.fillMaxWidth().clickable {</span>
+<span class="nc bnc" id="L64" title="All 4 branches missed.">                if (editing) selected = if (f in selected) selected - f else selected + f</span>
+<span class="nc" id="L65">                else scope.launch {</span>
+<span class="nc" id="L66">                    try { val result = withContext(Dispatchers.IO) { store.preview(f.absolutePath) }; preview = Triple(f, result.first, result.second) }</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Toast.makeText(ctx, d.failed, Toast.LENGTH_SHORT).show(); revision++ }</span>
+<span class="nc" id="L68">                }</span>
+<span class="nc" id="L69">            }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L70">                if (editing) Checkbox(checked = f in selected, onCheckedChange = null)</span>
+<span class="nc" id="L71">                Column { Text(f.name); Text(listOfNotNull(AdbManager.formatFileSize(f.length()), d.active.takeIf { f == AdbManager.getLogFile() }).joinToString(&quot; · &quot;), style = MaterialTheme.typography.bodySmall) }</span>
+<span class="nc" id="L72">            }</span>
+<span class="nc" id="L73">        } }</span>
+<span class="nc" id="L74">    }</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">    if (confirm) {</span>
+<span class="nc" id="L76">        val skip = selected.count { it == AdbManager.getLogFile() }</span>
+<span class="nc" id="L77">        AlertDialog(onDismissRequest = { confirm = false }, text = { Text(d.confirm(selected.size - skip, skip)) }, confirmButton = { TextButton(onClick = {</span>
+<span class="nc" id="L78">            confirm = false; val targets = selected.toList(); exitEdit()</span>
+<span class="nc bnc" id="L79" title="All 4 branches missed.">            scope.launch { val n = withContext(Dispatchers.IO) { targets.count { f -&gt; runCatching { AdbManager.deleteHistoricalLog(store.resolve(f.absolutePath)) }.getOrDefault(false) } }; Toast.makeText(ctx, d.removed(n, targets.size - n), Toast.LENGTH_SHORT).show(); revision++ }</span>
+<span class="nc" id="L80">        }) { Text(d.delete) } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text(d.cancel) } })</span>
+    }
+<span class="nc bnc" id="L82" title="All 6 branches missed.">    preview?.let { (file, text, partial) -&gt; TextFilePreview(file.name, text, d.copy, d.cancel, emptyLabel = I18n.current.emptyFilePreview, onCopy = { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(file.name, text)) }, onClose = { preview = null }, exportLabel = d.export, onExport = { onExport(listOf(file), false) }, notice = if (partial) d.truncated else null) }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

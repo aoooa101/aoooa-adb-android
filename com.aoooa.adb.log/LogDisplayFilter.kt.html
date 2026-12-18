@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogDisplayFilter.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.log</a> &gt; <span class="el_source">LogDisplayFilter.kt</span></div><h1>LogDisplayFilter.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.log
+
+internal object LogDisplayFilter {
+<span class="fc" id="L4">    private val searchRegexCache = SearchRegexCache()</span>
+
+    fun matches(item: LogLine, levelEnabled: Boolean, type: LogTypeFilter, asRegex: Boolean,
+        tagInclude: String, tagExclude: String, keywordInclude: String, keywordExclude: String, query: String): Boolean {
+        // 1) 级别多选
+<span class="pc bpc" id="L9" title="6 of 10 branches missed.">        if (item.level.isNotBlank() &amp;&amp; item.time.isNotBlank() &amp;&amp; !levelEnabled) {</span>
+<span class="nc" id="L10">            return false</span>
+        }
+
+        // 2) 类型快筛
+<span class="pc bpc" id="L14" title="3 of 5 branches missed.">        when (type) {</span>
+<span class="fc" id="L15">            LogTypeFilter.ALL -&gt; Unit</span>
+            LogTypeFilter.ERRORS -&gt; {
+<span class="pc bpc" id="L17" title="2 of 4 branches missed.">                if (item.kind != LogKind.ERROR &amp;&amp; item.kind != LogKind.CRASH &amp;&amp;</span>
+<span class="pc bpc" id="L18" title="2 of 4 branches missed.">                    item.kind != LogKind.STACK &amp;&amp; item.kind != LogKind.ANR &amp;&amp;</span>
+<span class="pc bpc" id="L19" title="2 of 8 branches missed.">                    !item.level.uppercase().let { it == &quot;E&quot; || it == &quot;F&quot; || it == &quot;W&quot; }</span>
+<span class="fc" id="L20">                ) return false</span>
+            }
+            LogTypeFilter.CRASH_STACK -&gt; {
+<span class="nc bnc" id="L23" title="All 4 branches missed.">                if (item.kind != LogKind.CRASH &amp;&amp; item.kind != LogKind.STACK) return false</span>
+            }
+            LogTypeFilter.ANR -&gt; {
+<span class="nc bnc" id="L26" title="All 2 branches missed.">                if (item.kind != LogKind.ANR) return false</span>
+            }
+            LogTypeFilter.SYSTEM -&gt; {
+<span class="nc bnc" id="L29" title="All 4 branches missed.">                if (item.kind != LogKind.SYSTEM &amp;&amp; !LogParser.reSystemTags.any { item.tag.equals(it, true) }) return false</span>
+            }
+        }
+
+<span class="fc" id="L33">        val tagText = item.tag</span>
+<span class="fc" id="L34">        val full = item.raw</span>
+
+        // 3) Tag 包含 / 排除
+<span class="pc bpc" id="L37" title="6 of 8 branches missed.">        if (tagInclude.isNotBlank() &amp;&amp; !LogRules.matchText(tagText.ifBlank { full }, tagInclude, asRegex)) {</span>
+<span class="nc" id="L38">            return false</span>
+        }
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">        if (LogRules.matchExclude(tagText.ifBlank { full }, tagExclude, asRegex)) {</span>
+<span class="nc" id="L41">            return false</span>
+        }
+
+        // 4) 关键词包含 / 排除
+<span class="pc bpc" id="L45" title="4 of 6 branches missed.">        if (keywordInclude.isNotBlank() &amp;&amp; !LogRules.matchText(full, keywordInclude, asRegex)) {</span>
+<span class="nc" id="L46">            return false</span>
+        }
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">        if (LogRules.matchExclude(full, keywordExclude, asRegex)) {</span>
+<span class="nc" id="L49">            return false</span>
+        }
+
+        // 5) 搜索框
+<span class="fc" id="L53">        val q = query.trim()</span>
+<span class="pc bpc" id="L54" title="2 of 4 branches missed.">        if (q.isNotEmpty()) {</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">            val ok = if (asRegex) {</span>
+                // 搜索结果正则按关键词缓存：逐行编译会在日志量大时造成明显卡顿
+<span class="nc" id="L57">                val regex = searchRegexCache.getOrCompile(q)</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                if (regex != null) regex.containsMatchIn(full) else full.contains(q, ignoreCase = true)</span>
+            } else {
+<span class="nc" id="L60">                full.contains(q, ignoreCase = true)</span>
+            }
+<span class="nc bnc" id="L62" title="All 2 branches missed.">            if (!ok) return false</span>
+        }
+<span class="fc" id="L64">        return true</span>
+    }
+
+<span class="fc" id="L67">    private class SearchRegexCache {</span>
+<span class="fc" id="L68">        private var key: String = &quot;&quot;</span>
+        private var regex: Regex? = null
+<span class="fc" id="L70">        private var reportedKey: String = &quot;&quot;</span>
+
+        @Synchronized
+        fun getOrCompile(keyword: String): Regex? {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">            if (keyword == key) return regex</span>
+<span class="nc" id="L75">            key = keyword</span>
+<span class="nc" id="L76">            regex = try {</span>
+<span class="nc" id="L77">                Regex(keyword, RegexOption.IGNORE_CASE)</span>
+<span class="nc" id="L78">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">                if (reportedKey != keyword) {</span>
+<span class="nc" id="L80">                    reportedKey = keyword</span>
+<span class="nc" id="L81">                    com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="nc" id="L82">                        &quot;[LogManager] 搜索词不是合法正则，已按普通文本匹配: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+                    )
+                }
+<span class="nc" id="L85">                null</span>
+            }
+<span class="nc" id="L87">            return regex</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MainActivity.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb</a> &gt; <span class="el_source">MainActivity.kt</span></div><h1>MainActivity.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.aoooa.adb.pairing.PairingService
+import com.aoooa.adb.ui.AoooaAdbApp
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.util.UpdateChecker
+
+/**
+ * aoooa-adb 应用主入口。
+ * 基于 Jetpack Compose 构建。
+ */
+<span class="fc" id="L28">class MainActivity : AppCompatActivity() {</span>
+
+    private lateinit var usbManager: UsbManager
+
+    companion object {
+        const val USB_PERMISSION = &quot;com.aoooa.adb.USB_PERMISSION&quot;
+
+        /** 初始化任务执行器：应用内单例，避免每次 onCreate 新建线程池。 */
+        private val initExecutor: java.util.concurrent.ExecutorService =
+<span class="fc" id="L37">            java.util.concurrent.Executors.newSingleThreadExecutor { r -&gt;</span>
+<span class="fc" id="L38">                Thread(r, &quot;app-init&quot;).apply { isDaemon = true }</span>
+            }
+    }
+
+<span class="fc" id="L42">    private val notificationPermissionLauncher = registerForActivityResult(</span>
+<span class="fc" id="L43">        ActivityResultContracts.RequestPermission()</span>
+    ) { isGranted -&gt;
+<span class="nc bnc" id="L45" title="All 2 branches missed.">        if (isGranted) {</span>
+<span class="nc" id="L46">            AdbManager.log(I18n.current.logNotifSearching)</span>
+<span class="nc" id="L47">            startPairingServiceAndOpenSettings()</span>
+        } else {
+<span class="nc" id="L49">            AdbManager.log(I18n.current.logNotifDenied)</span>
+<span class="nc" id="L50">            openDevelopmentSettings()</span>
+        }
+<span class="nc" id="L52">    }</span>
+
+<span class="fc" id="L54">    private val usbReceiver = object : BroadcastReceiver() {</span>
+        override fun onReceive(context: Context, intent: Intent) {
+<span class="nc bnc" id="L56" title="All 2 branches missed.">            if (intent.action != USB_PERMISSION) return</span>
+<span class="nc" id="L57">            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">            val device = if (Build.VERSION.SDK_INT &gt;= 33) {</span>
+<span class="nc" id="L59">                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)</span>
+            } else {
+                @Suppress(&quot;DEPRECATION&quot;)
+<span class="nc" id="L62">                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)</span>
+            }
+<span class="nc bnc" id="L64" title="All 8 branches missed.">            if ((granted || (device != null &amp;&amp; usbManager.hasPermission(device))) &amp;&amp; device != null) {</span>
+<span class="nc" id="L65">                AdbManager.log(I18n.current.logUsbPermGranted)</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                if (isFastbootDevice(device)) {</span>
+<span class="nc" id="L67">                    AdbManager.connectFastboot(this@MainActivity, device)</span>
+                } else {
+<span class="nc" id="L69">                    AdbManager.connectUsb(this@MainActivity, device)</span>
+                }
+            } else {
+<span class="nc" id="L72">                AdbManager.log(I18n.current.logUsbPermDenied)</span>
+            }
+<span class="nc" id="L74">        }</span>
+    }
+
+<span class="fc" id="L77">    private val usbDetachReceiver = object : BroadcastReceiver() {</span>
+        override fun onReceive(context: Context, intent: Intent) {
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            if (intent.action != UsbManager.ACTION_USB_DEVICE_DETACHED) return</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            val device = if (Build.VERSION.SDK_INT &gt;= 33) {</span>
+<span class="nc" id="L81">                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)</span>
+            } else {
+                @Suppress(&quot;DEPRECATION&quot;)
+<span class="nc" id="L84">                intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)</span>
+            }
+            // 广播回调抛出异常会导致进程崩溃，异常统一转交调试日志
+<span class="nc" id="L87">            try {</span>
+<span class="nc" id="L88">                AdbManager.onUsbDeviceDetached(device)</span>
+<span class="nc" id="L89">            } catch (e: Exception) {</span>
+<span class="nc" id="L90">                AdbManager.debugLog(&quot;USB 拔出广播处理异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+<span class="nc" id="L92">        }</span>
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+<span class="fc" id="L96">        super.onCreate(savedInstanceState)</span>
+<span class="fc" id="L97">        usbManager = getSystemService(Context.USB_SERVICE) as UsbManager</span>
+<span class="fc" id="L98">        Prefs.init(this)</span>
+<span class="fc" id="L99">        com.aoooa.adb.shizuku.ShizukuManager.init()</span>
+<span class="fc" id="L100">        com.aoooa.adb.log.LogManager.init()</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (com.aoooa.adb.adb.proxy.ProxyPreferences.enabled(this)) {</span>
+<span class="nc" id="L102">            com.aoooa.adb.adb.AdbServerProxy.start(</span>
+<span class="nc" id="L103">                com.aoooa.adb.adb.proxy.ProxyPreferences.port(this),</span>
+<span class="nc" id="L104">                allowLan = com.aoooa.adb.adb.proxy.ProxyPreferences.allowLan(this)</span>
+            )
+        }
+        // 异步初始化文件日志、预热 ADB 认证密钥并清理更新缓存，避免主线程磁盘 IO 阻塞 Compose 首帧绘制
+<span class="fc" id="L108">        initExecutor.execute {</span>
+<span class="fc" id="L109">            AdbManager.initFileLog(this@MainActivity)</span>
+<span class="fc" id="L110">            UpdateChecker.cleanUpdateCache(this@MainActivity)</span>
+<span class="fc" id="L111">        }</span>
+        // ADB 认证密钥为首次连接时才惰性生成的 RSA-2048，单独线程预热可缩短首次连接等待
+<span class="fc" id="L113">        initExecutor.execute {</span>
+<span class="fc" id="L114">            try {</span>
+<span class="fc" id="L115">                com.aoooa.adb.adb.AdbCrypto(applicationContext).keyPair</span>
+<span class="nc" id="L116">            } catch (e: Exception) {</span>
+<span class="nc" id="L117">                AdbManager.debugLog(&quot;ADB 密钥预热失败（首次连接时重新生成）: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+<span class="fc" id="L119">        }</span>
+<span class="fc" id="L120">        ContextCompat.registerReceiver(</span>
+<span class="fc" id="L121">            this,</span>
+<span class="fc" id="L122">            usbReceiver,</span>
+<span class="fc" id="L123">            IntentFilter(USB_PERMISSION),</span>
+<span class="fc" id="L124">            ContextCompat.RECEIVER_NOT_EXPORTED</span>
+        )
+        // USB 插拔为系统受保护广播，仅系统可发送，注册时需显式声明导出标志
+<span class="fc" id="L127">        ContextCompat.registerReceiver(</span>
+<span class="fc" id="L128">            this,</span>
+<span class="fc" id="L129">            usbDetachReceiver,</span>
+<span class="fc" id="L130">            IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED),</span>
+<span class="fc" id="L131">            ContextCompat.RECEIVER_EXPORTED</span>
+        )
+
+        // 若此前已开启 MCP 服务，则在后台初始化启动
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (Prefs.mcpEnabled) {</span>
+<span class="nc" id="L136">            com.aoooa.adb.mcp.AdbMcpServer.start(this)</span>
+        }
+
+<span class="fc" id="L139">        setContent {</span>
+<span class="fc" id="L140">            AoooaAdbApp(</span>
+<span class="pc" id="L141">                onConnectUsb = { requestUsbPermission() },</span>
+<span class="pc" id="L142">                onConnectFastboot = { requestFastbootPermission() },</span>
+<span class="pc" id="L143">                onSelfPairing = { startSelfPairingFlow() },</span>
+            )
+        }
+
+<span class="fc" id="L147">        handleUsbAttach(intent)</span>
+<span class="fc" id="L148">    }</span>
+
+    /**
+     * 用户点击「自己调试自己」：
+     * 1. 检查 Android 13+ 通知权限，没有则申请
+     * 2. 启动 PairingService（通知栏显示搜索状态）
+     * 3. 自动跳转到系统开发者选项
+     */
+    fun startSelfPairingFlow() {
+<span class="nc bnc" id="L157" title="All 2 branches missed.">        if (Build.VERSION.SDK_INT &gt;= 33) {</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">            val hasPermission = ContextCompat.checkSelfPermission(</span>
+<span class="nc" id="L159">                this,</span>
+<span class="nc" id="L160">                Manifest.permission.POST_NOTIFICATIONS</span>
+            ) == PackageManager.PERMISSION_GRANTED
+<span class="nc bnc" id="L162" title="All 2 branches missed.">            if (!hasPermission) {</span>
+<span class="nc" id="L163">                AdbManager.log(I18n.current.logNotifSearching)</span>
+<span class="nc" id="L164">                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)</span>
+<span class="nc" id="L165">                return</span>
+            }
+        }
+<span class="nc" id="L168">        startPairingServiceAndOpenSettings()</span>
+<span class="nc" id="L169">    }</span>
+
+    private fun startPairingServiceAndOpenSettings() {
+<span class="nc" id="L172">        PairingService.start(this)</span>
+<span class="nc" id="L173">        AdbManager.log(I18n.current.logNotifSearching)</span>
+<span class="nc" id="L174">        openDevelopmentSettings()</span>
+<span class="nc" id="L175">    }</span>
+
+    private fun openDevelopmentSettings() {
+<span class="nc" id="L178">        try {</span>
+<span class="nc" id="L179">            val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)</span>
+<span class="nc" id="L180">            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L181">            startActivity(intent)</span>
+<span class="nc" id="L182">        } catch (e: Exception) {</span>
+<span class="nc" id="L183">            AdbManager.debugLog(&quot;无法直接打开开发者选项: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L185">    }</span>
+
+    override fun onNewIntent(intent: Intent) {
+<span class="nc" id="L188">        super.onNewIntent(intent)</span>
+<span class="nc" id="L189">        setIntent(intent)</span>
+<span class="nc" id="L190">        handleUsbAttach(intent)</span>
+<span class="nc" id="L191">    }</span>
+
+    private fun handleUsbAttach(intent: Intent?) {
+<span class="pc bpc" id="L194" title="2 of 4 branches missed.">        if (intent == null || intent.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return</span>
+<span class="nc bnc" id="L195" title="All 4 branches missed.">        val device = if (Build.VERSION.SDK_INT &gt;= 33) {</span>
+<span class="nc" id="L196">            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)</span>
+        } else {
+            @Suppress(&quot;DEPRECATION&quot;)
+<span class="nc" id="L199">            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)</span>
+<span class="nc" id="L200">        } ?: return</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">        if (usbManager.hasPermission(device)) {</span>
+<span class="nc" id="L202">            AdbManager.log(I18n.current.logDetectedUsbDevice)</span>
+<span class="nc" id="L203">            AdbManager.connectUsb(this, device)</span>
+        } else {
+<span class="nc" id="L205">            AdbManager.log(I18n.current.logRequestingUsbPerm)</span>
+<span class="nc" id="L206">            requestPermissionFor(device)</span>
+        }
+<span class="nc" id="L208">    }</span>
+
+    private fun requestUsbPermission() {
+<span class="nc" id="L211">        val device = usbManager.deviceList.values.firstOrNull { isAdbDevice(it) }</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">        if (device == null) {</span>
+<span class="nc" id="L213">            AdbManager.log(I18n.current.logNoAdbDevice)</span>
+<span class="nc" id="L214">            return</span>
+        }
+<span class="nc bnc" id="L216" title="All 2 branches missed.">        if (usbManager.hasPermission(device)) {</span>
+<span class="nc" id="L217">            AdbManager.log(I18n.current.logDetectedUsbDevice)</span>
+<span class="nc" id="L218">            AdbManager.connectUsb(this, device)</span>
+        } else {
+<span class="nc" id="L220">            AdbManager.log(I18n.current.logRequestingUsbPerm)</span>
+<span class="nc" id="L221">            requestPermissionFor(device)</span>
+        }
+<span class="nc" id="L223">    }</span>
+
+    private fun requestPermissionFor(device: UsbDevice) {
+        // UsbManager 在发送回调时填入设备和授权结果；Android 12 起需显式声明可变。
+<span class="nc bnc" id="L227" title="All 2 branches missed.">        val flags = if (Build.VERSION.SDK_INT &gt;= 31) {</span>
+<span class="nc" id="L228">            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE</span>
+        } else {
+<span class="nc" id="L230">            PendingIntent.FLAG_UPDATE_CURRENT</span>
+        }
+<span class="nc" id="L232">        val pi = PendingIntent.getBroadcast(</span>
+<span class="nc" id="L233">            this, 0, Intent(USB_PERMISSION).setPackage(packageName),</span>
+<span class="nc" id="L234">            flags</span>
+        )
+<span class="nc" id="L236">        usbManager.requestPermission(device, pi)</span>
+<span class="nc" id="L237">    }</span>
+
+    private fun isAdbDevice(dev: UsbDevice): Boolean {
+<span class="nc bnc" id="L240" title="All 2 branches missed.">        for (i in 0 until dev.interfaceCount) {</span>
+<span class="nc" id="L241">            val iface = dev.getInterface(i)</span>
+<span class="nc bnc" id="L242" title="All 6 branches missed.">            if (iface.interfaceClass == 0xFF &amp;&amp; iface.interfaceSubclass == 0x42 &amp;&amp; iface.interfaceProtocol == 0x01) {</span>
+<span class="nc" id="L243">                return true</span>
+            }
+        }
+<span class="nc" id="L246">        return false</span>
+    }
+
+    private fun isFastbootDevice(dev: UsbDevice): Boolean {
+<span class="nc bnc" id="L250" title="All 2 branches missed.">        for (i in 0 until dev.interfaceCount) {</span>
+<span class="nc" id="L251">            val iface = dev.getInterface(i)</span>
+            // 1. 标准 Fastboot (255/66/3)，对齐 AOSP fastboot.cpp match_fastboot_with_serial()
+<span class="nc bnc" id="L253" title="All 6 branches missed.">            if (iface.interfaceClass == 0xFF &amp;&amp; iface.interfaceSubclass == 0x42 &amp;&amp; iface.interfaceProtocol == 0x03) return true</span>
+            // 2. 厂商非标变体兜底 (255/66/*，排除 ADB protocol=1) 且须含 Bulk IN/OUT，
+            //    与 FastbootClient.connect() 的接口选择完全一致（不再对任意 0xFF bulk 接口兜底）
+<span class="nc bnc" id="L256" title="All 4 branches missed.">            if (iface.interfaceClass == 0xFF &amp;&amp; iface.interfaceSubclass == 0x42 &amp;&amp;</span>
+<span class="nc bnc" id="L257" title="All 4 branches missed.">                iface.interfaceProtocol != 0x01 &amp;&amp; hasBulkInOut(iface)) return true</span>
+        }
+<span class="nc" id="L259">        return false</span>
+    }
+
+    private fun hasBulkInOut(iface: android.hardware.usb.UsbInterface): Boolean {
+<span class="nc" id="L263">        var hasIn = false</span>
+<span class="nc" id="L264">        var hasOut = false</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">        for (j in 0 until iface.endpointCount) {</span>
+<span class="nc" id="L266">            val ep = iface.getEndpoint(j)</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            if (ep.type == android.hardware.usb.UsbConstants.USB_ENDPOINT_XFER_BULK) {</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">                if (ep.direction == android.hardware.usb.UsbConstants.USB_DIR_IN) hasIn = true</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">                if (ep.direction == android.hardware.usb.UsbConstants.USB_DIR_OUT) hasOut = true</span>
+            }
+        }
+<span class="nc bnc" id="L272" title="All 4 branches missed.">        return hasIn &amp;&amp; hasOut</span>
+    }
+
+    private fun requestFastbootPermission() {
+<span class="nc" id="L276">        val allDevs = usbManager.deviceList.values.toList()</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        if (allDevs.isEmpty()) {</span>
+<span class="nc" id="L278">            AdbManager.log(I18n.current.logNoUsbDeviceFound)</span>
+<span class="nc" id="L279">            return</span>
+        }
+
+<span class="nc" id="L282">        val device = allDevs.firstOrNull { isFastbootDevice(it) }</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">        if (device == null) {</span>
+<span class="nc" id="L284">            AdbManager.log(I18n.current.logNoFastbootDeviceFound)</span>
+<span class="nc" id="L285">            return</span>
+        }
+<span class="nc" id="L287">        AdbManager.log(</span>
+<span class="nc" id="L288">            String.format(</span>
+<span class="nc" id="L289">                I18n.current.logFastbootPreparing,</span>
+<span class="nc" id="L290">                device.vendorId.toString(16),</span>
+<span class="nc" id="L291">                device.productId.toString(16),</span>
+<span class="nc" id="L292">                device.interfaceCount</span>
+            )
+        )
+<span class="nc bnc" id="L295" title="All 2 branches missed.">        if (usbManager.hasPermission(device)) {</span>
+<span class="nc" id="L296">            AdbManager.log(I18n.current.logFastbootPermGranted)</span>
+<span class="nc" id="L297">            AdbManager.connectFastboot(this, device)</span>
+        } else {
+<span class="nc" id="L299">            AdbManager.log(I18n.current.logRequestingUsbPerm)</span>
+<span class="nc" id="L300">            requestPermissionFor(device)</span>
+        }
+<span class="nc" id="L302">    }</span>
+
+    override fun onResume() {
+<span class="fc" id="L305">        super.onResume()</span>
+<span class="fc" id="L306">        com.aoooa.adb.shizuku.ShizukuManager.checkStatus()</span>
+<span class="fc" id="L307">    }</span>
+
+    override fun onDestroy() {
+<span class="fc" id="L310">        com.aoooa.adb.adb.AdbServerProxy.stop()</span>
+<span class="fc" id="L311">        AdbManager.disconnect()</span>
+<span class="fc" id="L312">        com.aoooa.adb.mcp.AdbMcpServer.stop()</span>
+<span class="pc" id="L313">        runCatching { unregisterReceiver(usbReceiver) }</span>
+<span class="pc" id="L314">        runCatching { unregisterReceiver(usbDetachReceiver) }</span>
+<span class="fc" id="L315">        super.onDestroy()</span>
+<span class="fc" id="L316">    }</span>
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

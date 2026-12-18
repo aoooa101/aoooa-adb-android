@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommandUserService.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.shizuku</a> &gt; <span class="el_source">CommandUserService.kt</span></div><h1>CommandUserService.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.shizuku
+
+import android.os.ParcelFileDescriptor
+import androidx.annotation.Keep
+import java.util.concurrent.ConcurrentHashMap
+
+/** 在 Shizuku 特权进程中执行命令并通过管道返回合并输出。 */
+<span class="fc" id="L8">@Keep</span>
+class CommandUserService : ICommandService.Stub() {
+<span class="fc" id="L10">    private data class Command(val process: Process, val output: ParcelFileDescriptor)</span>
+<span class="fc" id="L11">    private val commands = ConcurrentHashMap&lt;String, Command&gt;()</span>
+
+    override fun start(command: Array&lt;out String&gt;, token: String): ParcelFileDescriptor {
+<span class="pc bpc" id="L14" title="5 of 10 branches missed.">        require(command.isNotEmpty() &amp;&amp; command.size &lt;= 128)</span>
+<span class="fc" id="L15">        val pipe = ParcelFileDescriptor.createPipe()</span>
+<span class="fc" id="L16">        try {</span>
+<span class="fc" id="L17">            val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()</span>
+<span class="fc" id="L18">            process.outputStream.close()</span>
+<span class="fc" id="L19">            val entry = Command(process, pipe[1])</span>
+<span class="pc bpc" id="L20" title="1 of 2 branches missed.">            commands.put(token, entry)?.let { previous -&gt;</span>
+<span class="nc" id="L21">                previous.process.destroy()</span>
+<span class="nc" id="L22">                runCatching { previous.output.close() }</span>
+            }
+<span class="fc" id="L24">            Thread({</span>
+<span class="fc" id="L25">                try {</span>
+<span class="fc" id="L26">                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { output -&gt;</span>
+<span class="fc" id="L27">                        process.inputStream.use { it.copyTo(output) }</span>
+                    }
+<span class="fc" id="L29">                    process.waitFor()</span>
+<span class="fc" id="L30">                } catch (_: Exception) {</span>
+<span class="fc" id="L31">                    process.destroy()</span>
+                } finally {
+<span class="fc" id="L33">                    commands.remove(token, entry)</span>
+<span class="fc" id="L34">                    process.destroy()</span>
+<span class="pc" id="L35">                    runCatching { pipe[1].close() }</span>
+                }
+<span class="fc" id="L37">            }, &quot;shizuku-command-output&quot;).apply { isDaemon = true; start() }</span>
+<span class="fc" id="L38">            return pipe[0]</span>
+<span class="nc" id="L39">        } catch (e: Exception) {</span>
+<span class="nc" id="L40">            pipe.forEach { runCatching { it.close() } }</span>
+<span class="nc" id="L41">            throw e</span>
+        }
+    }
+
+    override fun stop(token: String) {
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        commands.remove(token)?.let { entry -&gt;</span>
+<span class="fc" id="L47">            entry.process.destroy()</span>
+<span class="pc" id="L48">            runCatching { entry.output.close() }</span>
+        }
+<span class="fc" id="L50">    }</span>
+
+    override fun destroy() {
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        for (token in commands.keys) stop(token)</span>
+<span class="nc" id="L54">        kotlin.system.exitProcess(0)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

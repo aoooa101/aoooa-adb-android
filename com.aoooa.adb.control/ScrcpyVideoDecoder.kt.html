@@ -1,0 +1,498 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScrcpyVideoDecoder.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">ScrcpyVideoDecoder.kt</span></div><h1>ScrcpyVideoDecoder.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** H.264 Surface 解码：配置 SPS/PPS、有界输入队列及解码器候选回退。 */
+<span class="fc" id="L12">class ScrcpyVideoDecoder(</span>
+<span class="pc" id="L13">    private val onError: (String) -&gt; Unit = {},</span>
+<span class="pc" id="L14">    private val onFrame: () -&gt; Unit = {},</span>
+<span class="pc" id="L15">    private val diagnose: (String) -&gt; Unit = {},</span>
+<span class="pc" id="L16">    private val onSizeChanged: (Int, Int) -&gt; Unit = { _, _ -&gt; }</span>
+<span class="fc" id="L17">) {</span>
+<span class="fc" id="L18">    private val running = AtomicBoolean(false)</span>
+<span class="fc" id="L19">    @Volatile private var stats = VideoPipelineStats { android.os.SystemClock.elapsedRealtime() }</span>
+    private var codec: MediaCodec? = null
+    private var surface: Surface? = null
+<span class="fc" id="L22">    private val surfaceGeneration = java.util.concurrent.atomic.AtomicLong(0L)</span>
+    private var width: Int = 0
+    private var height: Int = 0
+    private var configured = false
+    private var recreateAfterMs = 0L
+    private var lastRecoveryLogAtMs = 0L
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+
+    @Volatile private var cachedConfig: ByteArray? = null
+    @Volatile private var cachedSps: ByteArray? = null
+    @Volatile private var cachedPps: ByteArray? = null
+<span class="fc" id="L34">    @Volatile private var needKeyFrame = true</span>
+
+<span class="fc" id="L36">    private val sync = Any()</span>
+<span class="fc" id="L37">    private val inputQueue = VideoFrameQueue()</span>
+    private var retryFrame: VideoFrameQueue.Frame? = null
+    private var skippedMissingConfig = 0L
+    private var skippedWaitingKey = 0L
+    private var deferredNotReady = 0L
+<span class="fc" id="L42">    private var codecOperation = &quot;idle&quot;</span>
+<span class="fc" id="L43">    private val drainOutput = object : Runnable {</span>
+        override fun run() {
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">            val owner = handler ?: return</span>
+<span class="pc bpc" id="L46" title="2 of 4 branches missed.">            if (!running.get() || android.os.Looper.myLooper() !== owner.looper) return</span>
+<span class="pc" id="L47">            synchronized(sync) {</span>
+<span class="pc bpc" id="L48" title="2 of 4 branches missed.">                if (!running.get() || handler !== owner) return</span>
+<span class="fc" id="L49">                try {</span>
+<span class="pc bpc" id="L50" title="8 of 10 branches missed.">                    inputQueue.setMediaEnabled(surface?.isValid == true &amp;&amp; width &gt; 0 &amp;&amp; height &gt; 0 &amp;&amp;</span>
+<span class="pc bnc" id="L51" title="All 2 branches missed.">                        android.os.SystemClock.elapsedRealtime() &gt;= recreateAfterMs)</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">                    codec?.let { drainOutputLocked(it) }</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">                    if (inputQueue.needsReset()) retryFrame = null</span>
+<span class="fc" id="L54">                    val retry = retryFrame</span>
+<span class="fc" id="L55">                    retryFrame = null</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">                    val next = if (retry == null) inputQueue.poll() else VideoFrameQueue.Next(retry, false)</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">                    if (next != null) {</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                        if (next.reset) {</span>
+<span class="nc" id="L59">                            diagnose(stats.beginRecovery(&quot;queue_overload&quot;))</span>
+<span class="nc" id="L60">                            retryFrame = null</span>
+<span class="nc" id="L61">                            needKeyFrame = true</span>
+<span class="nc" id="L62">                            releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L63">                            val now = android.os.SystemClock.elapsedRealtime()</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">                            if (now - lastRecoveryLogAtMs &gt;= 1_000L) {</span>
+<span class="nc" id="L65">                                lastRecoveryLogAtMs = now</span>
+<span class="nc" id="L66">                                diagnose(&quot;queue_overload recovery=key_boundary ${inputQueue.diagnostics()}&quot;)</span>
+                            }
+                        }
+<span class="nc" id="L69">                        val frame = next.frame</span>
+<span class="nc" id="L70">                        feedLocked(frame.config, frame.key, frame.data, frame.pts)</span>
+                    }
+<span class="nc" id="L72">                } catch (e: Exception) {</span>
+<span class="nc" id="L73">                    recoverCodecLocked(&quot;decoder_output&quot;, e)</span>
+                }
+<span class="fc" id="L75">            }</span>
+<span class="pc bpc" id="L76" title="2 of 4 branches missed.">            if (running.get() &amp;&amp; handler === owner) {</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">                stats.summary()?.let {</span>
+<span class="nc bnc" id="L78" title="All 6 branches missed.">                    diagnose(&quot;$it ${inputQueue.diagnostics()} decoderWaitingKey=$needKeyFrame surfaceValid=${surface?.isValid == true} configured=$configured retryHeld=${retryFrame != null} cooldownMs=${(recreateAfterMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)} skippedMissingConfig=$skippedMissingConfig skippedWaitingKey=$skippedWaitingKey deferredNotReady=$deferredNotReady&quot;)</span>
+<span class="nc" id="L79">                }</span>
+<span class="pc bpc" id="L80" title="2 of 4 branches missed.">                owner.postDelayed(this, if (retryFrame == null &amp;&amp; inputQueue.hasConsumableFrames()) 0L else 5L)</span>
+            }
+<span class="fc" id="L82">        }</span>
+    }
+
+    fun attachSurface(surface: Surface?) {
+<span class="fc" id="L86">        val generation = surfaceGeneration.incrementAndGet()</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (surface == null) {</span>
+<span class="fc" id="L88">            val startedAt = android.os.SystemClock.elapsedRealtime()</span>
+<span class="pc" id="L89">            synchronized(sync) {</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">                if (surfaceGeneration.get() != generation) return</span>
+<span class="fc" id="L91">                this.surface = null</span>
+<span class="fc" id="L92">                inputQueue.setMediaEnabled(false)</span>
+<span class="pc bpc" id="L93" title="3 of 4 branches missed.">                if (codec != null &amp;&amp; running.get()) {</span>
+<span class="nc" id="L94">                    diagnose(stats.beginRecovery(&quot;surface_destroyed&quot;))</span>
+                }
+<span class="fc" id="L96">                releaseCodecLocked(keepSize = true)</span>
+<span class="fc" id="L97">                needKeyFrame = true</span>
+<span class="fc" id="L98">            }</span>
+<span class="fc" id="L99">            diagnose(&quot;surface_detached elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}&quot;)</span>
+<span class="fc" id="L100">            return</span>
+        }
+<span class="nc" id="L102">        val h = handler</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        if (h == null) {</span>
+<span class="nc" id="L104">            synchronized(sync) {</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">                if (surfaceGeneration.get() == generation) this.surface = surface</span>
+<span class="nc" id="L106">            }</span>
+<span class="nc" id="L107">            return</span>
+        }
+<span class="nc" id="L109">        h.post {</span>
+<span class="nc" id="L110">            synchronized(sync) {</span>
+<span class="nc bnc" id="L111" title="All 4 branches missed.">                if (surfaceGeneration.get() != generation || handler !== h) return@synchronized</span>
+<span class="nc" id="L112">                val old = this.surface</span>
+<span class="nc" id="L113">                this.surface = surface</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">                if (old === surface) return@synchronized</span>
+
+<span class="nc bnc" id="L116" title="All 4 branches missed.">                if (surface != null &amp;&amp; surface.isValid) {</span>
+<span class="nc bnc" id="L117" title="All 4 branches missed.">                    if (configured &amp;&amp; codec != null) {</span>
+<span class="nc" id="L118">                        try {</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">                            codec?.setOutputSurface(surface)</span>
+<span class="nc" id="L120">                            return@synchronized // 输出 Surface 已切换，保留当前解码状态。</span>
+<span class="nc" id="L121">                        } catch (e: Exception) {</span>
+<span class="nc" id="L122">                            onError(&quot;setOutputSurface_fallback:${e.javaClass.simpleName}:${e.message}&quot;)</span>
+                        }
+                    }
+<span class="nc bnc" id="L125" title="All 4 branches missed.">                    if (width &gt; 0 &amp;&amp; height &gt; 0) {</span>
+<span class="nc" id="L126">                        tryRecreateLocked(force = true)</span>
+                    }
+                }
+<span class="nc" id="L129">            }</span>
+<span class="nc" id="L130">        }</span>
+<span class="nc" id="L131">    }</span>
+
+    fun updateSize(w: Int, h: Int) {
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (!ScrcpyProtocol.isPlausibleVideoSize(w, h)) return</span>
+<span class="nc" id="L135">        val hnd = handler</span>
+<span class="nc" id="L136">        val task = {</span>
+<span class="nc" id="L137">            synchronized(sync) {</span>
+<span class="nc bnc" id="L138" title="All 6 branches missed.">                if (width == w &amp;&amp; height == h &amp;&amp; configured) return@synchronized</span>
+<span class="nc" id="L139">                width = w</span>
+<span class="nc" id="L140">                height = h</span>
+<span class="nc" id="L141">                tryRecreateLocked(force = true)</span>
+<span class="nc" id="L142">            }</span>
+<span class="nc" id="L143">        }</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">        if (hnd != null) hnd.post(task) else task()</span>
+<span class="nc" id="L145">    }</span>
+
+    fun start() {
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        if (!running.compareAndSet(false, true)) return</span>
+<span class="fc" id="L149">        stats = VideoPipelineStats { android.os.SystemClock.elapsedRealtime() }</span>
+<span class="fc" id="L150">        needKeyFrame = true</span>
+<span class="fc" id="L151">        inputQueue.setMediaEnabled(false)</span>
+<span class="fc" id="L152">        skippedMissingConfig = 0L</span>
+<span class="fc" id="L153">        skippedWaitingKey = 0L</span>
+<span class="fc" id="L154">        deferredNotReady = 0L</span>
+<span class="fc" id="L155">        codecOperation = &quot;idle&quot;</span>
+<span class="fc" id="L156">        val t = HandlerThread(&quot;scrcpy-decoder&quot;).also { it.start() }</span>
+<span class="fc" id="L157">        thread = t</span>
+<span class="fc" id="L158">        handler = Handler(t.looper)</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        handler?.post(drainOutput)</span>
+<span class="fc" id="L160">    }</span>
+
+    fun stop() {
+<span class="fc" id="L163">        running.set(false)</span>
+<span class="fc" id="L164">        val oldHandler = handler</span>
+<span class="fc" id="L165">        val oldThread = thread</span>
+<span class="fc" id="L166">        handler = null</span>
+<span class="fc" id="L167">        thread = null</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        oldHandler?.removeCallbacksAndMessages(null)</span>
+<span class="fc" id="L169">        synchronized(sync) {</span>
+<span class="fc" id="L170">            surfaceGeneration.incrementAndGet()</span>
+<span class="fc" id="L171">            surface = null</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">            stats.stop()?.let(diagnose)</span>
+<span class="fc" id="L173">            inputQueue.clear()</span>
+<span class="fc" id="L174">            retryFrame = null</span>
+<span class="fc" id="L175">            releaseCodecLocked(keepSize = false)</span>
+<span class="fc" id="L176">            width = 0</span>
+<span class="fc" id="L177">            height = 0</span>
+<span class="fc" id="L178">            cachedConfig = null</span>
+<span class="fc" id="L179">            cachedSps = null</span>
+<span class="fc" id="L180">            cachedPps = null</span>
+<span class="fc" id="L181">            recreateAfterMs = 0L</span>
+<span class="fc" id="L182">            lastRecoveryLogAtMs = 0L</span>
+<span class="fc" id="L183">            needKeyFrame = true</span>
+<span class="fc" id="L184">        }</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        oldThread?.quitSafely()</span>
+<span class="fc" id="L186">    }</span>
+
+    fun feed(isConfig: Boolean, isKey: Boolean, data: ByteArray, ptsUs: Long) {
+<span class="nc bnc" id="L189" title="All 6 branches missed.">        if (!running.get() || data.isEmpty()) return</span>
+<span class="nc" id="L190">        stats.receive(data.size, isKey)</span>
+<span class="nc" id="L191">        inputQueue.offer(VideoFrameQueue.Frame(isConfig, isKey, data.copyOf(), ptsUs))</span>
+<span class="nc" id="L192">    }</span>
+
+<span class="nc" id="L194">    private fun tryRecreateLocked(force: Boolean = false) {</span>
+<span class="nc" id="L195">        val s = surface</span>
+<span class="nc bnc" id="L196" title="All 8 branches missed.">        if (s == null || !s.isValid || width &lt;= 0 || height &lt;= 0) {</span>
+<span class="nc" id="L197">            releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L198">            return</span>
+        }
+<span class="nc bnc" id="L200" title="All 6 branches missed.">        if (!force &amp;&amp; configured &amp;&amp; codec != null) return</span>
+
+        // 还没拿到 SPS/PPS 时先不硬配，等 config 包
+<span class="nc bnc" id="L203" title="All 4 branches missed.">        if (cachedSps == null &amp;&amp; cachedConfig == null) {</span>
+<span class="nc" id="L204">            releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L205">            return</span>
+        }
+
+<span class="nc bnc" id="L208" title="All 2 branches missed.">        if (android.os.SystemClock.elapsedRealtime() &lt; recreateAfterMs) return</span>
+<span class="nc" id="L209">        releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L210">        try {</span>
+<span class="nc" id="L211">            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)</span>
+<span class="nc" id="L212">            format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 3 * 1024 * 1024)</span>
+<span class="nc" id="L213">            val sps = cachedSps</span>
+<span class="nc" id="L214">            val pps = cachedPps</span>
+<span class="nc bnc" id="L215" title="All 4 branches missed.">            if (sps != null &amp;&amp; pps != null) {</span>
+                // H.264 使用 csd-0=SPS、csd-1=PPS 参数配置（高通/三星/MTK 规范）
+<span class="nc" id="L217">                format.setByteBuffer(&quot;csd-0&quot;, ByteBuffer.wrap(sps))</span>
+<span class="nc" id="L218">                format.setByteBuffer(&quot;csd-1&quot;, ByteBuffer.wrap(pps))</span>
+            } else {
+                // fallback：整包 Annex-B config 放 csd-0
+<span class="nc" id="L221">                val csd = cachedConfig</span>
+<span class="nc bnc" id="L222" title="All 8 branches missed.">                if (csd != null &amp;&amp; csd.isNotEmpty()) {</span>
+<span class="nc" id="L223">                    format.setByteBuffer(&quot;csd-0&quot;, ByteBuffer.wrap(csd))</span>
+                }
+            }
+
+<span class="nc" id="L227">            val selected = CodecCandidateSelector.select(</span>
+<span class="nc" id="L228">                candidates = listOf(&quot;default&quot;, &quot;c2.android.avc.decoder&quot;, &quot;OMX.google.h264.decoder&quot;),</span>
+                create = { name -&gt;
+<span class="nc bnc" id="L230" title="All 2 branches missed.">                    if (name == &quot;default&quot;) MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)</span>
+<span class="nc" id="L231">                    else MediaCodec.createByCodecName(name)</span>
+                },
+                initialize = { candidate -&gt;
+<span class="nc" id="L234">                    candidate.configure(format, s, null, 0)</span>
+<span class="nc" id="L235">                    candidate.start()</span>
+<span class="nc" id="L236">                },</span>
+<span class="nc" id="L237">                release = { candidate -&gt; candidate.release() },</span>
+<span class="nc" id="L238">                diagnose = { event -&gt; diagnose(&quot;$event width=$width height=$height&quot;) }</span>
+            )
+<span class="nc" id="L240">            codec = selected</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">            if (selected != null) {</span>
+<span class="nc" id="L242">                diagnose(&quot;decoder_selected name=${selected.name} width=$width height=$height&quot;)</span>
+<span class="nc" id="L243">                val sessionStats = stats</span>
+<span class="nc" id="L244">                selected.setOnFrameRenderedListener({ source, pts, _ -&gt;</span>
+<span class="nc" id="L245">                    synchronized(sync) {</span>
+<span class="nc bnc" id="L246" title="All 6 branches missed.">                        if (running.get() &amp;&amp; codec === source &amp;&amp; stats === sessionStats) {</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                            sessionStats.rendered(pts)?.let(diagnose)</span>
+                        }
+<span class="nc" id="L249">                    }</span>
+<span class="nc" id="L250">                }, handler)</span>
+            }
+<span class="nc bnc" id="L252" title="All 2 branches missed.">            configured = selected != null</span>
+<span class="nc" id="L253">            needKeyFrame = true</span>
+<span class="nc bnc" id="L254" title="All 2 branches missed.">            if (selected == null) {</span>
+<span class="nc" id="L255">                recreateAfterMs = android.os.SystemClock.elapsedRealtime() + 1_000L</span>
+<span class="nc" id="L256">                onError(&quot;decoder_config:all_candidates_failed&quot;)</span>
+            } else {
+<span class="nc" id="L258">                recreateAfterMs = 0L</span>
+            }
+<span class="nc" id="L260">        } catch (e: Exception) {</span>
+<span class="nc" id="L261">            releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L262">            recreateAfterMs = android.os.SystemClock.elapsedRealtime() + 1_000L</span>
+<span class="nc" id="L263">            onError(&quot;decoder_config:${e.javaClass.simpleName}&quot;)</span>
+        }
+<span class="nc" id="L265">    }</span>
+
+    private fun releaseCodecLocked(keepSize: Boolean) {
+<span class="fc" id="L268">        try {</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">            codec?.stop()</span>
+<span class="nc" id="L270">        } catch (_: Exception) {</span>
+        }
+<span class="fc" id="L272">        try {</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">            codec?.release()</span>
+<span class="nc" id="L274">        } catch (e: Exception) {</span>
+<span class="nc" id="L275">            onError(&quot;decoder_release_failed type=${e.javaClass.simpleName}&quot;)</span>
+        }
+<span class="fc" id="L277">        codec = null</span>
+<span class="fc" id="L278">        configured = false</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">        if (!keepSize) {</span>
+            // no-op for size here; caller decides
+        }
+<span class="fc" id="L282">    }</span>
+
+    private fun feedLocked(isConfig: Boolean, isKey: Boolean, data: ByteArray, ptsUs: Long) {
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        if (isConfig) {</span>
+<span class="nc bnc" id="L286" title="All 8 branches missed.">            if (configured &amp;&amp; cachedConfig?.contentEquals(data) == true) return</span>
+<span class="nc bnc" id="L287" title="All 6 branches missed.">            if (cachedConfig?.contentEquals(data) != true) retryFrame = null</span>
+<span class="nc" id="L288">            cachedConfig = data.copyOf()</span>
+<span class="nc" id="L289">            val pair = splitSpsPps(data)</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">            cachedSps = pair?.first</span>
+<span class="nc bnc" id="L291" title="All 2 branches missed.">            cachedPps = pair?.second</span>
+<span class="nc bnc" id="L292" title="All 4 branches missed.">            pair?.first?.let { sps -&gt;</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">                H264SpsParser.size(sps)?.let { (w, h) -&gt;</span>
+<span class="nc bnc" id="L294" title="All 4 branches missed.">                    if (width != w || height != h) {</span>
+<span class="nc" id="L295">                        width = w</span>
+<span class="nc" id="L296">                        height = h</span>
+<span class="nc" id="L297">                        onSizeChanged(w, h)</span>
+                    }
+<span class="nc" id="L299">                }</span>
+            }
+            // config 到达后，用 MediaFormat csd 重建；不再二次 queue CODEC_CONFIG
+<span class="nc bnc" id="L302" title="All 12 branches missed.">            if (surface != null &amp;&amp; surface?.isValid == true &amp;&amp; width &gt; 0 &amp;&amp; height &gt; 0) {</span>
+<span class="nc" id="L303">                tryRecreateLocked(force = true)</span>
+            }
+<span class="nc" id="L305">            return</span>
+        }
+
+<span class="nc bnc" id="L308" title="All 4 branches missed.">        if (cachedSps == null &amp;&amp; cachedConfig == null) {</span>
+<span class="nc" id="L309">            skippedMissingConfig++</span>
+<span class="nc" id="L310">            return</span>
+        }
+<span class="nc bnc" id="L312" title="All 10 branches missed.">        if (surface?.isValid != true || width &lt;= 0 || height &lt;= 0 ||</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">            android.os.SystemClock.elapsedRealtime() &lt; recreateAfterMs</span>
+        ) {
+<span class="nc" id="L315">            deferredNotReady++</span>
+<span class="nc" id="L316">            retryFrame = VideoFrameQueue.Frame(false, isKey, data, ptsUs)</span>
+<span class="nc" id="L317">            return</span>
+        }
+<span class="nc bnc" id="L319" title="All 4 branches missed.">        if (!configured || codec == null) tryRecreateLocked(force = true)</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">        val codecNow = codec ?: run {</span>
+<span class="nc" id="L321">            deferredNotReady++</span>
+<span class="nc" id="L322">            retryFrame = VideoFrameQueue.Frame(false, isKey, data, ptsUs)</span>
+<span class="nc" id="L323">            return</span>
+        }
+
+        // 新解码实例从可独立解码的关键帧开始接收媒体数据。
+<span class="nc bnc" id="L327" title="All 4 branches missed.">        if (needKeyFrame &amp;&amp; !isKey) {</span>
+<span class="nc" id="L328">            skippedWaitingKey++</span>
+<span class="nc" id="L329">            return</span>
+        }
+
+<span class="nc" id="L332">        try {</span>
+<span class="nc" id="L333">            drainOutputLocked(codecNow)</span>
+<span class="nc" id="L334">            val ok = queueInputLocked(codecNow, data, ptsUs.coerceAtLeast(0L), 0)</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">            if (!ok) {</span>
+<span class="nc" id="L336">                drainOutputLocked(codecNow)</span>
+<span class="nc" id="L337">                retryFrame = VideoFrameQueue.Frame(false, isKey, data, ptsUs)</span>
+<span class="nc" id="L338">                return</span>
+            }
+<span class="nc" id="L340">            stats.input()</span>
+<span class="nc bnc" id="L341" title="All 2 branches missed.">            if (isKey) {</span>
+<span class="nc" id="L342">                needKeyFrame = false</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">                stats.keySubmitted(ptsUs.coerceAtLeast(0L))?.let(diagnose)</span>
+            }
+<span class="nc" id="L345">            drainOutputLocked(codecNow)</span>
+<span class="nc" id="L346">        } catch (e: Exception) {</span>
+<span class="nc" id="L347">            recoverCodecLocked(&quot;decoder_input&quot;, e)</span>
+        }
+<span class="nc" id="L349">    }</span>
+
+    /** 放弃异常实例持有的缓冲区，下一关键帧到达后重新配置。 */
+    private fun recoverCodecLocked(stage: String, error: Exception) {
+<span class="nc bnc" id="L353" title="All 2 branches missed.">        val details = if (error is MediaCodec.CodecException) {</span>
+<span class="nc" id="L354">            &quot; diagnostic=${error.diagnosticInfo} recoverable=${error.isRecoverable} transient=${error.isTransient}&quot;</span>
+<span class="nc" id="L355">        } else &quot;&quot;</span>
+<span class="nc" id="L356">        onError(&quot;decoder_exception stage=$stage operation=$codecOperation$details\n${error.stackTraceToString()}&quot;)</span>
+<span class="nc" id="L357">        diagnose(stats.beginRecovery(stage))</span>
+<span class="nc" id="L358">        releaseCodecLocked(keepSize = true)</span>
+<span class="nc" id="L359">        retryFrame = null</span>
+<span class="nc" id="L360">        needKeyFrame = true</span>
+<span class="nc" id="L361">        val now = android.os.SystemClock.elapsedRealtime()</span>
+<span class="nc" id="L362">        recreateAfterMs = now + 1_000L</span>
+<span class="nc" id="L363">        inputQueue.setMediaEnabled(false)</span>
+<span class="nc bnc" id="L364" title="All 2 branches missed.">        if (now - lastRecoveryLogAtMs &gt;= 1_000L) {</span>
+<span class="nc" id="L365">            lastRecoveryLogAtMs = now</span>
+<span class="nc" id="L366">            onError(&quot;$stage type=${error.javaClass.simpleName} recovery=release_wait_keyframe&quot;)</span>
+        }
+<span class="nc" id="L368">    }</span>
+
+    private fun drainOutputLocked(codecNow: MediaCodec) {
+<span class="nc" id="L371">        val info = MediaCodec.BufferInfo()</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">        repeat(16) {</span>
+<span class="nc" id="L373">            codecOperation = &quot;dequeueOutputBuffer&quot;</span>
+<span class="nc" id="L374">            val index = codecNow.dequeueOutputBuffer(info, 0)</span>
+<span class="nc bnc" id="L375" title="All 2 branches missed.">            if (index == MediaCodec.INFO_TRY_AGAIN_LATER) return</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {</span>
+<span class="nc" id="L377">                codecOperation = &quot;readOutputFormat&quot;</span>
+<span class="nc" id="L378">                val format = codecNow.outputFormat</span>
+<span class="nc" id="L379">                val codedWidth = format.getInteger(MediaFormat.KEY_WIDTH)</span>
+<span class="nc" id="L380">                val codedHeight = format.getInteger(MediaFormat.KEY_HEIGHT)</span>
+<span class="nc bnc" id="L381" title="All 4 branches missed.">                val w = if (format.containsKey(&quot;crop-left&quot;) &amp;&amp; format.containsKey(&quot;crop-right&quot;)) {</span>
+<span class="nc" id="L382">                    format.getInteger(&quot;crop-right&quot;) - format.getInteger(&quot;crop-left&quot;) + 1</span>
+<span class="nc" id="L383">                } else codedWidth</span>
+<span class="nc bnc" id="L384" title="All 4 branches missed.">                val h = if (format.containsKey(&quot;crop-top&quot;) &amp;&amp; format.containsKey(&quot;crop-bottom&quot;)) {</span>
+<span class="nc" id="L385">                    format.getInteger(&quot;crop-bottom&quot;) - format.getInteger(&quot;crop-top&quot;) + 1</span>
+<span class="nc" id="L386">                } else codedHeight</span>
+<span class="nc bnc" id="L387" title="All 6 branches missed.">                if (ScrcpyProtocol.isPlausibleVideoSize(w, h) &amp;&amp; (width != w || height != h)) {</span>
+<span class="nc" id="L388">                    width = w</span>
+<span class="nc" id="L389">                    height = h</span>
+<span class="nc" id="L390">                    onSizeChanged(w, h)</span>
+                }
+            }
+<span class="nc bnc" id="L393" title="All 2 branches missed.">            if (index &gt;= 0) {</span>
+<span class="nc bnc" id="L394" title="All 6 branches missed.">                val render = surface?.isValid == true &amp;&amp;</span>
+<span class="nc bnc" id="L395" title="All 2 branches missed.">                    (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0</span>
+<span class="nc" id="L396">                codecOperation = &quot;releaseOutputBuffer(render=$render)&quot;</span>
+<span class="nc" id="L397">                codecNow.releaseOutputBuffer(index, render)</span>
+<span class="nc" id="L398">                stats.output(render)</span>
+<span class="nc bnc" id="L399" title="All 2 branches missed.">                if (render) onFrame()</span>
+            }
+<span class="nc" id="L401">        }</span>
+<span class="nc" id="L402">    }</span>
+
+    private fun queueInputLocked(
+        codecNow: MediaCodec,
+        data: ByteArray,
+        ptsUs: Long,
+        flags: Int
+    ): Boolean {
+<span class="nc" id="L410">        codecOperation = &quot;dequeueInputBuffer&quot;</span>
+<span class="nc" id="L411">        val inIndex = codecNow.dequeueInputBuffer(0)</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">        if (inIndex &lt; 0) {</span>
+<span class="nc" id="L413">            stats.retry()</span>
+<span class="nc" id="L414">            return false</span>
+        }
+<span class="nc" id="L416">        codecOperation = &quot;getInputBuffer&quot;</span>
+<span class="nc bnc" id="L417" title="All 2 branches missed.">        val input = codecNow.getInputBuffer(inIndex)</span>
+<span class="nc" id="L418">            ?: throw IllegalStateException(&quot;decoder input buffer unavailable&quot;)</span>
+<span class="nc" id="L419">        codecOperation = &quot;fillInputBuffer&quot;</span>
+<span class="nc" id="L420">        input.clear()</span>
+<span class="nc bnc" id="L421" title="All 4 branches missed.">        require(data.size &lt;= input.capacity()) {</span>
+<span class="nc" id="L422">            &quot;decoder_feed:input_too_large:${data.size}&gt;${input.capacity()}&quot;</span>
+        }
+<span class="nc" id="L424">        input.put(data)</span>
+<span class="nc" id="L425">        codecOperation = &quot;queueInputBuffer&quot;</span>
+<span class="nc" id="L426">        codecNow.queueInputBuffer(inIndex, 0, data.size, ptsUs, flags)</span>
+<span class="nc" id="L427">        return true</span>
+    }
+
+    /** 从 Annex-B config 拆 SPS/PPS（带 start code）。 */
+    private fun splitSpsPps(config: ByteArray): Pair&lt;ByteArray, ByteArray&gt;? {
+<span class="nc" id="L432">        val nals = splitAnnexB(config)</span>
+<span class="nc" id="L433">        var sps: ByteArray? = null</span>
+<span class="nc" id="L434">        var pps: ByteArray? = null</span>
+<span class="nc bnc" id="L435" title="All 2 branches missed.">        for (nal in nals) {</span>
+<span class="nc" id="L436">            val headerOffset = getNalHeaderOffset(nal)</span>
+<span class="nc bnc" id="L437" title="All 4 branches missed.">            if (headerOffset &lt; 0 || headerOffset &gt;= nal.size) continue</span>
+<span class="nc" id="L438">            val nalType = nal[headerOffset].toInt() and 0x1F</span>
+<span class="nc bnc" id="L439" title="All 3 branches missed.">            when (nalType) {</span>
+<span class="nc" id="L440">                7 -&gt; sps = ensureFourByteStartCode(nal, headerOffset)</span>
+<span class="nc" id="L441">                8 -&gt; pps = ensureFourByteStartCode(nal, headerOffset)</span>
+            }
+        }
+<span class="nc bnc" id="L444" title="All 4 branches missed.">        return if (sps != null &amp;&amp; pps != null) sps to pps else null</span>
+    }
+
+    private fun getNalHeaderOffset(nal: ByteArray): Int {
+<span class="nc bnc" id="L448" title="All 10 branches missed.">        if (nal.size &gt;= 4 &amp;&amp; nal[0].toInt() == 0 &amp;&amp; nal[1].toInt() == 0 &amp;&amp; nal[2].toInt() == 0 &amp;&amp; nal[3].toInt() == 1) return 4</span>
+<span class="nc bnc" id="L449" title="All 8 branches missed.">        if (nal.size &gt;= 3 &amp;&amp; nal[0].toInt() == 0 &amp;&amp; nal[1].toInt() == 0 &amp;&amp; nal[2].toInt() == 1) return 3</span>
+<span class="nc" id="L450">        return -1</span>
+    }
+
+    private fun ensureFourByteStartCode(nal: ByteArray, headerOffset: Int): ByteArray {
+<span class="nc bnc" id="L454" title="All 2 branches missed.">        if (headerOffset == 4) return nal</span>
+        // 将 3 字节起始码补齐为 4 字节 00 00 00 01
+<span class="nc" id="L456">        val normalized = ByteArray(nal.size + 1)</span>
+<span class="nc" id="L457">        normalized[0] = 0</span>
+<span class="nc" id="L458">        normalized[1] = 0</span>
+<span class="nc" id="L459">        normalized[2] = 0</span>
+<span class="nc" id="L460">        normalized[3] = 1</span>
+<span class="nc" id="L461">        System.arraycopy(nal, 3, normalized, 4, nal.size - 3)</span>
+<span class="nc" id="L462">        return normalized</span>
+    }
+
+    private fun splitAnnexB(data: ByteArray): List&lt;ByteArray&gt; {
+<span class="nc" id="L466">        val starts = ArrayList&lt;Int&gt;()</span>
+<span class="nc" id="L467">        var i = 0</span>
+<span class="nc bnc" id="L468" title="All 2 branches missed.">        while (i + 3 &lt; data.size) {</span>
+<span class="nc bnc" id="L469" title="All 4 branches missed.">            if (data[i].toInt() == 0 &amp;&amp; data[i + 1].toInt() == 0) {</span>
+<span class="nc bnc" id="L470" title="All 2 branches missed.">                if (data[i + 2].toInt() == 1) {</span>
+<span class="nc" id="L471">                    starts.add(i)</span>
+<span class="nc" id="L472">                    i += 3</span>
+<span class="nc" id="L473">                    continue</span>
+                }
+<span class="nc bnc" id="L475" title="All 6 branches missed.">                if (i + 4 &lt; data.size &amp;&amp; data[i + 2].toInt() == 0 &amp;&amp; data[i + 3].toInt() == 1) {</span>
+<span class="nc" id="L476">                    starts.add(i)</span>
+<span class="nc" id="L477">                    i += 4</span>
+<span class="nc" id="L478">                    continue</span>
+                }
+            }
+<span class="nc" id="L481">            i++</span>
+        }
+<span class="nc bnc" id="L483" title="All 2 branches missed.">        if (starts.isEmpty()) {</span>
+<span class="nc" id="L484">            val wrapped = ByteArray(4 + data.size)</span>
+<span class="nc" id="L485">            wrapped[3] = 1</span>
+<span class="nc" id="L486">            System.arraycopy(data, 0, wrapped, 4, data.size)</span>
+<span class="nc" id="L487">            return listOf(wrapped)</span>
+        }
+<span class="nc" id="L489">        val out = ArrayList&lt;ByteArray&gt;(starts.size)</span>
+<span class="nc bnc" id="L490" title="All 2 branches missed.">        for (idx in starts.indices) {</span>
+<span class="nc" id="L491">            val from = starts[idx]</span>
+<span class="nc bnc" id="L492" title="All 2 branches missed.">            val to = if (idx + 1 &lt; starts.size) starts[idx + 1] else data.size</span>
+<span class="nc" id="L493">            out.add(data.copyOfRange(from, to))</span>
+        }
+<span class="nc" id="L495">        return out</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

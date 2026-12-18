@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>H264SpsParser.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">H264SpsParser.kt</span></div><h1>H264SpsParser.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+/** 从带 Annex-B 起始码的 H.264 SPS 读取裁剪后的图像尺寸。 */
+internal object H264SpsParser {
+<span class="fc" id="L5">    fun size(sps: ByteArray): Pair&lt;Int, Int&gt;? = try {</span>
+<span class="fc" id="L6">        val start = when {</span>
+<span class="fc bfc" id="L7" title="All 4 branches covered.">            sps.size &gt;= 5 &amp;&amp; sps.take(4) == listOf&lt;Byte&gt;(0, 0, 0, 1) -&gt; 4</span>
+<span class="pc bpc" id="L8" title="1 of 4 branches missed.">            sps.size &gt;= 4 &amp;&amp; sps.take(3) == listOf&lt;Byte&gt;(0, 0, 1) -&gt; 3</span>
+<span class="fc" id="L9">            else -&gt; error(&quot;missing start code&quot;)</span>
+        }
+<span class="fc bfc" id="L11" title="All 4 branches covered.">        require((sps[start].toInt() and 31) == 7)</span>
+<span class="fc" id="L12">        val rbsp = ArrayList&lt;Byte&gt;()</span>
+<span class="fc" id="L13">        var zeros = 0</span>
+<span class="fc bfc" id="L14" title="All 2 branches covered.">        for (i in start + 1 until sps.size) {</span>
+<span class="fc" id="L15">            val value = sps[i].toInt() and 255</span>
+<span class="pc bpc" id="L16" title="3 of 4 branches missed.">            if (zeros == 2 &amp;&amp; value == 3) {</span>
+<span class="nc" id="L17">                zeros = 0</span>
+<span class="nc" id="L18">                continue</span>
+            }
+<span class="fc" id="L20">            rbsp.add(sps[i])</span>
+<span class="fc bfc" id="L21" title="All 2 branches covered.">            zeros = if (value == 0) zeros + 1 else 0</span>
+        }
+<span class="fc" id="L23">        val bits = Bits(rbsp.toByteArray())</span>
+<span class="fc" id="L24">        val profile = bits.read(8)</span>
+<span class="fc" id="L25">        bits.read(16)</span>
+<span class="fc" id="L26">        bits.ue()</span>
+<span class="fc" id="L27">        var chroma = 1</span>
+<span class="fc" id="L28">        var separate = false</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        if (profile in setOf(100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)) {</span>
+<span class="fc" id="L30">            chroma = bits.ue()</span>
+<span class="pc bpc" id="L31" title="3 of 6 branches missed.">            require(chroma in 0..3)</span>
+<span class="pc bpc" id="L32" title="3 of 4 branches missed.">            if (chroma == 3) separate = bits.read(1) == 1</span>
+<span class="fc" id="L33">            bits.ue()</span>
+<span class="fc" id="L34">            bits.ue()</span>
+<span class="fc" id="L35">            bits.read(1)</span>
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">            if (bits.read(1) == 1) {</span>
+<span class="nc bnc" id="L37" title="All 4 branches missed.">                repeat(if (chroma == 3) 12 else 8) { index -&gt;</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">                    if (bits.read(1) == 1) {</span>
+<span class="nc" id="L39">                        var last = 8</span>
+<span class="nc" id="L40">                        var next = 8</span>
+<span class="nc bnc" id="L41" title="All 4 branches missed.">                        repeat(if (index &lt; 6) 16 else 64) {</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">                            if (next != 0) next = (last + bits.se() + 256) and 255</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">                            if (next != 0) last = next</span>
+<span class="nc" id="L44">                        }</span>
+                    }
+<span class="nc" id="L46">                }</span>
+            }
+        }
+<span class="fc" id="L49">        bits.ue()</span>
+<span class="pc bpc" id="L50" title="2 of 3 branches missed.">        when (val order = bits.ue()) {</span>
+<span class="fc" id="L51">            0 -&gt; bits.ue()</span>
+            1 -&gt; {
+<span class="nc" id="L53">                bits.read(1)</span>
+<span class="nc" id="L54">                bits.se()</span>
+<span class="nc" id="L55">                bits.se()</span>
+<span class="nc" id="L56">                val count = bits.ue()</span>
+<span class="nc bnc" id="L57" title="All 4 branches missed.">                require(count &lt;= 255)</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                repeat(count) { bits.se() }</span>
+            }
+<span class="nc bnc" id="L60" title="All 4 branches missed.">            else -&gt; require(order == 2)</span>
+        }
+<span class="fc" id="L62">        bits.ue()</span>
+<span class="fc" id="L63">        bits.read(1)</span>
+<span class="fc" id="L64">        val mbWidth = bits.ue() + 1</span>
+<span class="fc" id="L65">        val mapHeight = bits.ue() + 1</span>
+<span class="pc bpc" id="L66" title="4 of 14 branches missed.">        require(mbWidth in 1..256 &amp;&amp; mapHeight in 1..256)</span>
+<span class="fc" id="L67">        val frameOnly = bits.read(1)</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">        if (frameOnly == 0) bits.read(1)</span>
+<span class="fc" id="L69">        bits.read(1)</span>
+<span class="fc" id="L70">        var width = mbWidth * 16</span>
+<span class="fc" id="L71">        var height = mapHeight * 16 * (2 - frameOnly)</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (bits.read(1) == 1) {</span>
+<span class="fc" id="L73">            val left = bits.ue()</span>
+<span class="fc" id="L74">            val right = bits.ue()</span>
+<span class="fc" id="L75">            val top = bits.ue()</span>
+<span class="fc" id="L76">            val bottom = bits.ue()</span>
+<span class="pc bpc" id="L77" title="2 of 4 branches missed.">            require(listOf(left, right, top, bottom).all { it &lt;= 4096 })</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">            val arrayType = if (separate) 0 else chroma</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">            val unitX = if (arrayType == 1 || arrayType == 2) 2 else 1</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">            val unitY = (if (arrayType == 1) 2 else 1) * (2 - frameOnly)</span>
+<span class="fc" id="L81">            width -= (left + right) * unitX</span>
+<span class="fc" id="L82">            height -= (top + bottom) * unitY</span>
+        }
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">        require(ScrcpyProtocol.isPlausibleVideoSize(width, height))</span>
+<span class="fc" id="L85">        width to height</span>
+<span class="fc" id="L86">    } catch (_: IllegalArgumentException) {</span>
+<span class="fc" id="L87">        null</span>
+<span class="fc" id="L88">    } catch (_: IllegalStateException) {</span>
+<span class="fc" id="L89">        null</span>
+<span class="fc" id="L90">    }</span>
+
+<span class="fc" id="L92">    private class Bits(private val data: ByteArray) {</span>
+        private var position = 0
+        fun read(count: Int): Int {
+<span class="pc bpc" id="L95" title="3 of 10 branches missed.">            require(count in 0..24 &amp;&amp; position + count &lt;= data.size * 8)</span>
+<span class="fc" id="L96">            var result = 0</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            repeat(count) {</span>
+<span class="fc" id="L98">                result = (result shl 1) or ((data[position / 8].toInt() ushr (7 - position % 8)) and 1)</span>
+<span class="fc" id="L99">                position++</span>
+<span class="fc" id="L100">            }</span>
+<span class="fc" id="L101">            return result</span>
+        }
+        fun ue(): Int {
+<span class="fc" id="L104">            var zeros = 0</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            while (read(1) == 0) {</span>
+<span class="fc" id="L106">                zeros++</span>
+<span class="pc bpc" id="L107" title="2 of 4 branches missed.">                require(zeros &lt;= 20)</span>
+            }
+<span class="fc" id="L109">            return (1 shl zeros) - 1 + read(zeros)</span>
+        }
+        fun se(): Int {
+<span class="nc" id="L112">            val value = ue()</span>
+<span class="nc bnc" id="L113" title="All 2 branches missed.">            return if (value and 1 == 0) -(value / 2) else (value + 1) / 2</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

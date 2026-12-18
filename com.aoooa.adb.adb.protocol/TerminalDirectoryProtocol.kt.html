@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalDirectoryProtocol.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.protocol</a> &gt; <span class="el_source">TerminalDirectoryProtocol.kt</span></div><h1>TerminalDirectoryProtocol.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.protocol
+
+/** 通过交互式 Shell 提示符传递工作目录；标记只作为状态数据解析。 */
+internal object TerminalDirectoryProtocol {
+    private const val PREFIX = &quot;aoooa-cwd;&quot;
+
+    /** 保留原提示符，并在每次提示符参数展开时读取当前 PWD。 */
+<span class="fc" id="L8">    val initialization: String =</span>
+<span class="fc" id="L9">        &quot;&quot;&quot;PS1='${'$'}(printf &quot;\033]$PREFIX%s\007&quot; &quot;${'$'}PWD&quot;)'&quot;${'$'}PS1&quot;; export PS1</span>
+&quot;&quot;&quot;
+
+    fun directory(osc: String): String? {
+<span class="fc bfc" id="L13" title="All 2 branches covered.">        if (!osc.startsWith(PREFIX)) return null</span>
+<span class="fc" id="L14">        val path = osc.removePrefix(PREFIX)</span>
+<span class="fc bfc" id="L15" title="All 2 branches covered.">        return path.takeIf {</span>
+<span class="fc bfc" id="L16" title="All 4 branches covered.">            it.startsWith('/') &amp;&amp; it.length &lt;= 4096 &amp;&amp;</span>
+<span class="fc bfc" id="L17" title="All 6 branches covered.">                it.none { c -&gt; c.code &lt; 32 || c.code == 127 }</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

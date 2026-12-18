@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InstallCommands.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.protocol</a> &gt; <span class="el_source">InstallCommands.kt</span></div><h1>InstallCommands.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.protocol
+
+/**
+ * 流式安装（install-create / install-write / install-commit）命令构造与输出解析。
+ *
+ * 新设备优先使用 `cmd package`，失败时由调用方回退到 `pm`。
+ * install-write 从 stdin 读取 APK 数据，因此服务名以 &quot;\0&quot; 结尾并追加 &quot;-&quot;。
+ */
+object InstallCommands {
+
+    /** 创建安装会话。 */
+<span class="fc" id="L12">    fun create(fileSize: Long): String = &quot;exec:cmd package install-create -r -t -S $fileSize&quot;</span>
+
+    /** 创建安装会话（pm 回退形式）。 */
+<span class="fc" id="L15">    fun createFallback(fileSize: Long): String = &quot;exec:pm install-create -r -t -S $fileSize&quot;</span>
+
+    /** 写入单个 APK 分片，数据来自 stdin。 */
+    fun write(fileSize: Long, sessionId: Int): String =
+<span class="fc" id="L19">        &quot;exec:cmd package install-write -S $fileSize $sessionId base.apk -\u0000&quot;</span>
+
+    /** 提交安装会话。 */
+<span class="fc" id="L22">    fun commit(sessionId: Int): String = &quot;exec:cmd package install-commit $sessionId&quot;</span>
+
+    /** 提交安装会话（pm 回退形式）。 */
+<span class="fc" id="L25">    fun commitFallback(sessionId: Int): String = &quot;exec:pm install-commit $sessionId&quot;</span>
+
+    /** 取消未完成的安装会话并释放暂存数据。 */
+<span class="fc" id="L28">    fun abandon(sessionId: Int): String = &quot;exec:cmd package install-abandon $sessionId&quot;</span>
+
+    /** 取消安装会话的 pm 回退命令。 */
+<span class="fc" id="L31">    fun abandonFallback(sessionId: Int): String = &quot;exec:pm install-abandon $sessionId&quot;</span>
+
+    /**
+     * 从 install-create 输出中解析会话号，输出形如 &quot;Success: created install session [1234]&quot;。
+     * @return 会话号；解析失败返回 null
+     */
+    fun parseSessionId(output: String): Int? =
+<span class="fc bfc" id="L38" title="All 6 branches covered.">        Regex(&quot;\\[(\\d+)\\]&quot;).find(output)?.groupValues?.get(1)?.toIntOrNull()</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

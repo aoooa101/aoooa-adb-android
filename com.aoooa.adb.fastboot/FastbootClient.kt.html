@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FastbootClient.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.fastboot</a> &gt; <span class="el_source">FastbootClient.kt</span></div><h1>FastbootClient.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.fastboot
+
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
+import com.aoooa.adb.ui.i18n.I18n
+
+/**
+ * Fastboot 协议客户端，基于 Android UsbManager 实现。
+ *
+ * Fastboot 协议规范：
+ * - 接口特征：class=0xFF(255), subclass=0x42(66), protocol=0x03(3)
+ * - 交互协议：纯 ASCII 请求指令 + 4 字节响应头状态机（对齐 AOSP fastboot 官方规范）：
+ *   - INFOxxxx : 过程输出信息（如 getvar:all 连续输出）
+ *   - TEXTxxxx : 追加到信息流的长文本分片（无换行）
+ *   - OKAYxxxx : 成功完成
+ *   - FAILxxxx : 失败原因
+ *   - DATAxxxx : 准备传输数据（12 字节定长包，8 位十六进制长度）
+ */
+<span class="nc" id="L23">class FastbootClient(</span>
+<span class="nc" id="L24">    private val onLog: (String) -&gt; Unit = {},</span>
+<span class="nc" id="L25">    private val onDebugLog: (String) -&gt; Unit = {}</span>
+<span class="nc" id="L26">) {</span>
+    companion object {
+        const val FASTBOOT_CLASS = 0xFF
+        const val FASTBOOT_SUBCLASS = 0x42
+        const val FASTBOOT_PROTOCOL = 0x03
+        private const val ADB_PROTOCOL = 0x01
+        private const val TIMEOUT_MS = 3000
+        private const val RESPONSE_TIMEOUT_MS = 60000
+        private const val FLASH_TIMEOUT_MS = 600000
+        private const val DOWNLOAD_OKAY_TIMEOUT_MS = 15000
+        private const val MAX_COMMAND_BYTES = 4096
+        private const val IDLE_POLL_MS = 1500
+        private const val MAX_IDLE_ROUNDS = 3
+<span class="pc bpc" id="L39" title="1 of 4 branches missed.">        internal fun fullCommandWrite(expected: Int, sent: Int) = expected &gt; 0 &amp;&amp; sent == expected</span>
+    }
+
+    private var connection: UsbDeviceConnection? = null
+    private var usbInterface: UsbInterface? = null
+    private var bulkIn: UsbEndpoint? = null
+    private var bulkOut: UsbEndpoint? = null
+
+    @Volatile
+    private var isConnected = false
+
+<span class="nc" id="L50">    val connected: Boolean get() = isConnected</span>
+
+    /**
+     * 连接 Fastboot USB 设备并初始化端点（对齐 Google fastboot-mobile 多级兼容规范）
+     */
+    fun connect(usbManager: UsbManager, device: UsbDevice): Boolean {
+<span class="nc" id="L56">        return try {</span>
+<span class="nc" id="L57">            val allIfaces = (0 until device.interfaceCount).map { device.getInterface(it) }</span>
+
+            // 多级查找通信接口（严格对齐 AOSP 官方 fastboot 识别策略）：
+            // 官方 fastboot.cpp match_fastboot_with_serial() 仅匹配 class=0xFF/subclass=0x42/protocol=0x03，
+            // 不做宽松兜底、不做探测；设备端官方 gadget (f_fastboot.c) 同样定义 FF/42/03 + 双 bulk
+            // 1. 标准 Fastboot: class=255, subclass=66, protocol=3（官方唯一识别标准）
+            // 2. 厂商非标变体兜底: class=255, subclass=66（排除 ADB protocol=1）且须含 Bulk IN/OUT
+            //    （subclass=0x42 为强特异信号；高通 EDL 9008 为 FF/FF/FF、MTK VCOM/三星 Odin 等
+            //     非 fastboot 接口均不会命中，故不再对任意 class=0xFF bulk 接口兜底）
+<span class="nc bnc" id="L66" title="All 2 branches missed.">            val iface = allIfaces.firstOrNull {</span>
+<span class="nc bnc" id="L67" title="All 6 branches missed.">                it.interfaceClass == FASTBOOT_CLASS &amp;&amp; it.interfaceSubclass == FASTBOOT_SUBCLASS &amp;&amp; it.interfaceProtocol == FASTBOOT_PROTOCOL</span>
+<span class="nc" id="L68">            } ?: allIfaces.firstOrNull {</span>
+<span class="nc bnc" id="L69" title="All 4 branches missed.">                it.interfaceClass == FASTBOOT_CLASS &amp;&amp; it.interfaceSubclass == FASTBOOT_SUBCLASS &amp;&amp;</span>
+<span class="nc bnc" id="L70" title="All 4 branches missed.">                    it.interfaceProtocol != ADB_PROTOCOL &amp;&amp; hasBulkInOut(it)</span>
+            }
+
+<span class="nc bnc" id="L73" title="All 2 branches missed.">            if (iface == null) {</span>
+<span class="nc" id="L74">                onLog(I18n.current.fbNoEndpoint)</span>
+<span class="nc" id="L75">                return false</span>
+            }
+
+<span class="nc" id="L78">            onDebugLog(&quot;选定 Fastboot 接口: #${iface.id} (class=${iface.interfaceClass} sub=${iface.interfaceSubclass} proto=${iface.interfaceProtocol})&quot;)</span>
+
+<span class="nc" id="L80">            val conn = usbManager.openDevice(device)</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            if (conn == null) {</span>
+<span class="nc" id="L82">                onLog(I18n.current.fbOpenFailed)</span>
+<span class="nc" id="L83">                return false</span>
+            }
+
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            if (!conn.claimInterface(iface, true)) {</span>
+<span class="nc" id="L87">                onLog(I18n.current.fbClaimFailed)</span>
+<span class="nc" id="L88">                conn.close()</span>
+<span class="nc" id="L89">                return false</span>
+            }
+
+<span class="nc" id="L92">            var inEp: UsbEndpoint? = null</span>
+<span class="nc" id="L93">            var outEp: UsbEndpoint? = null</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">            for (i in 0 until iface.endpointCount) {</span>
+<span class="nc" id="L95">                val ep = iface.getEndpoint(i)</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">                if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {</span>
+<span class="nc bnc" id="L97" title="All 4 branches missed.">                    if (ep.direction == UsbConstants.USB_DIR_IN &amp;&amp; inEp == null) inEp = ep</span>
+<span class="nc bnc" id="L98" title="All 4 branches missed.">                    else if (ep.direction == UsbConstants.USB_DIR_OUT &amp;&amp; outEp == null) outEp = ep</span>
+                }
+            }
+
+<span class="nc bnc" id="L102" title="All 4 branches missed.">            if (inEp == null || outEp == null) {</span>
+<span class="nc" id="L103">                onLog(I18n.current.fbNoBulkEndpoint)</span>
+<span class="nc" id="L104">                conn.close()</span>
+<span class="nc" id="L105">                return false</span>
+            }
+
+<span class="nc" id="L108">            connection = conn</span>
+<span class="nc" id="L109">            usbInterface = iface</span>
+<span class="nc" id="L110">            bulkIn = inEp</span>
+<span class="nc" id="L111">            bulkOut = outEp</span>
+<span class="nc" id="L112">            isConnected = true</span>
+<span class="nc" id="L113">            onDebugLog(&quot;Fastboot 通道就绪: IN=#${inEp.endpointNumber} OUT=#${outEp.endpointNumber}&quot;)</span>
+<span class="nc" id="L114">            true</span>
+<span class="nc" id="L115">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            onLog(String.format(I18n.current.fbConnectError, e.message ?: &quot;&quot;))</span>
+<span class="nc" id="L117">            disconnect()</span>
+<span class="nc" id="L118">            false</span>
+        }
+    }
+
+    private fun hasBulkInOut(iface: UsbInterface): Boolean {
+<span class="nc" id="L123">        var hasIn = false</span>
+<span class="nc" id="L124">        var hasOut = false</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        for (i in 0 until iface.endpointCount) {</span>
+<span class="nc" id="L126">            val ep = iface.getEndpoint(i)</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">            if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                if (ep.direction == UsbConstants.USB_DIR_IN) hasIn = true</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">                if (ep.direction == UsbConstants.USB_DIR_OUT) hasOut = true</span>
+            }
+        }
+<span class="nc bnc" id="L132" title="All 4 branches missed.">        return hasIn &amp;&amp; hasOut</span>
+    }
+
+    /**
+     * 解析 getvar:max-download-size 等返回的十六进制大小（兼容 0x 前缀与附带的状态行）
+     */
+    private fun parseSizeHex(raw: String): Long {
+        // 对齐官方 fastboot.cpp 的 strtoul(response, NULL, 0) 语义：
+        // 0x 前缀按十六进制，纯数字按十进制；无前缀纯十六进制仅作非标设备兜底
+<span class="nc bnc" id="L141" title="All 6 branches missed.">        val line = raw.lines().firstOrNull { it.isNotBlank() }?.trim() ?: return -1L</span>
+<span class="nc" id="L142">        val body = line.substringBefore(' ').trim().substringAfterLast(':').trim()</span>
+<span class="nc bnc" id="L143" title="All 4 branches missed.">        if (body.startsWith(&quot;0x&quot;) || body.startsWith(&quot;0X&quot;)) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            return body.substring(2).toLongOrNull(16) ?: -1L</span>
+        }
+<span class="nc bnc" id="L146" title="All 4 branches missed.">        return body.toLongOrNull(10) ?: body.toLongOrNull(16) ?: -1L</span>
+    }
+
+    /** 命令终态：status 取值 OKAY / FAIL / DATA / TIMEOUT，payload 为终态随附文本。 */
+<span class="fc" id="L150">    internal data class FbResult(</span>
+<span class="pc" id="L151">        val status: String,</span>
+<span class="pc" id="L152">        val payload: String,</span>
+<span class="pc" id="L153">        val log: String</span>
+    ) {
+<span class="fc" id="L155">        val isOkay: Boolean get() = status == &quot;OKAY&quot;</span>
+<span class="fc bfc" id="L156" title="All 6 branches covered.">        val confirmsVersion: Boolean get() = isOkay &amp;&amp; payload.isNotBlank()</span>
+<span class="fc bfc" id="L157" title="All 8 branches covered.">        fun acceptsDownload(size: Long): Boolean = status == &quot;DATA&quot; &amp;&amp; size in 1L..0xffffffffL &amp;&amp;</span>
+<span class="fc bfc" id="L158" title="All 4 branches covered.">            payload.matches(Regex(&quot;[0-9a-fA-F]{8}&quot;)) &amp;&amp; payload.toLong(16) == size</span>
+    }
+
+    /**
+     * 执行一条 Fastboot 命令并接收完整返回（UI 展示用文本形式）。
+     */
+    @Synchronized
+    fun verifyProtocol(): Boolean {
+<span class="nc" id="L166">        val reply = runCommand(&quot;getvar:version&quot;, 6000)</span>
+<span class="nc" id="L167">        onDebugLog(&quot;Fastboot getvar:version: ${reply.log}&quot;)</span>
+<span class="nc" id="L168">        return reply.confirmsVersion</span>
+    }
+
+    @Synchronized
+<span class="nc" id="L172">    fun execute(rawCommand: String, timeoutMs: Int = RESPONSE_TIMEOUT_MS): String =</span>
+<span class="nc" id="L173">        runCommand(rawCommand, timeoutMs).log</span>
+
+    /**
+     * 执行一条 Fastboot 命令并返回结构化终态。
+     *
+     * @param quietExit true 表示连续静默即视为结束（普通查询命令）；
+     *                  false 表示仅受总时限约束（flash/erase 等写入期间
+     *                  bootloader 可能长时间静默，静默不能作为结束依据）
+     */
+<span class="nc" id="L182">    private fun runCommand(rawCommand: String, timeoutMs: Int, quietExit: Boolean = true): FbResult {</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">        if (!isConnected) return FbResult(&quot;FAIL&quot;, &quot;&quot;, I18n.current.fbNotConnected)</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        val conn = connection ?: return FbResult(&quot;FAIL&quot;, &quot;&quot;, I18n.current.fbDisconnected)</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">        val out = bulkOut ?: return FbResult(&quot;FAIL&quot;, &quot;&quot;, I18n.current.fbOutEndpointUnavailable)</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">        val inEp = bulkIn ?: return FbResult(&quot;FAIL&quot;, &quot;&quot;, I18n.current.fbInEndpointUnavailable)</span>
+
+        // 格式化命令（兼容用户输入 fastboot getvar all / getvar:all 等形式）
+<span class="nc" id="L189">        var cmd = rawCommand.trim()</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">        if (cmd.startsWith(&quot;fastboot &quot;)) {</span>
+<span class="nc" id="L191">            cmd = cmd.substring(9).trim()</span>
+        }
+<span class="nc bnc" id="L193" title="All 4 branches missed.">        if (cmd.startsWith(&quot;getvar &quot;) &amp;&amp; !cmd.startsWith(&quot;getvar:&quot;)) {</span>
+<span class="nc" id="L194">            cmd = &quot;getvar:&quot; + cmd.substring(7).trim()</span>
+        }
+
+<span class="nc" id="L197">        val cmdBytes = cmd.toByteArray(Charsets.US_ASCII)</span>
+        // 官方协议：命令须为单包且不超过 4096 字节
+<span class="nc bnc" id="L199" title="All 2 branches missed.">        if (cmdBytes.size &gt; MAX_COMMAND_BYTES) {</span>
+<span class="nc" id="L200">            return FbResult(&quot;FAIL&quot;, &quot;&quot;, String.format(I18n.current.fbCommandTooLong, cmdBytes.size))</span>
+        }
+<span class="nc" id="L202">        onDebugLog(&quot;Fastboot 发送: $cmd&quot;)</span>
+
+        // 1. 发送命令
+<span class="nc" id="L205">        val sent = conn.bulkTransfer(out, cmdBytes, cmdBytes.size, TIMEOUT_MS)</span>
+<span class="nc bnc" id="L206" title="All 2 branches missed.">        if (!fullCommandWrite(cmdBytes.size, sent)) {</span>
+<span class="nc" id="L207">            isConnected = false</span>
+<span class="nc" id="L208">            return FbResult(&quot;IO_ERROR&quot;, &quot;&quot;, String.format(I18n.current.fbSendCommandFailed, sent))</span>
+        }
+
+        // 2. 接收响应状态流 (INFO / TEXT / OKAY / FAIL / DATA)
+        // 官方协议：INFO/TEXT 为过程输出，须持续接收直至 OKAY/FAIL/DATA 终结
+<span class="nc" id="L213">        val sb = StringBuilder()</span>
+<span class="nc" id="L214">        val buffer = ByteArray(4096)</span>
+<span class="nc" id="L215">        val deadline = System.currentTimeMillis() + timeoutMs</span>
+<span class="nc" id="L216">        var idleRounds = 0</span>
+
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        while (System.currentTimeMillis() &lt; deadline) {</span>
+<span class="nc" id="L219">            val len = conn.bulkTransfer(inEp, buffer, buffer.size, IDLE_POLL_MS)</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">            if (len &lt;= 0) {</span>
+<span class="nc bnc" id="L221" title="All 4 branches missed.">                if (quietExit &amp;&amp; ++idleRounds &gt;= MAX_IDLE_ROUNDS) break</span>
+<span class="nc" id="L222">                continue</span>
+            }
+<span class="nc" id="L224">            idleRounds = 0</span>
+
+<span class="nc" id="L226">            val response = String(buffer, 0, len, Charsets.US_ASCII)</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            if (response.length &lt; 4) {</span>
+<span class="nc" id="L228">                sb.append(response).append(&quot;\n&quot;)</span>
+<span class="nc" id="L229">                continue</span>
+            }
+<span class="nc" id="L231">            val status = response.substring(0, 4)</span>
+<span class="nc" id="L232">            val payload = response.substring(4)</span>
+
+<span class="nc bnc" id="L234" title="All 6 branches missed.">            when (status) {</span>
+                &quot;INFO&quot; -&gt; {
+<span class="nc bnc" id="L236" title="All 4 branches missed.">                    if (payload.isNotBlank()) {</span>
+<span class="nc" id="L237">                        onLog(&quot;(bootloader) $payload&quot;)</span>
+<span class="nc" id="L238">                        sb.append(payload).append(&quot;\n&quot;)</span>
+                    }
+                }
+                &quot;TEXT&quot; -&gt; {
+                    // 官方协议 step#2b: TEXT 无格式化、无换行，payload 预期以 NULL 结尾，
+                    // 拼接前须剥离尾部 NUL 终止符，避免污染终端显示
+<span class="nc" id="L244">                    val textPayload = payload.trimEnd('\u0000')</span>
+<span class="nc bnc" id="L245" title="All 4 branches missed.">                    if (textPayload.isNotEmpty()) sb.append(textPayload)</span>
+                }
+                &quot;OKAY&quot; -&gt; {
+                    // getvar 的返回值位于 OKAY 之后（OKAY&lt;value&gt;），必须单独带出
+<span class="nc bnc" id="L249" title="All 4 branches missed.">                    if (payload.isNotBlank()) sb.append(payload).append(&quot;\n&quot;)</span>
+<span class="nc" id="L250">                    sb.append(I18n.current.fbResultOkay)</span>
+<span class="nc" id="L251">                    return FbResult(&quot;OKAY&quot;, payload.trimEnd('\u0000'), sb.toString().trim())</span>
+                }
+                &quot;FAIL&quot; -&gt; {
+<span class="nc" id="L254">                    sb.append(String.format(I18n.current.fbResultFail, payload))</span>
+<span class="nc" id="L255">                    return FbResult(&quot;FAIL&quot;, payload, sb.toString().trim())</span>
+                }
+                &quot;DATA&quot; -&gt; {
+                    // 官方协议 DATA: 12 字节定长包，后 8 位十六进制为数据阶段长度
+<span class="nc" id="L259">                    sb.append(String.format(I18n.current.fbResultDataReady, payload))</span>
+<span class="nc" id="L260">                    return FbResult(&quot;DATA&quot;, payload, sb.toString().trim())</span>
+                }
+<span class="nc" id="L262">                else -&gt; sb.append(response).append(&quot;\n&quot;)</span>
+            }
+        }
+
+<span class="nc" id="L266">        sb.append(&quot;\n&quot;).append(String.format(I18n.current.fbResultTimeout, timeoutMs))</span>
+<span class="nc" id="L267">        return FbResult(&quot;TIMEOUT&quot;, &quot;&quot;, sb.toString().trim())</span>
+    }
+
+    /**
+     * 刷入分区镜像（download 传输 + flash 烧录）
+     */
+    @Synchronized
+    fun flashPartitionImage(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        partition: String,
+        onProgress: (percent: Float) -&gt; Unit
+    ): String {
+<span class="nc bnc" id="L280" title="All 2 branches missed.">        if (!isConnected) return I18n.current.fbNotConnected</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">        val conn = connection ?: return I18n.current.fbDisconnected</span>
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        val out = bulkOut ?: return I18n.current.fbOutEndpointUnavailable</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">        val inEp = bulkIn ?: return I18n.current.fbInEndpointUnavailable</span>
+
+<span class="nc" id="L285">        val contentResolver = context.contentResolver</span>
+<span class="nc" id="L286">        val fileSize = try {</span>
+<span class="nc bnc" id="L287" title="All 2 branches missed.">            contentResolver.openFileDescriptor(uri, &quot;r&quot;)?.use { it.statSize } ?: -1L</span>
+<span class="nc" id="L288">        } catch (_: Exception) { -1L }</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">        if (fileSize &lt;= 0) return I18n.current.fbImageSizeUnreadable</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        if (fileSize &gt; 0xffffffffL) return String.format(I18n.current.fbDownloadRejected, &quot;size &gt; 0xffffffff&quot;)</span>
+
+<span class="nc" id="L292">        val inputStream = try {</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">            contentResolver.openInputStream(uri) ?: return I18n.current.fbImageStreamUnavailable</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">        } catch (e: Exception) { return String.format(I18n.current.fbReadError, e.message ?: &quot;&quot;) }</span>
+
+<span class="nc" id="L296">        try {</span>
+            // 0. 官方规范前置校验：先查询 max-download-size，超限直接拒绝，
+            //    避免传输一半被 bootloader 拒绝或中断。
+            //    getvar 的返回值位于 OKAY 响应的 payload 内，不能从拼接后的日志文本解析
+<span class="nc" id="L300">            val maxDlResp = runCommand(&quot;getvar:max-download-size&quot;, RESPONSE_TIMEOUT_MS)</span>
+<span class="nc bnc" id="L301" title="All 4 branches missed.">            if (!maxDlResp.isOkay &amp;&amp; maxDlResp.status != &quot;FAIL&quot;) return maxDlResp.log</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">            val maxDl = if (maxDlResp.isOkay) parseSizeHex(maxDlResp.payload) else -1L</span>
+<span class="nc bnc" id="L303" title="All 4 branches missed.">            if (maxDl &gt; 0 &amp;&amp; fileSize &gt; maxDl) {</span>
+<span class="nc" id="L304">                return String.format(I18n.current.fbImageTooLarge, fileSize / 1024 / 1024, maxDl / 1024 / 1024)</span>
+            }
+
+            // 1. 发送 download 命令 (8位16进制大小)
+<span class="nc" id="L308">            val hexSize = &quot;%08x&quot;.format(fileSize)</span>
+<span class="nc" id="L309">            onLog(String.format(I18n.current.fbUploadPreparing, hexSize, fileSize / 1024 / 1024))</span>
+<span class="nc" id="L310">            val ready = runCommand(&quot;download:$hexSize&quot;, DOWNLOAD_OKAY_TIMEOUT_MS, quietExit = false)</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">            if (!ready.acceptsDownload(fileSize)) {</span>
+<span class="nc bnc" id="L312" title="All 2 branches missed.">                if (ready.status == &quot;DATA&quot;) isConnected = false // 设备可能仍在等待镜像数据，禁止复用通道。</span>
+<span class="nc" id="L313">                return String.format(I18n.current.fbDownloadRejected, ready.log)</span>
+            }
+<span class="nc" id="L315">            val respBuf = ByteArray(256)</span>
+
+            // 2. 循环推送镜像数据
+<span class="nc" id="L318">            val buffer = ByteArray(65536)</span>
+<span class="nc" id="L319">            var totalSent = 0L</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">            while (totalSent &lt; fileSize) {</span>
+<span class="nc" id="L321">                val n = inputStream.read(buffer, 0, minOf(buffer.size.toLong(), fileSize - totalSent).toInt())</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">                if (n &lt;= 0) break</span>
+                // 对齐官方 usb_linux.cpp Write 语义：循环补发直到整块发完，
+                // 防止 bulkTransfer 部分发送（0&lt;sent&lt;n）导致镜像数据流错位刷坏
+<span class="nc" id="L325">                var offset = 0</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">                while (offset &lt; n) {</span>
+<span class="nc" id="L327">                    val sent = conn.bulkTransfer(out, buffer, offset, n - offset, TIMEOUT_MS)</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                    if (sent &lt;= 0) return String.format(I18n.current.fbSendInterrupted, sent, totalSent, fileSize)</span>
+<span class="nc" id="L329">                    offset += sent</span>
+                }
+<span class="nc" id="L331">                totalSent += n</span>
+<span class="nc" id="L332">                onProgress(totalSent.toFloat() / fileSize.toFloat())</span>
+            }
+
+            // download 阶段要求精确发送 0x%08x 字节，短读会让设备一直等待剩余数据
+<span class="nc bnc" id="L336" title="All 4 branches missed.">            if (totalSent != fileSize || inputStream.read() != -1) {</span>
+<span class="nc" id="L337">                isConnected = false</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">                val observed = if (totalSent == fileSize) totalSent + 1 else totalSent</span>
+<span class="nc" id="L339">                return String.format(I18n.current.fbReadIncomplete, observed, fileSize)</span>
+            }
+
+            // 读取 download 完成后的 OKAY
+            // 官方 transport 为阻塞等待；大镜像入 RAM 后校验可能超过数秒，放宽至 15 秒。
+            // 期间 bootloader 可能先发 INFO/TEXT（如校验进度），须继续等到 OKAY/FAIL 为止
+<span class="nc" id="L345">            var okStr = &quot;&quot;</span>
+<span class="nc" id="L346">            var transferOk = false</span>
+<span class="nc" id="L347">            val okDeadline = System.currentTimeMillis() + DOWNLOAD_OKAY_TIMEOUT_MS</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">            while (System.currentTimeMillis() &lt; okDeadline) {</span>
+<span class="nc" id="L349">                val okLen = conn.bulkTransfer(inEp, respBuf, respBuf.size, 1500)</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">                if (okLen &lt;= 0) continue</span>
+<span class="nc" id="L351">                val chunk = String(respBuf, 0, okLen, Charsets.US_ASCII)</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">                if (chunk.length &lt; 4) continue</span>
+<span class="nc bnc" id="L353" title="All 4 branches missed.">                when (chunk.substring(0, 4)) {</span>
+<span class="nc" id="L354">                    &quot;OKAY&quot; -&gt; { transferOk = true; okStr = chunk; }</span>
+<span class="nc" id="L355">                    &quot;FAIL&quot; -&gt; { okStr = chunk; }</span>
+<span class="nc" id="L356">                    &quot;INFO&quot; -&gt; onLog(&quot;(bootloader) ${chunk.substring(4)}&quot;)</span>
+                    &quot;TEXT&quot; -&gt; {}
+                }
+<span class="nc bnc" id="L359" title="All 4 branches missed.">                if (transferOk || chunk.startsWith(&quot;FAIL&quot;)) break</span>
+            }
+<span class="nc bnc" id="L361" title="All 2 branches missed.">            if (!transferOk) return String.format(</span>
+<span class="nc" id="L362">                I18n.current.fbVerifyFailed,</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">                okStr.ifBlank { I18n.current.fbDeviceUnconfirmed }</span>
+            )
+<span class="nc" id="L365">            onLog(String.format(I18n.current.fbUploadDone, partition))</span>
+
+            // 3. 发送 flash:分区名
+            // 官方行为对齐：flash 烧录大分区时 bootloader 长时间静默直至 OKAY/FAIL，
+            // 静默不能作为结束依据，此处仅受总时限约束
+<span class="nc" id="L370">            return runCommand(&quot;flash:$partition&quot;, FLASH_TIMEOUT_MS, quietExit = false).log</span>
+<span class="nc" id="L371">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">            return String.format(I18n.current.fbFlashError, e.message ?: &quot;&quot;)</span>
+        } finally {
+<span class="nc" id="L374">            try { inputStream.close() } catch (_: Exception) {}</span>
+        }
+    }
+
+    /**
+     * 断开连接并释放资源
+     */
+    fun disconnect() {
+<span class="nc" id="L382">        isConnected = false</span>
+<span class="nc" id="L383">        try {</span>
+<span class="nc bnc" id="L384" title="All 4 branches missed.">            usbInterface?.let { connection?.releaseInterface(it) }</span>
+<span class="nc" id="L385">        } catch (_: Exception) {}</span>
+<span class="nc" id="L386">        try {</span>
+<span class="nc bnc" id="L387" title="All 2 branches missed.">            connection?.close()</span>
+<span class="nc" id="L388">        } catch (_: Exception) {}</span>
+<span class="nc" id="L389">        connection = null</span>
+<span class="nc" id="L390">        usbInterface = null</span>
+<span class="nc" id="L391">        bulkIn = null</span>
+<span class="nc" id="L392">        bulkOut = null</span>
+<span class="nc" id="L393">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

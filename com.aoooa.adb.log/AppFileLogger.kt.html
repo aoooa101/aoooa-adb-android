@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppFileLogger.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.log</a> &gt; <span class="el_source">AppFileLogger.kt</span></div><h1>AppFileLogger.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.log
+
+import java.io.FileWriter
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
+import android.content.Context
+import com.aoooa.adb.ui.i18n.I18n
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+<span class="fc" id="L14">internal class AppFileLogger(private val debugLog: (String) -&gt; Unit, private val appendUiLog: (String) -&gt; Unit, private val timeStamp: () -&gt; String) {</span>
+<span class="fc" id="L15">    private val LOG_TAG = &quot;aoooa-adb&quot;</span>
+    /** 单文件日志体积上限，达到后切换到新的日志文件。 */
+<span class="fc" id="L17">    private val SINGLE_LOG_MAX_BYTES = 8L * 1024 * 1024</span>
+    /** 触发一次容量轮转的最小新增写入量。 */
+<span class="fc" id="L19">    private val ROTATE_TRIGGER_BYTES = 2L * 1024 * 1024</span>
+    /** 两次容量轮转的最小间隔。 */
+<span class="fc" id="L21">    private val ROTATE_MIN_INTERVAL_MS = 5L * 60 * 1000</span>
+    /** 日志文件未就绪时允许缓存的最大行数。 */
+<span class="fc" id="L23">    private val PENDING_LOG_MAX_LINES = 2000</span>
+    /** 单次批量刷盘的最大日志条数，控制单次持锁时长。 */
+<span class="fc" id="L25">    private val LOG_BATCH_MAX = 200</span>
+    @Volatile
+    private var logWriter: FileWriter? = null
+    private var logFile: File? = null
+    /** 后台日志写线程：将写盘操作从调用线程（含主线程）剥离。 */
+    private var logWriterThread: Thread? = null
+    /** 待写日志队列，容量受限，写线程拥堵时丢弃最早内容并计数。 */
+<span class="fc" id="L32">    private val logQueue = java.util.concurrent.LinkedBlockingQueue&lt;String&gt;(5000)</span>
+<span class="fc" id="L33">    private val queueDroppedLines = AtomicLong(0L)</span>
+    /** 日志写入锁：保证多线程写入、文件切换与句柄关闭之间的原子性。 */
+<span class="fc" id="L35">    private val logLock = Any()</span>
+    /** 日志文件就绪前产生的日志行，初始化完成后按序回放。 */
+<span class="fc" id="L37">    private val pendingLogLines = ArrayDeque&lt;String&gt;()</span>
+<span class="fc" id="L38">    private val pendingLock = Any()</span>
+    @Volatile
+    private var pendingDroppedLines = 0
+    /** 当前日志文件累计写入字节数。 */
+<span class="fc" id="L42">    private val bytesInCurrentFile = AtomicLong(0L)</span>
+    /** 上次容量轮转后累计写入字节数。 */
+<span class="fc" id="L44">    private val bytesSinceRotate = AtomicLong(0L)</span>
+<span class="fc" id="L45">    private val lastRotateAt = AtomicLong(0L)</span>
+<span class="fc" id="L46">    private val maintenanceBusy = AtomicBoolean(false)</span>
+    @Volatile
+    private var fileLogFailureReported = false
+
+    private var appContext: Context? = null
+
+    /** 初始化文件日志（记录于 Android/data/com.aoooa.adb/files/logs/，异步执行避免主线程阻塞） */
+    fun initFileLog(context: Context) {
+<span class="fc" id="L54">        appContext = context.applicationContext</span>
+<span class="fc" id="L55">        Thread {</span>
+<span class="fc" id="L56">            try {</span>
+<span class="fc" id="L57">                val file = openLogFile(context)</span>
+<span class="fc" id="L58">                fileLog(&quot;=== aoooa-adb 完整调试日志开始 (${file.absolutePath}) ===&quot;)</span>
+                // 回放初始化期间产生的日志，避免启动阶段日志缺失
+<span class="fc" id="L60">                flushPendingLogs()</span>
+                // 启动时执行一次历史日志淘汰（存活期 + 容量两个维度）
+<span class="pc" id="L62">                com.aoooa.adb.util.LogRotator.rotate(context, file) { msg -&gt; debugLog(msg) }</span>
+<span class="fc" id="L63">                lastRotateAt.set(System.currentTimeMillis())</span>
+
+<span class="fc" id="L65">                AppCrashRecorder.install(::flushLogsBlocking, ::fileLogSync)</span>
+<span class="nc" id="L66">            } catch (e: Exception) {</span>
+                // 文件日志不可用时降级到 Logcat，不阻断主功能
+<span class="nc" id="L68">                android.util.Log.e(LOG_TAG, &quot;文件日志初始化失败: ${e.javaClass.simpleName}: ${e.message}&quot;, e)</span>
+            }
+<span class="fc" id="L70">        }.start()</span>
+<span class="fc" id="L71">    }</span>
+
+    /**
+     * 打开新的日志文件并接管写入句柄。
+     * 同一秒内重复初始化时追加序号，避免多个写入句柄指向同一文件。
+     */
+    @Synchronized
+    private fun openLogFile(context: Context): File {
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        val logDir = context.getExternalFilesDir(&quot;logs&quot;) ?: File(context.filesDir, &quot;logs&quot;)</span>
+<span class="pc bpc" id="L80" title="3 of 4 branches missed.">        if (!logDir.exists() &amp;&amp; !logDir.mkdirs()) {</span>
+<span class="nc" id="L81">            android.util.Log.w(LOG_TAG, &quot;日志目录创建失败: ${logDir.absolutePath}&quot;)</span>
+        }
+<span class="fc" id="L83">        val ts = SimpleDateFormat(&quot;yyyyMMdd_HHmmss&quot;, Locale.getDefault()).format(Date())</span>
+<span class="fc" id="L84">        var target = File(logDir, &quot;aoooa-adb_$ts.log&quot;)</span>
+<span class="fc" id="L85">        var seq = 1</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        while (target.exists()) {</span>
+<span class="nc" id="L87">            target = File(logDir, &quot;aoooa-adb_${ts}_$seq.log&quot;)</span>
+<span class="nc" id="L88">            seq++</span>
+        }
+<span class="fc" id="L90">        val versionHeader = com.aoooa.adb.util.AppVersionInfo.read(context).logHeader()</span>
+<span class="fc" id="L91">        val writer = FileWriter(target, true)</span>
+<span class="fc" id="L92">        try {</span>
+<span class="fc" id="L93">            writer.write(versionHeader)</span>
+<span class="fc" id="L94">            writer.flush()</span>
+<span class="nc" id="L95">        } catch (error: Exception) {</span>
+<span class="nc" id="L96">            runCatching { writer.close() }</span>
+<span class="nc" id="L97">            throw error</span>
+        }
+<span class="fc" id="L99">        synchronized(logLock) {</span>
+<span class="fc" id="L100">            val previous = logWriter</span>
+<span class="fc" id="L101">            logWriter = writer</span>
+<span class="fc" id="L102">            logFile = target</span>
+<span class="fc" id="L103">            bytesInCurrentFile.set(target.length())</span>
+<span class="fc" id="L104">            bytesSinceRotate.set(0L)</span>
+<span class="fc" id="L105">            fileLogFailureReported = false</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">            if (previous != null) {</span>
+<span class="nc" id="L107">                try {</span>
+<span class="nc" id="L108">                    previous.flush()</span>
+<span class="nc" id="L109">                    previous.close()</span>
+<span class="nc" id="L110">                } catch (e: Exception) {</span>
+<span class="nc" id="L111">                    android.util.Log.w(LOG_TAG, &quot;旧日志句柄关闭失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+            }
+<span class="fc" id="L114">        }</span>
+<span class="fc" id="L115">        startLogWriterIfNeeded()</span>
+<span class="fc" id="L116">        return target</span>
+    }
+
+    /**
+     * 启动后台日志写线程。
+     * 写线程按批取队列内容写入并统一次刷盘，调用线程不再承担磁盘 IO 开销。
+     */
+    private fun startLogWriterIfNeeded() {
+<span class="pc" id="L124">        synchronized(logLock) {</span>
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">            if (logWriterThread != null) return</span>
+<span class="fc" id="L126">            val worker = Thread {</span>
+<span class="fc" id="L127">                while (true) {</span>
+<span class="fc" id="L128">                    try {</span>
+<span class="fc" id="L129">                        val first = logQueue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS)</span>
+<span class="fc" id="L130">                        synchronized(logLock) {</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">                            if (first != null) {</span>
+<span class="fc" id="L132">                                writeLineLocked(first)</span>
+<span class="fc" id="L133">                                var batch = 1</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">                                while (batch &lt; LOG_BATCH_MAX) {</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">                                    val next = logQueue.poll() ?: break</span>
+<span class="fc" id="L136">                                    writeLineLocked(next)</span>
+<span class="fc" id="L137">                                    batch++</span>
+                                }
+                            }
+<span class="fc" id="L140">                            flushWriterLocked()</span>
+<span class="fc" id="L141">                            maybeStartMaintenanceLocked()</span>
+<span class="fc" id="L142">                        }</span>
+<span class="nc" id="L143">                    } catch (e: InterruptedException) {</span>
+<span class="nc" id="L144">                        return@Thread</span>
+<span class="nc" id="L145">                    } catch (e: Exception) {</span>
+<span class="nc" id="L146">                        android.util.Log.e(LOG_TAG, &quot;日志写线程异常: ${e.javaClass.simpleName}: ${e.message}&quot;, e)</span>
+                    }
+                }
+            }
+<span class="fc" id="L150">            worker.isDaemon = true</span>
+<span class="fc" id="L151">            worker.name = &quot;adb-log-writer&quot;</span>
+<span class="fc" id="L152">            logWriterThread = worker</span>
+<span class="fc" id="L153">            worker.start()</span>
+<span class="fc" id="L154">        }</span>
+<span class="fc" id="L155">    }</span>
+
+    /** 在持有 logLock 的前提下写入一行并累计体积。 */
+    private fun writeLineLocked(line: String) {
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        val writer = logWriter ?: return</span>
+<span class="fc" id="L160">        try {</span>
+<span class="fc" id="L161">            writer.write(line)</span>
+<span class="fc" id="L162">            writer.write(&quot;\n&quot;)</span>
+<span class="fc" id="L163">            val increment = line.length.toLong() + 1L</span>
+<span class="fc" id="L164">            bytesInCurrentFile.addAndGet(increment)</span>
+<span class="fc" id="L165">            bytesSinceRotate.addAndGet(increment)</span>
+<span class="nc" id="L166">        } catch (e: Exception) {</span>
+<span class="nc" id="L167">            reportFileLogFailure(e)</span>
+        }
+<span class="fc" id="L169">    }</span>
+
+    /** 在持有 logLock 的前提下刷盘。 */
+    private fun flushWriterLocked() {
+<span class="fc" id="L173">        try {</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">            logWriter?.flush()</span>
+<span class="nc" id="L175">        } catch (e: Exception) {</span>
+<span class="nc" id="L176">            reportFileLogFailure(e)</span>
+        }
+<span class="fc" id="L178">    }</span>
+
+    /** 在持有 logLock 的前提下判断是否需要切换文件或执行容量轮转。 */
+    private fun maybeStartMaintenanceLocked() {
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">        if (maintenanceBusy.get()) return</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        if (bytesInCurrentFile.get() &gt;= SINGLE_LOG_MAX_BYTES) {</span>
+<span class="nc" id="L184">            scheduleLogMaintenance(rollover = true)</span>
+<span class="nc" id="L185">            return</span>
+        }
+<span class="fc" id="L187">        val now = System.currentTimeMillis()</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (bytesSinceRotate.get() &gt;= ROTATE_TRIGGER_BYTES &amp;&amp;</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            now - lastRotateAt.get() &gt;= ROTATE_MIN_INTERVAL_MS</span>
+        ) {
+<span class="nc" id="L191">            scheduleLogMaintenance(rollover = false)</span>
+        }
+<span class="fc" id="L193">    }</span>
+
+    /**
+     * 排空待写队列并将当前内容刷入磁盘。
+     * 仅用于崩溃、退出等需要保证日志已持久化的场景。
+     */
+    private fun flushLogsBlocking() {
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (logWriter == null) return</span>
+<span class="nc" id="L201">        val deadline = System.currentTimeMillis() + 2000</span>
+<span class="nc bnc" id="L202" title="All 4 branches missed.">        while (!logQueue.isEmpty() &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">            val line = logQueue.poll() ?: break</span>
+<span class="nc" id="L204">            synchronized(logLock) { writeLineLocked(line) }</span>
+        }
+<span class="nc" id="L206">        synchronized(logLock) { flushWriterLocked() }</span>
+<span class="nc" id="L207">    }</span>
+
+    /** 直接写入并立即刷盘，避免崩溃现场信息滞留在队列中。 */
+    private fun fileLogSync(line: String) {
+<span class="nc" id="L211">        synchronized(logLock) {</span>
+<span class="nc" id="L212">            writeLineLocked(line)</span>
+<span class="nc" id="L213">            flushWriterLocked()</span>
+<span class="nc" id="L214">        }</span>
+<span class="nc" id="L215">    }</span>
+
+    /** 将文件就绪前缓存的日志行按序写入。 */
+    private fun flushPendingLogs() {
+<span class="fc" id="L219">        val snapshot = synchronized(pendingLock) {</span>
+<span class="fc" id="L220">            val list = pendingLogLines.toList()</span>
+<span class="fc" id="L221">            val droppedCount = pendingDroppedLines</span>
+<span class="fc" id="L222">            pendingLogLines.clear()</span>
+<span class="fc" id="L223">            pendingDroppedLines = 0</span>
+<span class="fc" id="L224">            list to droppedCount</span>
+        }
+<span class="fc" id="L226">        val pending = snapshot.first</span>
+<span class="fc" id="L227">        val dropped = snapshot.second</span>
+<span class="pc bpc" id="L228" title="3 of 4 branches missed.">        if (pending.isEmpty() &amp;&amp; dropped == 0) return</span>
+<span class="fc" id="L229">        fileLog(&quot;=== 回放初始化前缓存日志 ${pending.size} 行 ===&quot;)</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        for (line in pending) fileLog(line)</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (dropped &gt; 0) {</span>
+<span class="nc" id="L232">            fileLog(&quot;=== 缓存日志超出上限，已丢弃最早的 $dropped 行 ===&quot;)</span>
+        }
+<span class="fc" id="L234">    }</span>
+
+    /** 文件未就绪时缓存日志行，超出上限时丢弃最早的行并计数。 */
+    private fun stashPendingLog(line: String) {
+<span class="fc" id="L238">        synchronized(pendingLock) {</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">            if (pendingLogLines.size &gt;= PENDING_LOG_MAX_LINES) {</span>
+<span class="nc" id="L240">                pendingLogLines.removeFirst()</span>
+<span class="nc" id="L241">                pendingDroppedLines++</span>
+            }
+<span class="fc" id="L243">            pendingLogLines.addLast(line)</span>
+<span class="fc" id="L244">        }</span>
+<span class="fc" id="L245">    }</span>
+
+    /**
+     * 写入一行到文件日志。
+     * 文件未就绪时进入内存暂存队列；就绪后入待写队列由写线程落盘，调用线程不做磁盘 IO。
+     */
+    fun fileLog(line: String) {
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        if (logWriter == null) {</span>
+<span class="fc" id="L253">            stashPendingLog(line)</span>
+<span class="fc" id="L254">            return</span>
+        }
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">        if (!logQueue.offer(line)) {</span>
+<span class="nc" id="L257">            val dropped = queueDroppedLines.incrementAndGet()</span>
+            // 队列溢出属于异常状态，每累计 1000 条通过 Logcat 告警一次，避免完全静默
+<span class="nc bnc" id="L259" title="All 2 branches missed.">            if (dropped % 1000L == 1L) {</span>
+<span class="nc" id="L260">                android.util.Log.w(LOG_TAG, &quot;日志队列已满，累计丢弃 $dropped 行（写盘速度低于产生速度）&quot;)</span>
+            }
+        }
+<span class="fc" id="L263">    }</span>
+
+    /**
+     * 上报文件日志写入失败。
+     * 首次失败向 Logcat 与界面各输出一次，后续失败仅写 Logcat，避免刷屏。
+     */
+    private fun reportFileLogFailure(e: Exception) {
+<span class="nc" id="L270">        val detail = String.format(I18n.current.logFileWriteFailed, &quot;${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L271">        android.util.Log.e(LOG_TAG, detail, e)</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (fileLogFailureReported) return</span>
+<span class="nc" id="L273">        fileLogFailureReported = true</span>
+<span class="nc" id="L274">        appendUiLog(&quot;[${timeStamp()}] $detail&quot;)</span>
+<span class="nc" id="L275">    }</span>
+
+    /**
+     * 在后台线程执行日志维护：先按需切换文件，再执行容量轮转。
+     * 同一时刻仅允许一个维护任务，重复请求直接丢弃。
+     */
+    private fun scheduleLogMaintenance(rollover: Boolean) {
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        if (!maintenanceBusy.compareAndSet(false, true)) return</span>
+<span class="nc" id="L283">        Thread {</span>
+<span class="nc" id="L284">            try {</span>
+<span class="nc" id="L285">                val context = appContext</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">                if (context == null) {</span>
+<span class="nc" id="L287">                    android.util.Log.w(LOG_TAG, &quot;日志维护跳过：应用上下文未就绪&quot;)</span>
+<span class="nc" id="L288">                    return@Thread</span>
+                }
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                if (rollover) rolloverLogFile(context)</span>
+<span class="nc" id="L291">                com.aoooa.adb.util.LogRotator.rotate(context, logFile) { msg -&gt; debugLog(msg) }</span>
+<span class="nc" id="L292">                lastRotateAt.set(System.currentTimeMillis())</span>
+<span class="nc" id="L293">                bytesSinceRotate.set(0L)</span>
+<span class="nc" id="L294">            } catch (e: Exception) {</span>
+<span class="nc" id="L295">                debugLog(&quot;[日志维护] 执行异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            } finally {
+<span class="nc" id="L297">                maintenanceBusy.set(false)</span>
+            }
+<span class="nc" id="L299">        }.also { it.isDaemon = true }.start()</span>
+<span class="nc" id="L300">    }</span>
+
+    /** 当前日志文件达到单文件上限时切换到新文件，旧文件交由容量轮转淘汰。 */
+    private fun rolloverLogFile(context: Context) {
+<span class="nc" id="L304">        try {</span>
+<span class="nc" id="L305">            val file = openLogFile(context)</span>
+<span class="nc" id="L306">            fileLog(&quot;=== 单个日志文件达到上限，已切换至 ${file.name} ===&quot;)</span>
+<span class="nc" id="L307">        } catch (e: Exception) {</span>
+<span class="nc" id="L308">            debugLog(&quot;[日志维护] 日志文件切换失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L310">    }</span>
+
+    /** 获取日志文件路径（供用户查看） */
+<span class="nc" id="L313">    fun getLogFile(): File? = synchronized(logLock) { logFile }</span>
+
+    @Synchronized
+<span class="nc" id="L316">    internal fun deleteHistoricalLog(file: File): Boolean = synchronized(logLock) {</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">        val context = appContext ?: return@synchronized false</span>
+<span class="nc bnc" id="L318" title="All 4 branches missed.">        if (file == logFile || file !in com.aoooa.adb.util.LogRotator.logFiles(context)) return@synchronized false</span>
+<span class="nc" id="L319">        file.delete()</span>
+<span class="nc" id="L320">    }</span>
+
+    /** 清空所有本地日志文件 */
+    fun clearLocalLogs(context: Context) {
+<span class="nc" id="L324">        synchronized(this) {</span>
+<span class="nc" id="L325">            synchronized(logLock) {</span>
+<span class="nc" id="L326">                try {</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">                    logWriter?.flush()</span>
+<span class="nc" id="L328">                } catch (e: Exception) {</span>
+<span class="nc" id="L329">                    android.util.Log.w(LOG_TAG, &quot;清空日志前刷新失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+<span class="nc" id="L331">                try {</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">                    logWriter?.close()</span>
+<span class="nc" id="L333">                } catch (e: Exception) {</span>
+<span class="nc" id="L334">                    android.util.Log.w(LOG_TAG, &quot;清空日志前关闭句柄失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+<span class="nc" id="L336">                logWriter = null</span>
+<span class="nc" id="L337">            }</span>
+
+<span class="nc" id="L339">            val dirs = listOfNotNull(</span>
+<span class="nc" id="L340">                context.getExternalFilesDir(&quot;logs&quot;),</span>
+<span class="nc" id="L341">                File(context.filesDir, &quot;logs&quot;)</span>
+            )
+<span class="nc bnc" id="L343" title="All 2 branches missed.">            for (dir in dirs) {</span>
+<span class="nc bnc" id="L344" title="All 4 branches missed.">                if (dir.exists() &amp;&amp; dir.isDirectory) {</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">                    dir.listFiles()?.forEach { file -&gt;</span>
+                        // 删除失败需要可见，否则界面显示已清空而磁盘仍有残留
+<span class="nc bnc" id="L347" title="All 4 branches missed.">                        if (file.isFile &amp;&amp; !file.delete()) {</span>
+<span class="nc" id="L348">                            android.util.Log.w(LOG_TAG, &quot;日志文件删除失败: ${file.name}&quot;)</span>
+                        }
+<span class="nc" id="L350">                    }</span>
+                }
+            }
+<span class="nc" id="L353">            initFileLog(context)</span>
+<span class="nc" id="L354">        }</span>
+<span class="nc" id="L355">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

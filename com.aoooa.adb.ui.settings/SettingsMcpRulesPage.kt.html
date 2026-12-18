@@ -1,0 +1,401 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsMcpRulesPage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsMcpRulesPage.kt</span></div><h1>SettingsMcpRulesPage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.mcp.McpRule
+import com.aoooa.adb.mcp.McpRuleEngine
+import com.aoooa.adb.mcp.McpRuleType
+import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+
+/**
+ * MCP 安全拦截规则独立管理页面：
+ * 1. 提供规则列表查看、类型标签区分与附加说明展示；
+ * 2. 支持单项点击编辑规则内容与单项快捷删除；
+ * 3. 支持批量多选模式、全选/反选与一键批量删除二次确认；
+ * 4. 支持手动新增动词拦截或精准拦截规则并即时持久化。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsMcpRulesPage(
+    s: Strings,
+    onNavigate: (SettingsSubPage) -&gt; Unit
+<span class="nc" id="L37">) {</span>
+<span class="nc" id="L38">    var rules by remember { mutableStateOf(McpRuleEngine.loadRules()) }</span>
+<span class="nc" id="L39">    var isBatchMode by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L40">    val selectedIds = remember { mutableStateListOf&lt;String&gt;() }</span>
+
+<span class="nc" id="L42">    var showAddDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L43">    var editingRule by remember { mutableStateOf&lt;McpRule?&gt;(null) }</span>
+<span class="nc" id="L44">    var showBatchDeleteConfirm by remember { mutableStateOf(false) }</span>
+
+<span class="nc" id="L46">    Scaffold(</span>
+<span class="nc" id="L47">        topBar = {</span>
+<span class="nc" id="L48">            TopAppBar(</span>
+<span class="nc" id="L49">                title = {</span>
+<span class="nc" id="L50">                    Text(</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">                        text = if (isBatchMode) &quot;${s.mcpRuleBatchDelete} (${selectedIds.size})&quot; else s.mcpRulesPageTitle,</span>
+<span class="nc" id="L52">                        style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L53">                        fontWeight = FontWeight.Bold</span>
+                    )
+                },
+<span class="nc" id="L56">                navigationIcon = {</span>
+<span class="nc" id="L57">                    IconButton(onClick = {</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                        if (isBatchMode) {</span>
+<span class="nc" id="L59">                            isBatchMode = false</span>
+<span class="nc" id="L60">                            selectedIds.clear()</span>
+                        } else {
+<span class="nc" id="L62">                            onNavigate(SettingsSubPage.MCP)</span>
+                        }
+<span class="nc" id="L64">                    }) {</span>
+<span class="nc" id="L65">                        Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+                    }
+                },
+<span class="nc" id="L68">                actions = {</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">                    if (isBatchMode) {</span>
+<span class="nc" id="L70">                        TextButton(onClick = {</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">                            if (selectedIds.size == rules.size) {</span>
+<span class="nc" id="L72">                                selectedIds.clear()</span>
+                            } else {
+<span class="nc" id="L74">                                selectedIds.clear()</span>
+<span class="nc" id="L75">                                selectedIds.addAll(rules.map { it.id })</span>
+                            }
+<span class="nc" id="L77">                        }) {</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">                            Text(if (selectedIds.size == rules.size) s.mcpRuleDeselectAll else s.mcpRuleSelectAll, fontSize = 13.sp)</span>
+                        }
+<span class="nc" id="L80">                    } else {</span>
+<span class="nc bnc" id="L81" title="All 4 branches missed.">                        if (rules.isNotEmpty()) {</span>
+<span class="nc" id="L82">                            IconButton(onClick = {</span>
+<span class="nc" id="L83">                                isBatchMode = true</span>
+<span class="nc" id="L84">                                selectedIds.clear()</span>
+<span class="nc" id="L85">                            }) {</span>
+<span class="nc" id="L86">                                Icon(Icons.Filled.Checklist, contentDescription = s.mcpRuleBatchDelete)</span>
+                            }
+                        }
+<span class="nc" id="L89">                        IconButton(onClick = { showAddDialog = true }) {</span>
+<span class="nc" id="L90">                            Icon(Icons.Filled.Add, contentDescription = s.mcpRuleAdd)</span>
+                        }
+                    }
+                }
+            )
+        },
+<span class="nc" id="L96">        bottomBar = {</span>
+<span class="nc bnc" id="L97" title="All 6 branches missed.">            if (isBatchMode &amp;&amp; selectedIds.isNotEmpty()) {</span>
+<span class="nc" id="L98">                Surface(</span>
+<span class="nc" id="L99">                    tonalElevation = 6.dp,</span>
+<span class="nc" id="L100">                    shadowElevation = 8.dp,</span>
+<span class="nc" id="L101">                    modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L102">                ) {</span>
+<span class="nc" id="L103">                    Row(</span>
+<span class="nc" id="L104">                        modifier = Modifier</span>
+<span class="nc" id="L105">                            .fillMaxWidth()</span>
+<span class="nc" id="L106">                            .padding(horizontal = 16.dp, vertical = 10.dp),</span>
+<span class="nc" id="L107">                        horizontalArrangement = Arrangement.End,</span>
+<span class="nc" id="L108">                        verticalAlignment = Alignment.CenterVertically</span>
+                    ) {
+<span class="nc" id="L110">                        Button(</span>
+<span class="nc" id="L111">                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),</span>
+<span class="nc" id="L112">                            onClick = { showBatchDeleteConfirm = true }</span>
+<span class="nc" id="L113">                        ) {</span>
+<span class="nc" id="L114">                            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L115">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L116">                            Text(&quot;${s.mcpRuleBatchDelete} (${selectedIds.size})&quot;)</span>
+                        }
+<span class="nc" id="L118">                    }</span>
+                }
+            }
+        }
+<span class="nc" id="L122">    ) { innerPadding -&gt;</span>
+<span class="nc" id="L123">        LazyColumn(</span>
+<span class="nc" id="L124">            modifier = Modifier</span>
+<span class="nc" id="L125">                .fillMaxSize()</span>
+<span class="nc" id="L126">                .padding(innerPadding),</span>
+<span class="nc" id="L127">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L128">            verticalArrangement = Arrangement.spacedBy(10.dp)</span>
+<span class="nc" id="L129">        ) {</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">            if (rules.isEmpty()) {</span>
+<span class="nc" id="L131">                item {</span>
+<span class="nc" id="L132">                    Box(</span>
+<span class="nc" id="L133">                        modifier = Modifier</span>
+<span class="nc" id="L134">                            .fillMaxWidth()</span>
+<span class="nc" id="L135">                            .padding(vertical = 48.dp),</span>
+<span class="nc" id="L136">                        contentAlignment = Alignment.Center</span>
+                    ) {
+<span class="nc" id="L138">                        Column(horizontalAlignment = Alignment.CenterHorizontally) {</span>
+<span class="nc" id="L139">                            Icon(</span>
+<span class="nc" id="L140">                                Icons.Filled.Security,</span>
+<span class="nc" id="L141">                                contentDescription = null,</span>
+<span class="nc" id="L142">                                modifier = Modifier.size(48.dp),</span>
+<span class="nc" id="L143">                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)</span>
+                            )
+<span class="nc" id="L145">                            Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L146">                            Text(</span>
+<span class="nc" id="L147">                                text = s.mcpRuleEmpty,</span>
+<span class="nc" id="L148">                                style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L149">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+<span class="nc" id="L151">                        }</span>
+<span class="nc" id="L152">                    }</span>
+                }
+            } else {
+<span class="nc" id="L155">                items(rules, key = { it.id }) { rule -&gt;</span>
+<span class="nc" id="L156">                    val isSelected = selectedIds.contains(rule.id)</span>
+
+<span class="nc" id="L158">                    Card(</span>
+<span class="nc" id="L159">                        modifier = Modifier</span>
+<span class="nc" id="L160">                            .fillMaxWidth()</span>
+<span class="nc" id="L161">                            .clickable {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                                if (isBatchMode) {</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                                    if (isSelected) selectedIds.remove(rule.id) else selectedIds.add(rule.id)</span>
+                                } else {
+<span class="nc" id="L165">                                    editingRule = rule</span>
+                                }
+<span class="nc" id="L167">                            },</span>
+<span class="nc" id="L168">                        shape = RoundedCornerShape(12.dp),</span>
+<span class="nc" id="L169">                        colors = CardDefaults.cardColors(</span>
+<span class="nc" id="L170">                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)</span>
+<span class="nc" id="L171">                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)</span>
+                        )
+<span class="nc" id="L173">                    ) {</span>
+<span class="nc" id="L174">                        Row(</span>
+<span class="nc" id="L175">                            modifier = Modifier</span>
+<span class="nc" id="L176">                                .fillMaxWidth()</span>
+<span class="nc" id="L177">                                .padding(12.dp),</span>
+<span class="nc" id="L178">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc bnc" id="L180" title="All 2 branches missed.">                            if (isBatchMode) {</span>
+<span class="nc" id="L181">                                Checkbox(</span>
+<span class="nc" id="L182">                                    checked = isSelected,</span>
+<span class="nc" id="L183">                                    onCheckedChange = { checked -&gt;</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">                                        if (checked) selectedIds.add(rule.id) else selectedIds.remove(rule.id)</span>
+<span class="nc" id="L185">                                    }</span>
+                                )
+<span class="nc" id="L187">                                Spacer(Modifier.width(8.dp))</span>
+                            }
+
+<span class="nc" id="L190">                            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L191">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L192">                                    Surface(</span>
+<span class="nc" id="L193">                                        shape = RoundedCornerShape(4.dp),</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">                                        color = if (rule.type == McpRuleType.EXACT) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer</span>
+<span class="nc" id="L195">                                    ) {</span>
+<span class="nc" id="L196">                                        Text(</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">                                            text = if (rule.type == McpRuleType.EXACT) I18n.current.ruleTypeExact else I18n.current.ruleTypeVerb,</span>
+<span class="nc" id="L198">                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),</span>
+<span class="nc" id="L199">                                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                                            color = if (rule.type == McpRuleType.EXACT) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary</span>
+                                        )
+                                    }
+<span class="nc" id="L203">                                    Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L204">                                    Text(</span>
+<span class="nc" id="L205">                                        text = rule.pattern,</span>
+<span class="nc" id="L206">                                        style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L207">                                        fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L208">                                        fontFamily = FontFamily.Monospace</span>
+                                    )
+<span class="nc" id="L210">                                }</span>
+
+<span class="nc bnc" id="L212" title="All 4 branches missed.">                                if (rule.description.isNotBlank()) {</span>
+<span class="nc" id="L213">                                    Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L214">                                    Text(</span>
+<span class="nc" id="L215">                                        text = &quot;${s.mcpRuleDescLabel}: ${rule.description}&quot;,</span>
+<span class="nc" id="L216">                                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L217">                                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                    )
+                                }
+<span class="nc" id="L220">                            }</span>
+
+<span class="nc bnc" id="L222" title="All 2 branches missed.">                            if (!isBatchMode) {</span>
+<span class="nc" id="L223">                                IconButton(</span>
+<span class="nc" id="L224">                                    onClick = {</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">                                        val updated = rules.filter { it.id != rule.id }</span>
+<span class="nc" id="L226">                                        rules = updated</span>
+<span class="nc" id="L227">                                        McpRuleEngine.saveRules(updated)</span>
+<span class="nc" id="L228">                                    }</span>
+<span class="nc" id="L229">                                ) {</span>
+<span class="nc" id="L230">                                    Icon(Icons.Filled.Delete, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error)</span>
+                                }
+                            }
+<span class="nc" id="L233">                        }</span>
+                    }
+<span class="nc" id="L235">                }</span>
+            }
+<span class="nc" id="L237">        }</span>
+    }
+
+    // 批量删除二次确认弹窗
+<span class="nc bnc" id="L241" title="All 2 branches missed.">    if (showBatchDeleteConfirm) {</span>
+<span class="nc" id="L242">        AlertDialog(</span>
+<span class="nc" id="L243">            onDismissRequest = { showBatchDeleteConfirm = false },</span>
+<span class="nc" id="L244">            title = { Text(s.mcpRuleDeleteConfirmTitle) },</span>
+<span class="nc" id="L245">            text = { Text(String.format(s.mcpRuleDeleteConfirmMsg, selectedIds.size)) },</span>
+<span class="nc" id="L246">            confirmButton = {</span>
+<span class="nc" id="L247">                TextButton(</span>
+<span class="nc" id="L248">                    onClick = {</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                        val updated = rules.filter { !selectedIds.contains(it.id) }</span>
+<span class="nc" id="L250">                        rules = updated</span>
+<span class="nc" id="L251">                        McpRuleEngine.saveRules(updated)</span>
+<span class="nc" id="L252">                        selectedIds.clear()</span>
+<span class="nc" id="L253">                        isBatchMode = false</span>
+<span class="nc" id="L254">                        showBatchDeleteConfirm = false</span>
+<span class="nc" id="L255">                    }</span>
+<span class="nc" id="L256">                ) {</span>
+<span class="nc" id="L257">                    Text(s.confirm, color = MaterialTheme.colorScheme.error)</span>
+                }
+            },
+<span class="nc" id="L260">            dismissButton = {</span>
+<span class="nc" id="L261">                TextButton(onClick = { showBatchDeleteConfirm = false }) {</span>
+<span class="nc" id="L262">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 添加拦截规则对话框
+<span class="nc bnc" id="L269" title="All 2 branches missed.">    if (showAddDialog) {</span>
+<span class="nc" id="L270">        var ruleType by remember { mutableStateOf(McpRuleType.VERB) }</span>
+<span class="nc" id="L271">        var patternText by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L272">        var descText by remember { mutableStateOf(&quot;&quot;) }</span>
+
+<span class="nc" id="L274">        AlertDialog(</span>
+<span class="nc" id="L275">            onDismissRequest = { showAddDialog = false },</span>
+<span class="nc" id="L276">            title = { Text(s.mcpRuleAdd) },</span>
+<span class="nc" id="L277">            text = {</span>
+<span class="nc" id="L278">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L279">                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L280">                        FilterChip(</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">                            selected = ruleType == McpRuleType.VERB,</span>
+<span class="nc" id="L282">                            onClick = { ruleType = McpRuleType.VERB },</span>
+<span class="nc" id="L283">                            label = { Text(s.mcpRuleTypeVerb, fontSize = 12.sp) }</span>
+                        )
+<span class="nc" id="L285">                        FilterChip(</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">                            selected = ruleType == McpRuleType.EXACT,</span>
+<span class="nc" id="L287">                            onClick = { ruleType = McpRuleType.EXACT },</span>
+<span class="nc" id="L288">                            label = { Text(s.mcpRuleTypeExact, fontSize = 12.sp) }</span>
+                        )
+<span class="nc" id="L290">                    }</span>
+
+<span class="nc" id="L292">                    OutlinedTextField(</span>
+<span class="nc" id="L293">                        value = patternText,</span>
+<span class="nc" id="L294">                        onValueChange = { patternText = it },</span>
+<span class="nc" id="L295">                        label = { Text(s.mcpRulePatternHint) },</span>
+<span class="nc" id="L296">                        singleLine = true,</span>
+<span class="nc" id="L297">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+
+<span class="nc" id="L300">                    OutlinedTextField(</span>
+<span class="nc" id="L301">                        value = descText,</span>
+<span class="nc" id="L302">                        onValueChange = { descText = it },</span>
+<span class="nc" id="L303">                        label = { Text(s.mcpRuleDescLabel) },</span>
+<span class="nc" id="L304">                        placeholder = { Text(s.mcpRuleDescHint) },</span>
+<span class="nc" id="L305">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L307">                }</span>
+            },
+<span class="nc" id="L309">            confirmButton = {</span>
+<span class="nc" id="L310">                TextButton(</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">                    enabled = patternText.isNotBlank(),</span>
+<span class="nc" id="L312">                    onClick = {</span>
+<span class="nc" id="L313">                        val newRule = McpRule(</span>
+<span class="nc" id="L314">                            type = ruleType,</span>
+<span class="nc" id="L315">                            pattern = patternText.trim(),</span>
+<span class="nc" id="L316">                            description = descText.trim()</span>
+                        )
+<span class="nc" id="L318">                        val updated = rules + newRule</span>
+<span class="nc" id="L319">                        rules = updated</span>
+<span class="nc" id="L320">                        McpRuleEngine.saveRules(updated)</span>
+<span class="nc" id="L321">                        showAddDialog = false</span>
+<span class="nc" id="L322">                    }</span>
+<span class="nc" id="L323">                ) {</span>
+<span class="nc" id="L324">                    Text(s.mcpRuleAdd)</span>
+                }
+            },
+<span class="nc" id="L327">            dismissButton = {</span>
+<span class="nc" id="L328">                TextButton(onClick = { showAddDialog = false }) {</span>
+<span class="nc" id="L329">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 编辑规则对话框
+<span class="nc bnc" id="L336" title="All 2 branches missed.">    editingRule?.let { target -&gt;</span>
+<span class="nc" id="L337">        var editType by remember(target) { mutableStateOf(target.type) }</span>
+<span class="nc" id="L338">        var editPattern by remember(target) { mutableStateOf(target.pattern) }</span>
+<span class="nc" id="L339">        var editDesc by remember(target) { mutableStateOf(target.description) }</span>
+
+<span class="nc" id="L341">        AlertDialog(</span>
+<span class="nc" id="L342">            onDismissRequest = { editingRule = null },</span>
+<span class="nc" id="L343">            title = { Text(s.mcpRuleEditTitle) },</span>
+<span class="nc" id="L344">            text = {</span>
+<span class="nc" id="L345">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L346">                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L347">                        FilterChip(</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">                            selected = editType == McpRuleType.VERB,</span>
+<span class="nc" id="L349">                            onClick = { editType = McpRuleType.VERB },</span>
+<span class="nc" id="L350">                            label = { Text(s.mcpRuleTypeVerb, fontSize = 12.sp) }</span>
+                        )
+<span class="nc" id="L352">                        FilterChip(</span>
+<span class="nc bnc" id="L353" title="All 2 branches missed.">                            selected = editType == McpRuleType.EXACT,</span>
+<span class="nc" id="L354">                            onClick = { editType = McpRuleType.EXACT },</span>
+<span class="nc" id="L355">                            label = { Text(s.mcpRuleTypeExact, fontSize = 12.sp) }</span>
+                        )
+<span class="nc" id="L357">                    }</span>
+
+<span class="nc" id="L359">                    OutlinedTextField(</span>
+<span class="nc" id="L360">                        value = editPattern,</span>
+<span class="nc" id="L361">                        onValueChange = { editPattern = it },</span>
+<span class="nc" id="L362">                        label = { Text(s.mcpRulePatternHint) },</span>
+<span class="nc" id="L363">                        singleLine = true,</span>
+<span class="nc" id="L364">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+
+<span class="nc" id="L367">                    OutlinedTextField(</span>
+<span class="nc" id="L368">                        value = editDesc,</span>
+<span class="nc" id="L369">                        onValueChange = { editDesc = it },</span>
+<span class="nc" id="L370">                        label = { Text(s.mcpRuleDescLabel) },</span>
+<span class="nc" id="L371">                        placeholder = { Text(s.mcpRuleDescHint) },</span>
+<span class="nc" id="L372">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L374">                }</span>
+            },
+<span class="nc" id="L376">            confirmButton = {</span>
+<span class="nc" id="L377">                TextButton(</span>
+<span class="nc bnc" id="L378" title="All 2 branches missed.">                    enabled = editPattern.isNotBlank(),</span>
+<span class="nc" id="L379">                    onClick = {</span>
+<span class="nc" id="L380">                        val updated = rules.map {</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">                            if (it.id == target.id) {</span>
+<span class="nc" id="L382">                                it.copy(type = editType, pattern = editPattern.trim(), description = editDesc.trim())</span>
+<span class="nc" id="L383">                            } else it</span>
+                        }
+<span class="nc" id="L385">                        rules = updated</span>
+<span class="nc" id="L386">                        McpRuleEngine.saveRules(updated)</span>
+<span class="nc" id="L387">                        editingRule = null</span>
+<span class="nc" id="L388">                    }</span>
+<span class="nc" id="L389">                ) {</span>
+<span class="nc" id="L390">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L393">            dismissButton = {</span>
+<span class="nc" id="L394">                TextButton(onClick = { editingRule = null }) {</span>
+<span class="nc" id="L395">                    Text(s.cancel)</span>
+                }
+            }
+        )
+<span class="nc" id="L399">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

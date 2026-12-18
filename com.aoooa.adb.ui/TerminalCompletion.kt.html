@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalCompletion.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">TerminalCompletion.kt</span></div><h1>TerminalCompletion.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+/** 输入框末尾词的补全请求；不对变量、命令替换或 Shell 运算符求值。 */
+<span class="fc" id="L4">internal data class CompletionRequest(val before: String, val word: String, val command: Boolean)</span>
+
+<span class="pc" id="L6">internal data class CompletionCandidate(val value: String, val directory: Boolean)</span>
+
+/** 构造只读候选查询并将结果转义回输入框，不提交用户命令。 */
+internal object TerminalCompletion {
+<span class="fc" id="L10">    fun quote(value: String): String = &quot;'&quot; + value.replace(&quot;'&quot;, &quot;'\\''&quot;) + &quot;'&quot;</span>
+
+    fun parse(input: String): CompletionRequest? {
+<span class="fc" id="L13">        var start = 0</span>
+<span class="fc" id="L14">        var words = 0</span>
+<span class="fc" id="L15">        var quoting: Char? = null</span>
+<span class="fc" id="L16">        var escaped = false</span>
+<span class="fc" id="L17">        val word = StringBuilder()</span>
+<span class="fc bfc" id="L18" title="All 2 branches covered.">        for ((index, c) in input.withIndex()) {</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">            if (escaped) {</span>
+<span class="fc" id="L20">                word.append(c)</span>
+<span class="fc" id="L21">                escaped = false</span>
+<span class="pc bpc" id="L22" title="3 of 6 branches missed.">            } else if (c == '\\' &amp;&amp; quoting != '\'') {</span>
+<span class="fc" id="L23">                escaped = true</span>
+<span class="fc bfc" id="L24" title="All 2 branches covered.">            } else if (quoting != null) {</span>
+<span class="fc bfc" id="L25" title="All 2 branches covered.">                if (c == quoting) quoting = null else {</span>
+<span class="pc bpc" id="L26" title="3 of 4 branches missed.">                    if (quoting == '&quot;' &amp;&amp; c in &quot;\u0024`&quot;) return null</span>
+<span class="fc" id="L27">                    word.append(c)</span>
+                }
+<span class="fc" id="L29">            } else when {</span>
+<span class="pc bpc" id="L30" title="1 of 4 branches missed.">                c == '\'' || c == '&quot;' -&gt; quoting = c</span>
+<span class="pc bpc" id="L31" title="1 of 4 branches missed.">                c == ' ' || c == '\t' -&gt; {</span>
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">                    if (index &gt; start) words++</span>
+<span class="fc" id="L33">                    start = index + 1</span>
+<span class="fc" id="L34">                    word.setLength(0)</span>
+                }
+<span class="fc bfc" id="L36" title="All 2 branches covered.">                c in &quot;\u0024`;|&amp;&lt;&gt;()\n\r&quot; -&gt; return null</span>
+<span class="fc" id="L37">                else -&gt; word.append(c)</span>
+            }
+        }
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">        if (escaped) return null</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        return CompletionRequest(input.substring(0, start), word.toString(), words == 0)</span>
+    }
+
+    fun query(request: CompletionRequest, workingDir: String): String {
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (!workingDir.startsWith('/')) return &quot;exit 0&quot;</span>
+<span class="fc" id="L46">        val word = request.word</span>
+<span class="fc" id="L47">        val slash = word.lastIndexOf('/')</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        val directory = if (slash &gt;= 0) word.substring(0, slash + 1) else &quot;./&quot;</span>
+<span class="fc" id="L49">        val prefix = word.substring(slash + 1)</span>
+<span class="pc bpc" id="L50" title="1 of 4 branches missed.">        val commands = if (request.command &amp;&amp; slash &lt; 0) &quot;&quot;&quot;</span>
+            for n in cd pwd echo printf exit export unset alias unalias set getopts read test command type; do
+                case &quot;${'$'}n&quot; in &quot;${'$'}prefix&quot;*) printf 'C\t%s\000' &quot;${'$'}n&quot;;; esac
+            done
+            oldIFS=${'$'}IFS; IFS=:
+            for d in ${'$'}PATH; do
+                IFS=${'$'}oldIFS
+                for f in &quot;${'$'}{d:-.}/&quot;&quot;${'$'}prefix&quot;*; do
+                    [ -f &quot;${'$'}f&quot; ] &amp;&amp; [ -x &quot;${'$'}f&quot; ] || continue
+                    printf 'C\t%s\000' &quot;${'$'}{f##*/}&quot;
+                    count=${'$'}((count+1)); [ &quot;${'$'}count&quot; -ge 200 ] &amp;&amp; exit
+                done
+                IFS=:
+            done
+            IFS=${'$'}oldIFS
+<span class="fc" id="L65">        &quot;&quot;&quot;.trimIndent() else &quot;&quot;</span>
+<span class="fc" id="L66">        return &quot;&quot;&quot;</span>
+<span class="fc" id="L67">            cd ${quote(workingDir)} 2&gt;/dev/null || exit</span>
+<span class="fc" id="L68">            prefix=${quote(prefix)}; dir=${quote(directory)}; count=0</span>
+<span class="fc" id="L69">            $commands</span>
+            for f in &quot;${'$'}dir&quot;&quot;${'$'}prefix&quot;*; do
+                [ -e &quot;${'$'}f&quot; ] || [ -L &quot;${'$'}f&quot; ] || continue
+                if [ -d &quot;${'$'}f&quot; ]; then kind=D; else kind=F; fi
+                printf '%s\t%s\000' &quot;${'$'}kind&quot; &quot;${'$'}{f##*/}&quot;
+                count=${'$'}((count+1)); [ &quot;${'$'}count&quot; -ge 200 ] &amp;&amp; break
+            done
+            exit 0
+<span class="fc" id="L77">        &quot;&quot;&quot;.trimIndent()</span>
+    }
+
+    fun candidates(request: CompletionRequest, output: String): List&lt;CompletionCandidate&gt; {
+<span class="fc" id="L81">        val directory = request.word.substringBeforeLast('/', &quot;&quot;).let {</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            if ('/' in request.word) &quot;$it/&quot; else &quot;&quot;</span>
+        }
+<span class="fc" id="L84">        return output.split('\u0000').mapNotNull { record -&gt;</span>
+<span class="pc bpc" id="L85" title="1 of 6 branches missed.">            if (record.length &lt; 3 || record[1] != '\t' || record[0] !in &quot;CDF&quot;) return@mapNotNull null</span>
+<span class="fc" id="L86">            val name = record.substring(2)</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            val value = (if (record[0] == 'C') name else directory + name) +</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">                (if (record[0] == 'D') &quot;/&quot; else &quot;&quot;)</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">            if (!value.startsWith(request.word)) return@mapNotNull null</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">            CompletionCandidate(value, record[0] == 'D')</span>
+<span class="fc" id="L91">        }.distinctBy { it.value }.sortedBy { it.value }.take(200)</span>
+    }
+
+    fun apply(request: CompletionRequest, value: String, finish: Boolean): String {
+<span class="pc bpc" id="L95" title="6 of 10 branches missed.">        val escaped = if (value.all { it.isLetterOrDigit() || it in &quot;_./-&quot; } &amp;&amp; value.isNotEmpty()) value else quote(value)</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        return request.before + escaped + if (finish &amp;&amp; !value.endsWith('/')) &quot; &quot; else &quot;&quot;</span>
+    }
+
+    fun commonPrefix(candidates: List&lt;CompletionCandidate&gt;): String =
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        candidates.map { it.value }.reduceOrNull { a, b -&gt; a.commonPrefixWith(b) }.orEmpty()</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

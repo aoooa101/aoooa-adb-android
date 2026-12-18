@@ -1,0 +1,804 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UpdateChecker.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.util</a> &gt; <span class="el_source">UpdateChecker.kt</span></div><h1>UpdateChecker.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.util
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.ui.i18n.I18n
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+/**
+ * 远程更新信息实体
+ */
+<span class="nc" id="L35">data class UpdateInfo(</span>
+<span class="nc" id="L36">    val tagName: String,</span>
+<span class="nc" id="L37">    val versionName: String,</span>
+<span class="nc" id="L38">    val body: String,</span>
+<span class="nc" id="L39">    val downloadUrl: String,</span>
+<span class="nc" id="L40">    val fileSize: Long,</span>
+<span class="nc" id="L41">    val remoteHash: String? = null</span>
+<span class="nc" id="L42">)</span>
+
+/**
+ * 更新包下载与校验状态。
+ *
+ * 由 [UpdateChecker.downloadState] 对外暴露，界面通过 StateFlow 订阅。
+ * [Downloading.percent] 为 -1 表示总大小未知，此时应展示不确定进度条。
+ */
+sealed interface UpdateDownloadState {
+
+    /** 无进行中的下载任务。 */
+    data object Idle : UpdateDownloadState
+
+    /** 下载进行中。total 取自 DownloadManager 的实际总字节数。 */
+<span class="nc" id="L56">    data class Downloading(</span>
+<span class="nc" id="L57">        val percent: Int,</span>
+<span class="nc" id="L58">        val downloaded: Long,</span>
+<span class="nc" id="L59">        val total: Long</span>
+    ) : UpdateDownloadState
+
+    /** 下载完成，正在计算本地文件 SHA-256 并与远端哈希比对。 */
+    data object Verifying : UpdateDownloadState
+
+    /** 校验通过，文件可直接安装。 */
+<span class="nc" id="L66">    data class Ready(val file: File) : UpdateDownloadState</span>
+
+    /** 缓存中发现高于当前运行版本的安装包，等待用户决策。版本信息均通过系统 PackageManager 动态读取。 */
+<span class="nc" id="L69">    data class CachedUpdateAvailable(</span>
+<span class="nc" id="L70">        val apkFile: File,</span>
+<span class="nc" id="L71">        val cachedVersionName: String,</span>
+<span class="nc" id="L72">        val currentVersionName: String,</span>
+<span class="nc" id="L73">        val cachedVersionCode: Long</span>
+    ) : UpdateDownloadState
+
+    /**
+     * 任务失败。
+     * @param reason 失败原因标识，用于界面展示
+     * @param hashMismatch true 表示哈希不一致或文件不可读，需提示安装包损坏
+     */
+<span class="nc" id="L81">    data class Failed(</span>
+<span class="nc" id="L82">        val reason: String,</span>
+<span class="nc" id="L83">        val hashMismatch: Boolean = false</span>
+<span class="nc" id="L84">    ) : UpdateDownloadState</span>
+}
+
+/**
+ * 应用更新检测与下载安装管理
+ */
+object UpdateChecker {
+
+    private const val RELEASES_API = &quot;https://api.github.com/repos/aoooa101/aoooa-adb-android/releases/latest&quot;
+
+    /** 自建更新检查接口地址（数据源为 GitHub releases.atom，不消耗 GitHub API 配额） */
+    private const val SELF_HOSTED_API = &quot;https://aoooa.dpdns.org/app/check&quot;
+
+<span class="fc" id="L97">    private val executor = Executors.newSingleThreadExecutor()</span>
+
+    /**
+     * 校验与安装专用线程。
+     * 与 [executor]（负责更新检查、缓存清理等网络或批量 IO 任务）分离，
+     * 避免网络请求排队把校验推迟到越过后台启动豁免窗口。
+     */
+<span class="fc" id="L104">    private val verifyExecutor = Executors.newSingleThreadExecutor { r -&gt;</span>
+<span class="nc" id="L105">        Thread(r, &quot;update-verify&quot;).apply { isDaemon = true }</span>
+    }
+
+    /** 主线程调度：安装器调起等必须回到主线程执行。 */
+<span class="fc" id="L109">    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())</span>
+
+    /** 校验耗时告警阈值：超过该值说明可能已越过广播的后台启动豁免窗口（约 10 秒），需要记录告警。 */
+    private const val AUTO_INSTALL_DEADLINE_MS = 6000L
+
+    /** 下载进度轮询间隔（毫秒） */
+    private const val PROGRESS_INTERVAL_MS = 500L
+
+    /** 下载进度轮询的世代标识：递增即令旧轮询线程退出（主线程与后台线程均会递增，需保证原子性） */
+<span class="fc" id="L118">    private val pollToken = java.util.concurrent.atomic.AtomicLong(0L)</span>
+
+    /** 下载完成广播接收器，全局仅注册一次，避免重复注册与泄漏 */
+    @Volatile
+    private var completionReceiver: BroadcastReceiver? = null
+
+<span class="fc" id="L124">    private val _downloadState = MutableStateFlow&lt;UpdateDownloadState&gt;(UpdateDownloadState.Idle)</span>
+
+    /** 当前下载与校验状态，供界面订阅 */
+<span class="fc" id="L127">    val downloadState: StateFlow&lt;UpdateDownloadState&gt; = _downloadState.asStateFlow()</span>
+
+    /** 记录最新检测到的远端版本号（如 &quot;2.7.2&quot;） */
+<span class="nc" id="L130">    var latestRemoteVersion: String? = null</span>
+
+    /**
+     * 计算指定文件的 SHA-256 哈希值（小写十六进制）。
+     *
+     * 采用 64KB 分块流式读取，避免将整个 APK 载入内存。
+     * @return 哈希字符串；文件不可读或计算异常时返回 null
+     */
+    fun sha256OfFile(file: File): String? {
+<span class="pc bpc" id="L139" title="1 of 4 branches missed.">        if (!file.exists() || !file.isFile) return null</span>
+<span class="fc" id="L140">        return try {</span>
+<span class="fc" id="L141">            val digest = MessageDigest.getInstance(&quot;SHA-256&quot;)</span>
+<span class="pc" id="L142">            file.inputStream().use { input -&gt;</span>
+<span class="fc" id="L143">                val buffer = ByteArray(65536)</span>
+<span class="fc" id="L144">                var bytesRead: Int</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                while (input.read(buffer).also { bytesRead = it } != -1) {</span>
+<span class="fc" id="L146">                    digest.update(buffer, 0, bytesRead)</span>
+                }
+<span class="fc" id="L148">            }</span>
+<span class="fc" id="L149">            digest.digest().joinToString(&quot;&quot;) { &quot;%02x&quot;.format(it) }</span>
+<span class="nc" id="L150">        } catch (e: Exception) {</span>
+<span class="nc" id="L151">            AdbManager.debugLog(&quot;SHA-256 计算失败 ${file.name}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="pc" id="L152">            null</span>
+        }
+    }
+
+    /**
+     * 计算本地已安装 APK 的 SHA-256 哈希值
+     */
+    fun getLocalApkSha256(context: Context): String? {
+<span class="nc" id="L160">        return try {</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">            val apkPath = context.applicationInfo.sourceDir ?: return null</span>
+<span class="nc" id="L162">            sha256OfFile(File(apkPath))</span>
+<span class="nc" id="L163">        } catch (e: Exception) {</span>
+<span class="nc" id="L164">            AdbManager.debugLog(&quot;读取已安装 APK 路径失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L165">            null</span>
+        }
+    }
+
+<span class="fc" id="L169">    fun compareVersions(remote: String, local: String): Int = UpdatePolicy.compareVersions(remote, local)</span>
+
+    fun shouldTriggerUpdate(remoteVer: String, currentVersion: String, remoteHash: String?, localHash: String?): Boolean =
+<span class="fc" id="L172">        UpdatePolicy.shouldTriggerUpdate(remoteVer, currentVersion, remoteHash, localHash)</span>
+
+    /**
+     * 依据当前设备 CPU 架构优先匹配最适用的 APK 资产：
+     * 64位设备优先匹配 arm64-v8a，未匹配则选 universal；
+     * 32位设备优先匹配 armeabi-v7a，未匹配则选 universal；
+     * 兜底匹配列表中的任意可用 APK。
+     */
+    private fun matchBestApkAsset(assets: JSONArray): JSONObject? {
+<span class="nc" id="L181">        val isArm64 = Build.SUPPORTED_ABIS.any { it.contains(&quot;arm64&quot;, ignoreCase = true) }</span>
+<span class="nc" id="L182">        var arm64Asset: JSONObject? = null</span>
+<span class="nc" id="L183">        var arm32Asset: JSONObject? = null</span>
+<span class="nc" id="L184">        var universalAsset: JSONObject? = null</span>
+<span class="nc" id="L185">        var fallbackAsset: JSONObject? = null</span>
+
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        for (i in 0 until assets.length()) {</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">            val asset = assets.optJSONObject(i) ?: continue</span>
+<span class="nc" id="L189">            val name = asset.optString(&quot;name&quot;, &quot;&quot;)</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">            if (!name.endsWith(&quot;.apk&quot;, ignoreCase = true)) continue</span>
+
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            if (fallbackAsset == null) fallbackAsset = asset</span>
+
+<span class="nc" id="L194">            val lower = name.lowercase()</span>
+<span class="nc" id="L195">            when {</span>
+<span class="nc bnc" id="L196" title="All 4 branches missed.">                lower.contains(&quot;arm64&quot;) || lower.contains(&quot;aarch64&quot;) -&gt; arm64Asset = asset</span>
+<span class="nc bnc" id="L197" title="All 6 branches missed.">                lower.contains(&quot;armeabi&quot;) || lower.contains(&quot;v7a&quot;) || lower.contains(&quot;arm32&quot;) -&gt; arm32Asset = asset</span>
+<span class="nc bnc" id="L198" title="All 2 branches missed.">                lower.contains(&quot;universal&quot;) -&gt; universalAsset = asset</span>
+            }
+        }
+
+<span class="nc bnc" id="L202" title="All 2 branches missed.">        return if (isArm64) {</span>
+<span class="nc bnc" id="L203" title="All 4 branches missed.">            arm64Asset ?: universalAsset ?: fallbackAsset</span>
+        } else {
+<span class="nc bnc" id="L205" title="All 4 branches missed.">            arm32Asset ?: universalAsset ?: fallbackAsset</span>
+        }
+    }
+
+    /**
+     * 检查远程是否有新版本
+     * @param context 应用上下文（用于计算本地已装 APK 哈希及调起下载）
+     * @param currentVersion 当前本地版本号（如 &quot;2.8.0&quot;）
+     * @param onResult 回调：(updateInfo, isLatest, errorMsg)
+     */
+    fun checkUpdate(
+        context: Context,
+        currentVersion: String,
+        onResult: (UpdateInfo?, Boolean, String?) -&gt; Unit
+    ) {
+<span class="nc" id="L220">        executor.execute {</span>
+<span class="nc" id="L221">            val localSha256 = getLocalApkSha256(context)</span>
+
+            // 通道一：自建更新接口，优先使用；返回成功即不再请求 GitHub API
+<span class="nc bnc" id="L224" title="All 2 branches missed.">            if (trySelfHosted(currentVersion, localSha256, onResult)) return@execute</span>
+
+            // 通道二：GitHub API 直连（回退保底）
+<span class="nc" id="L227">            try {</span>
+<span class="nc" id="L228">                val url = URL(RELEASES_API)</span>
+<span class="nc" id="L229">                val conn = url.openConnection() as HttpURLConnection</span>
+<span class="nc" id="L230">                conn.connectTimeout = 8000</span>
+<span class="nc" id="L231">                conn.readTimeout = 8000</span>
+<span class="nc" id="L232">                conn.requestMethod = &quot;GET&quot;</span>
+<span class="nc" id="L233">                conn.setRequestProperty(&quot;Accept&quot;, &quot;application/vnd.github.v3+json&quot;)</span>
+<span class="nc" id="L234">                conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
+
+<span class="nc" id="L236">                val code = conn.responseCode</span>
+<span class="nc bnc" id="L237" title="All 3 branches missed.">                if (code == 200) {</span>
+<span class="nc" id="L238">                    val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
+<span class="nc" id="L239">                    val sb = StringBuilder()</span>
+<span class="nc" id="L240">                    var line: String?</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">                    while (reader.readLine().also { line = it } != null) {</span>
+<span class="nc" id="L242">                        sb.append(line)</span>
+                    }
+<span class="nc" id="L244">                    reader.close()</span>
+
+<span class="nc" id="L246">                    val json = JSONObject(sb.toString())</span>
+<span class="nc" id="L247">                    val tagName = json.optString(&quot;tag_name&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L248">                    val body = json.optString(&quot;body&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L249" title="All 4 branches missed.">                    val rawVer = SemanticVersion.parse(tagName)?.name</span>
+<span class="nc" id="L250">                        ?: throw IllegalArgumentException(&quot;Invalid release version&quot;)</span>
+<span class="nc" id="L251">                    latestRemoteVersion = rawVer</span>
+
+<span class="nc" id="L253">                    val assets = json.optJSONArray(&quot;assets&quot;)</span>
+<span class="nc" id="L254">                    var downloadUrl = &quot;&quot;</span>
+<span class="nc" id="L255">                    var fileSize = 0L</span>
+<span class="nc" id="L256">                    var remoteSha256: String? = null</span>
+
+<span class="nc bnc" id="L258" title="All 4 branches missed.">                    if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
+<span class="nc" id="L259">                        val matched = matchBestApkAsset(assets)</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                        if (matched != null) {</span>
+<span class="nc" id="L261">                            downloadUrl = matched.optString(&quot;browser_download_url&quot;, &quot;&quot;)</span>
+<span class="nc" id="L262">                            fileSize = matched.optLong(&quot;size&quot;, 0L)</span>
+<span class="nc" id="L263">                            val digest = matched.optString(&quot;digest&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L264" title="All 4 branches missed.">                            if (digest.isNotEmpty()) {</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">                                remoteSha256 = if (digest.startsWith(&quot;sha256:&quot;, ignoreCase = true)) {</span>
+<span class="nc" id="L266">                                    digest.substringAfter(&quot;sha256:&quot;).trim().lowercase()</span>
+                                } else {
+<span class="nc" id="L268">                                    digest.lowercase()</span>
+                                }
+                            }
+                        }
+                    }
+
+<span class="nc" id="L274">                    val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
+<span class="nc bnc" id="L275" title="All 4 branches missed.">                    if (needUpdate &amp;&amp; downloadUrl.isBlank()) throw IllegalStateException(&quot;Missing release APK&quot;)</span>
+<span class="nc bnc" id="L276" title="All 2 branches missed.">                    if (needUpdate) {</span>
+<span class="nc" id="L277">                        val info = UpdateInfo(</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">                            tagName = tagName.ifBlank { &quot;v$rawVer&quot; },</span>
+<span class="nc" id="L279">                            versionName = rawVer,</span>
+<span class="nc bnc" id="L280" title="All 4 branches missed.">                            body = if (body.isNotBlank()) body else I18n.current.updateChangelogFallback,</span>
+<span class="nc" id="L281">                            downloadUrl = downloadUrl,</span>
+<span class="nc" id="L282">                            fileSize = fileSize,</span>
+<span class="nc" id="L283">                            remoteHash = remoteSha256</span>
+                        )
+<span class="nc" id="L285">                        onResult(info, false, null)</span>
+                    } else {
+<span class="nc" id="L287">                        onResult(null, true, null)</span>
+                    }
+                } else if (code == 403 || code == 429) {
+<span class="nc" id="L290">                    onResult(null, false, String.format(I18n.current.updateRateLimited, code))</span>
+                } else {
+<span class="nc" id="L292">                    onResult(null, false, String.format(I18n.current.updateRequestFailed, code))</span>
+                }
+<span class="nc" id="L294">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">                onResult(null, false, e.message ?: I18n.current.updateNetworkError)</span>
+            }
+<span class="nc" id="L297">        }</span>
+<span class="nc" id="L298">    }</span>
+
+    /**
+     * 通道一：自建更新接口，解析 version/apkUrl/sha256/assets 字段
+     */
+    private fun trySelfHosted(
+        currentVersion: String,
+        localSha256: String?,
+        onResult: (UpdateInfo?, Boolean, String?) -&gt; Unit
+    ): Boolean {
+<span class="nc" id="L308">        return try {</span>
+<span class="nc" id="L309">            val conn = URL(SELF_HOSTED_API).openConnection() as HttpURLConnection</span>
+<span class="nc" id="L310">            conn.connectTimeout = 6000</span>
+<span class="nc" id="L311">            conn.readTimeout = 5000</span>
+<span class="nc" id="L312">            conn.requestMethod = &quot;GET&quot;</span>
+<span class="nc" id="L313">            conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
+
+<span class="nc" id="L315">            val code = conn.responseCode</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">            if (code != 200) {</span>
+<span class="nc" id="L317">                conn.disconnect()</span>
+<span class="nc" id="L318">                return false</span>
+            }
+
+<span class="nc" id="L321">            val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
+<span class="nc" id="L322">            val sb = StringBuilder()</span>
+<span class="nc" id="L323">            var line: String?</span>
+<span class="nc bnc" id="L324" title="All 2 branches missed.">            while (reader.readLine().also { line = it } != null) {</span>
+<span class="nc" id="L325">                sb.append(line)</span>
+            }
+<span class="nc" id="L327">            reader.close()</span>
+<span class="nc" id="L328">            conn.disconnect()</span>
+
+<span class="nc" id="L330">            val json = JSONObject(sb.toString())</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">            if (json.optInt(&quot;code&quot;, -1) != 0) return false</span>
+<span class="nc bnc" id="L332" title="All 4 branches missed.">            val rawVer = SemanticVersion.parse(json.optString(&quot;version&quot;, &quot;&quot;))?.name ?: return false</span>
+<span class="nc" id="L333">            val tag = json.optString(&quot;tagName&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L334" title="All 8 branches missed.">            if (tag.isNotEmpty() &amp;&amp; SemanticVersion.parse(tag)?.name != rawVer) return false</span>
+
+<span class="nc" id="L336">            latestRemoteVersion = rawVer</span>
+
+<span class="nc" id="L338">            var downloadUrl = json.optString(&quot;apkUrl&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L339">            var fileSize = json.optLong(&quot;fileSize&quot;, 0L)</span>
+<span class="nc bnc" id="L340" title="All 4 branches missed.">            var remoteSha256 = json.optString(&quot;sha256&quot;, &quot;&quot;).trim().ifEmpty { null }</span>
+
+<span class="nc" id="L342">            val assets = json.optJSONArray(&quot;assets&quot;)</span>
+<span class="nc bnc" id="L343" title="All 4 branches missed.">            if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
+<span class="nc" id="L344">                val matched = matchBestApkAsset(assets)</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">                if (matched != null) {</span>
+<span class="nc" id="L346">                    val mUrl = matched.optString(&quot;apkUrl&quot;, &quot;&quot;)</span>
+                    // 该接口的 assets 元素仅含 name/apkUrl/sha256，不含体积字段；
+                    // 切换到非默认架构包后顶层 fileSize 不再适用，置 0 交由下载进度实测总长
+<span class="nc bnc" id="L349" title="All 6 branches missed.">                    if (mUrl.isNotEmpty() &amp;&amp; mUrl != downloadUrl) {</span>
+<span class="nc" id="L350">                        downloadUrl = mUrl</span>
+<span class="nc" id="L351">                        remoteSha256 = null</span>
+<span class="nc" id="L352">                        fileSize = 0L</span>
+                    }
+<span class="nc" id="L354">                    val mSize = matched.optLong(&quot;fileSize&quot;, 0L)</span>
+<span class="nc bnc" id="L355" title="All 2 branches missed.">                    if (mSize &gt; 0) fileSize = mSize</span>
+<span class="nc" id="L356">                    val mHash = matched.optString(&quot;sha256&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L357" title="All 4 branches missed.">                    if (mHash.isNotEmpty()) remoteSha256 = mHash</span>
+                }
+            }
+
+<span class="nc bnc" id="L361" title="All 4 branches missed.">            if (downloadUrl.isEmpty()) return false</span>
+
+<span class="nc" id="L363">            val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
+<span class="nc bnc" id="L364" title="All 2 branches missed.">            if (needUpdate) {</span>
+<span class="nc" id="L365">                val body = json.optString(&quot;changelog&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L366">                val info = UpdateInfo(</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">                    tagName = tag.ifBlank { &quot;v$rawVer&quot; },</span>
+<span class="nc" id="L368">                    versionName = rawVer,</span>
+<span class="nc bnc" id="L369" title="All 2 branches missed.">                    body = body.ifBlank { I18n.current.updateChangelogFallback },</span>
+<span class="nc" id="L370">                    downloadUrl = downloadUrl,</span>
+<span class="nc" id="L371">                    fileSize = fileSize,</span>
+<span class="nc" id="L372">                    remoteHash = remoteSha256</span>
+                )
+<span class="nc" id="L374">                onResult(info, false, null)</span>
+            } else {
+<span class="nc" id="L376">                onResult(null, true, null)</span>
+            }
+<span class="nc" id="L378">            true</span>
+<span class="nc" id="L379">        } catch (_: Exception) {</span>
+<span class="nc" id="L380">            false</span>
+        }
+    }
+
+    /**
+     * 使用系统 DownloadManager 下载更新包。
+     *
+     * 下载任务由系统服务托管，应用进程被回收后仍会继续；任务 ID、目标文件路径
+     * 与期望哈希一并写入 Prefs，供 [resumePendingInstall] 在下次启动时恢复
+     * 进度显示与安装流程。
+     */
+    fun startDownload(context: Context, info: UpdateInfo) {
+<span class="nc" id="L392">        val appContext = context.applicationContext</span>
+<span class="nc" id="L393">        try {</span>
+<span class="nc" id="L394">            val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager</span>
+<span class="nc" id="L395">            val uri = Uri.parse(info.downloadUrl)</span>
+<span class="nc" id="L396">            val fileName = &quot;aoooa-adb_${info.tagName}.apk&quot;</span>
+
+            // 存储在应用私有缓存目录（cache/apk_updates）中
+<span class="nc bnc" id="L399" title="All 2 branches missed.">            val updateDir = File(appContext.externalCacheDir ?: appContext.cacheDir, &quot;apk_updates&quot;)</span>
+<span class="nc bnc" id="L400" title="All 2 branches missed.">            if (!updateDir.exists()) {</span>
+<span class="nc" id="L401">                updateDir.mkdirs()</span>
+            }
+            // 清空历史安装包，仅保留仍待安装的目标，确保单实例
+<span class="nc" id="L404">            val pendingPath = Prefs.pendingUpdatePath</span>
+<span class="nc bnc" id="L405" title="All 2 branches missed.">            updateDir.listFiles()?.forEach {</span>
+<span class="nc bnc" id="L406" title="All 2 branches missed.">                if (it.absolutePath != pendingPath) runCatching { it.delete() }</span>
+<span class="nc" id="L407">            }</span>
+
+<span class="nc" id="L409">            val targetFile = File(updateDir, fileName)</span>
+<span class="nc bnc" id="L410" title="All 2 branches missed.">            if (targetFile.exists()) runCatching { targetFile.delete() }</span>
+
+<span class="nc" id="L412">            val isZh = Prefs.lang == &quot;zh&quot;</span>
+<span class="nc" id="L413">            val request = DownloadManager.Request(uri).apply {</span>
+<span class="nc" id="L414">                setTitle(&quot;aoooa-adb ${info.tagName}&quot;)</span>
+<span class="nc bnc" id="L415" title="All 2 branches missed.">                setDescription(if (isZh) &quot;正在下载新版本安装包&quot; else &quot;Downloading update package&quot;)</span>
+<span class="nc" id="L416">                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)</span>
+<span class="nc" id="L417">                setDestinationUri(Uri.fromFile(targetFile))</span>
+<span class="nc" id="L418">                setMimeType(&quot;application/vnd.android.package-archive&quot;)</span>
+<span class="nc" id="L419">            }</span>
+
+<span class="nc" id="L421">            val downloadId = dm.enqueue(request)</span>
+
+<span class="nc" id="L423">            Prefs.pendingUpdateDownloadId = downloadId</span>
+<span class="nc" id="L424">            Prefs.pendingUpdatePath = targetFile.absolutePath</span>
+<span class="nc bnc" id="L425" title="All 2 branches missed.">            Prefs.pendingUpdateHash = info.remoteHash.orEmpty()</span>
+<span class="nc" id="L426">            Prefs.pendingUpdateTag = info.tagName</span>
+
+<span class="nc" id="L428">            _downloadState.value = UpdateDownloadState.Downloading(</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">                percent = if (info.fileSize &gt; 0L) 0 else -1,</span>
+<span class="nc" id="L430">                downloaded = 0L,</span>
+<span class="nc" id="L431">                total = info.fileSize.coerceAtLeast(0L)</span>
+            )
+
+<span class="nc" id="L434">            ensureCompletionReceiver(appContext)</span>
+<span class="nc" id="L435">            startProgressPolling(appContext, downloadId)</span>
+<span class="nc" id="L436">            AdbManager.log(String.format(I18n.current.logUpdateDownloadStarted, downloadId))</span>
+<span class="nc" id="L437">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L438" title="All 2 branches missed.">            _downloadState.value = UpdateDownloadState.Failed(e.message ?: &quot;download_start_failed&quot;)</span>
+<span class="nc" id="L439">            AdbManager.log(String.format(I18n.current.logUpdateDownloadCallFailed, e.message))</span>
+        }
+<span class="nc" id="L441">    }</span>
+
+    /**
+     * 恢复上次未完成的更新任务。
+     *
+     * 应用启动时调用：任务仍在进行则恢复进度轮询并重新挂载完成监听；
+     * 任务已完成则直接进入哈希校验与安装流程。
+     */
+    fun resumePendingInstall(context: Context) {
+<span class="nc" id="L450">        val appContext = context.applicationContext</span>
+<span class="nc bnc" id="L451" title="All 2 branches missed.">        if (Prefs.pendingUpdateDownloadId &lt;= 0L) return</span>
+        // 恢复流程包含 DownloadManager 跨进程查询与哈希校验，全部下沉到后台线程执行，
+        // 避免在启动首屏阶段阻塞主线程。
+<span class="nc" id="L454">        verifyExecutor.execute { resumePendingInstallOnWorker(appContext) }</span>
+<span class="nc" id="L455">    }</span>
+
+    /**
+     * 恢复上次未完成的更新任务（在后台线程执行）。
+     */
+    private fun resumePendingInstallOnWorker(appContext: Context) {
+<span class="nc" id="L461">        val downloadId = Prefs.pendingUpdateDownloadId</span>
+<span class="nc bnc" id="L462" title="All 2 branches missed.">        if (downloadId &lt;= 0L) return</span>
+
+<span class="nc" id="L464">        val path = Prefs.pendingUpdatePath</span>
+<span class="nc bnc" id="L465" title="All 2 branches missed.">        if (path.isBlank()) {</span>
+<span class="nc" id="L466">            clearPendingUpdate()</span>
+<span class="nc" id="L467">            return</span>
+        }
+
+<span class="nc bnc" id="L470" title="All 2 branches missed.">        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager</span>
+<span class="nc bnc" id="L471" title="All 2 branches missed.">        if (dm == null) {</span>
+<span class="nc" id="L472">            clearPendingUpdate()</span>
+<span class="nc" id="L473">            return</span>
+        }
+<span class="nc" id="L475">        ensureCompletionReceiver(appContext)</span>
+
+<span class="nc" id="L477">        val snapshot = queryDownload(dm, downloadId)</span>
+<span class="nc" id="L478">        when {</span>
+<span class="nc bnc" id="L479" title="All 2 branches missed.">            snapshot == null -&gt; clearPendingUpdate()</span>
+<span class="nc bnc" id="L480" title="All 2 branches missed.">            snapshot.status == DownloadManager.STATUS_RUNNING ||</span>
+<span class="nc bnc" id="L481" title="All 2 branches missed.">                snapshot.status == DownloadManager.STATUS_PENDING -&gt; {</span>
+<span class="nc" id="L482">                _downloadState.value = UpdateDownloadState.Downloading(</span>
+<span class="nc" id="L483">                    percent = percentOf(snapshot),</span>
+<span class="nc" id="L484">                    downloaded = snapshot.downloaded,</span>
+<span class="nc" id="L485">                    total = snapshot.total</span>
+                )
+<span class="nc" id="L487">                startProgressPolling(appContext, downloadId)</span>
+            }
+<span class="nc bnc" id="L489" title="All 2 branches missed.">            snapshot.status == DownloadManager.STATUS_SUCCESSFUL -&gt; {</span>
+<span class="nc" id="L490">                verifyAndInstall(appContext, downloadId)</span>
+            }
+            else -&gt; {
+<span class="nc" id="L493">                AdbManager.log(I18n.current.logUpdateTaskAborted)</span>
+<span class="nc" id="L494">                clearPendingUpdate()</span>
+            }
+        }
+<span class="nc" id="L497">    }</span>
+
+    /** 注册全局唯一的下载完成接收器，重复调用不会重复注册。 */
+    @SuppressLint(&quot;UnspecifiedRegisterReceiverFlag&quot;)
+    private fun ensureCompletionReceiver(context: Context) {
+<span class="nc bnc" id="L502" title="All 2 branches missed.">        if (completionReceiver != null) return</span>
+<span class="nc" id="L503">        val receiver = object : BroadcastReceiver() {</span>
+            override fun onReceive(ctx: Context, intent: Intent) {
+<span class="nc bnc" id="L505" title="All 2 branches missed.">                if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return</span>
+<span class="nc" id="L506">                val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)</span>
+                // 仅处理与本地已记录下载任务 ID 一致的广播
+<span class="nc bnc" id="L508" title="All 4 branches missed.">                if (id &lt;= 0L || id != Prefs.pendingUpdateDownloadId) return</span>
+<span class="nc" id="L509">                handleDownloadFinished(ctx, id)</span>
+<span class="nc" id="L510">            }</span>
+        }
+<span class="nc" id="L512">        try {</span>
+            // 系统 DownloadManager 运行于独立系统进程，需声明 RECEIVER_EXPORTED 接收跨进程完成事件
+<span class="nc" id="L514">            ContextCompat.registerReceiver(</span>
+<span class="nc" id="L515">                context,</span>
+<span class="nc" id="L516">                receiver,</span>
+<span class="nc" id="L517">                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),</span>
+<span class="nc" id="L518">                ContextCompat.RECEIVER_EXPORTED</span>
+            )
+<span class="nc" id="L520">            completionReceiver = receiver</span>
+<span class="nc" id="L521">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L523">    }</span>
+
+    /**
+     * 轮询下载进度并同步到状态流，任务进入终态后自动退出。
+     *
+     * 每次调用递增 [pollToken]，使上一轮轮询线程在下一个周期退出，避免多个线程同时写状态。
+     */
+    private fun startProgressPolling(context: Context, downloadId: Long) {
+<span class="nc" id="L531">        val token = pollToken.incrementAndGet()</span>
+<span class="nc" id="L532">        Thread({</span>
+<span class="nc bnc" id="L533" title="All 2 branches missed.">            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">            if (dm == null) return@Thread</span>
+<span class="nc bnc" id="L535" title="All 2 branches missed.">            while (pollToken.get() == token) {</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">                val snapshot = queryDownload(dm, downloadId) ?: return@Thread</span>
+<span class="nc bnc" id="L537" title="All 2 branches missed.">                val running = snapshot.status == DownloadManager.STATUS_RUNNING ||</span>
+<span class="nc bnc" id="L538" title="All 2 branches missed.">                    snapshot.status == DownloadManager.STATUS_PENDING</span>
+<span class="nc bnc" id="L539" title="All 2 branches missed.">                if (!running) return@Thread</span>
+<span class="nc" id="L540">                _downloadState.value = UpdateDownloadState.Downloading(</span>
+<span class="nc" id="L541">                    percent = percentOf(snapshot),</span>
+<span class="nc" id="L542">                    downloaded = snapshot.downloaded,</span>
+<span class="nc" id="L543">                    total = snapshot.total</span>
+                )
+<span class="nc" id="L545">                try {</span>
+<span class="nc" id="L546">                    Thread.sleep(PROGRESS_INTERVAL_MS)</span>
+<span class="nc" id="L547">                } catch (_: InterruptedException) {</span>
+<span class="nc" id="L548">                    return@Thread</span>
+                }
+            }
+<span class="nc" id="L551">        }, &quot;update-progress&quot;).apply { isDaemon = true }.start()</span>
+<span class="nc" id="L552">    }</span>
+
+<span class="nc" id="L554">    private data class DownloadSnapshot(</span>
+<span class="nc" id="L555">        val status: Int,</span>
+<span class="nc" id="L556">        val downloaded: Long,</span>
+<span class="nc" id="L557">        val total: Long,</span>
+<span class="nc" id="L558">        val reason: Int</span>
+    )
+
+    private fun queryDownload(dm: DownloadManager, downloadId: Long): DownloadSnapshot? {
+<span class="nc" id="L562">        return try {</span>
+<span class="nc bnc" id="L563" title="All 2 branches missed.">            dm.query(DownloadManager.Query().setFilterById(downloadId))?.use { cursor -&gt;</span>
+<span class="nc bnc" id="L564" title="All 2 branches missed.">                if (!cursor.moveToFirst()) return null</span>
+<span class="nc" id="L565">                DownloadSnapshot(</span>
+<span class="nc" id="L566">                    status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),</span>
+<span class="nc" id="L567">                    downloaded = cursor.getLong(</span>
+<span class="nc" id="L568">                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)</span>
+                    ),
+<span class="nc" id="L570">                    total = cursor.getLong(</span>
+<span class="nc" id="L571">                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)</span>
+                    ),
+<span class="nc" id="L573">                    reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))</span>
+<span class="nc" id="L574">                )</span>
+            }
+<span class="nc" id="L576">        } catch (_: Exception) {</span>
+<span class="nc" id="L577">            null</span>
+        }
+    }
+
+    /** 计算进度百分比；总长度未知时返回 -1，由界面显示不确定进度。 */
+    private fun percentOf(snapshot: DownloadSnapshot): Int =
+<span class="nc bnc" id="L583" title="All 2 branches missed.">        if (snapshot.total &gt; 0L) {</span>
+<span class="nc" id="L584">            ((snapshot.downloaded * 100L) / snapshot.total).toInt().coerceIn(0, 100)</span>
+        } else {
+<span class="nc" id="L586">            -1</span>
+<span class="nc" id="L587">        }</span>
+
+    /**
+     * 处理下载完成事件：先确认任务状态成功，再校验文件哈希，全部通过后才拉起安装器。
+     */
+    private fun handleDownloadFinished(context: Context, downloadId: Long) {
+<span class="nc" id="L593">        val appContext = context.applicationContext</span>
+        // 查询 DownloadManager、计算 SHA-256 均为跨进程或磁盘密集操作，
+        // 统一移出调用线程执行：广播 onReceive 必须尽快返回，启动恢复流程也不能阻塞首屏。
+<span class="nc" id="L596">        verifyExecutor.execute { verifyAndInstall(appContext, downloadId) }</span>
+<span class="nc" id="L597">    }</span>
+
+    /**
+     * 校验下载结果并调起安装器（在 [verifyExecutor] 单线程上执行，天然串行）。
+     * 重复触发的同一个任务通过待安装记录是否已清理来判重。
+     */
+    private fun verifyAndInstall(appContext: Context, downloadId: Long) {
+        // 记录已被清理说明该任务已处理完毕（安装完成或已被判定失败），不再重复处理
+<span class="nc bnc" id="L605" title="All 2 branches missed.">        if (Prefs.pendingUpdateDownloadId != downloadId) {</span>
+<span class="nc" id="L606">            AdbManager.debugLog(&quot;[Update] 待安装记录已清理，跳过处理 (id=$downloadId)&quot;)</span>
+<span class="nc" id="L607">            return</span>
+        }
+<span class="nc bnc" id="L609" title="All 2 branches missed.">        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager</span>
+<span class="nc bnc" id="L610" title="All 2 branches missed.">        if (dm == null) {</span>
+<span class="nc" id="L611">            failDownload(&quot;download_service_unavailable&quot;)</span>
+<span class="nc" id="L612">            return</span>
+        }
+
+<span class="nc" id="L615">        val snapshot = queryDownload(dm, downloadId)</span>
+<span class="nc bnc" id="L616" title="All 4 branches missed.">        if (snapshot == null || snapshot.status != DownloadManager.STATUS_SUCCESSFUL) {</span>
+<span class="nc bnc" id="L617" title="All 4 branches missed.">            val detail = snapshot?.let { &quot;status=${it.status},reason=${it.reason}&quot; } ?: &quot;task_missing&quot;</span>
+<span class="nc" id="L618">            AdbManager.log(String.format(I18n.current.logUpdateDownloadIncomplete, detail))</span>
+<span class="nc" id="L619">            failDownload(detail)</span>
+<span class="nc" id="L620">            return</span>
+        }
+
+<span class="nc" id="L623">        val targetFile = File(Prefs.pendingUpdatePath)</span>
+<span class="nc" id="L624">        _downloadState.value = UpdateDownloadState.Verifying</span>
+
+<span class="nc bnc" id="L626" title="All 4 branches missed.">        if (!targetFile.exists() || targetFile.length() &lt;= 0L) {</span>
+<span class="nc" id="L627">            AdbManager.log(String.format(I18n.current.logUpdateFileMissing, targetFile.absolutePath))</span>
+<span class="nc" id="L628">            failDownload(&quot;file_missing&quot;)</span>
+<span class="nc" id="L629">            return</span>
+        }
+
+<span class="nc" id="L632">        val expected = Prefs.pendingUpdateHash.trim()</span>
+<span class="nc" id="L633">        var verifyCost = 0L</span>
+<span class="nc bnc" id="L634" title="All 4 branches missed.">        if (expected.isEmpty()) {</span>
+            // 远端未提供 SHA-256 时无法校验完整性，记录后按原流程安装
+<span class="nc" id="L636">            AdbManager.log(I18n.current.logUpdateNoHash)</span>
+        } else {
+<span class="nc" id="L638">            val startedAt = android.os.SystemClock.elapsedRealtime()</span>
+<span class="nc" id="L639">            val actual = sha256OfFile(targetFile)</span>
+<span class="nc" id="L640">            verifyCost = android.os.SystemClock.elapsedRealtime() - startedAt</span>
+<span class="nc" id="L641">            AdbManager.debugLog(&quot;[Update] 哈希校验耗时 ${verifyCost}ms (${targetFile.length()}B)&quot;)</span>
+<span class="nc bnc" id="L642" title="All 4 branches missed.">            if (actual == null || !actual.equals(expected, ignoreCase = true)) {</span>
+<span class="nc" id="L643">                AdbManager.log(I18n.current.logUpdateHashMismatch)</span>
+<span class="nc" id="L644">                runCatching { targetFile.delete() }</span>
+<span class="nc" id="L645">                _downloadState.value =</span>
+<span class="nc" id="L646">                    UpdateDownloadState.Failed(&quot;hash_mismatch&quot;, hashMismatch = true)</span>
+<span class="nc" id="L647">                clearPendingUpdate()</span>
+<span class="nc" id="L648">                return</span>
+            }
+        }
+
+<span class="nc" id="L652">        _downloadState.value = UpdateDownloadState.Ready(targetFile)</span>
+<span class="nc" id="L653">        clearPendingUpdate()</span>
+        // 校验耗时接近或超过广播后台启动豁免窗口时，系统可能静默拦截 Activity 调起；
+        // 此时仍尝试一次并记录耗时，便于出现&quot;点了没反应&quot;时定位原因。
+<span class="nc bnc" id="L656" title="All 2 branches missed.">        if (verifyCost &gt; AUTO_INSTALL_DEADLINE_MS) {</span>
+<span class="nc" id="L657">            AdbManager.log(String.format(I18n.current.logUpdateVerifySlow, verifyCost))</span>
+        }
+        // 安装器调起依赖 Activity 启动，必须回到主线程
+<span class="nc" id="L660">        mainHandler.post { installApk(appContext, targetFile) }</span>
+<span class="nc" id="L661">    }</span>
+
+    private fun failDownload(reason: String) {
+<span class="nc" id="L664">        _downloadState.value = UpdateDownloadState.Failed(reason)</span>
+<span class="nc" id="L665">        clearPendingUpdate()</span>
+<span class="nc" id="L666">    }</span>
+
+    /** 清除待安装任务记录，并终止正在运行的进度轮询。 */
+    private fun clearPendingUpdate() {
+<span class="nc" id="L670">        pollToken.incrementAndGet()</span>
+<span class="nc" id="L671">        Prefs.pendingUpdateDownloadId = 0L</span>
+<span class="nc" id="L672">        Prefs.pendingUpdatePath = &quot;&quot;</span>
+<span class="nc" id="L673">        Prefs.pendingUpdateHash = &quot;&quot;</span>
+<span class="nc" id="L674">        Prefs.pendingUpdateTag = &quot;&quot;</span>
+<span class="nc" id="L675">    }</span>
+
+    /**
+     * 通过 FileProvider 拉起系统安装器
+     */
+    fun installApk(context: Context, apkFile: File) {
+<span class="nc bnc" id="L681" title="All 2 branches missed.">        if (!apkFile.exists()) {</span>
+<span class="nc" id="L682">            AdbManager.log(String.format(I18n.current.logUpdateApkMissing, apkFile.absolutePath))</span>
+<span class="nc" id="L683">            return</span>
+        }
+<span class="nc" id="L685">        try {</span>
+<span class="nc" id="L686">            val contentUri = FileProvider.getUriForFile(</span>
+<span class="nc" id="L687">                context,</span>
+<span class="nc" id="L688">                &quot;${context.packageName}.fileprovider&quot;,</span>
+<span class="nc" id="L689">                apkFile</span>
+            )
+<span class="nc" id="L691">            val installIntent = Intent(Intent.ACTION_VIEW).apply {</span>
+<span class="nc" id="L692">                setDataAndType(contentUri, &quot;application/vnd.android.package-archive&quot;)</span>
+<span class="nc" id="L693">                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)</span>
+<span class="nc" id="L694">                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L695">            }</span>
+<span class="nc" id="L696">            context.startActivity(installIntent)</span>
+<span class="nc" id="L697">        } catch (e: Exception) {</span>
+<span class="nc" id="L698">            AdbManager.log(String.format(I18n.current.logUpdateInstallProviderFailed, e.message))</span>
+<span class="nc" id="L699">            try {</span>
+<span class="nc" id="L700">                val intent = Intent(Intent.ACTION_VIEW).apply {</span>
+<span class="nc" id="L701">                    setDataAndType(Uri.fromFile(apkFile), &quot;application/vnd.android.package-archive&quot;)</span>
+<span class="nc" id="L702">                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L703">                }</span>
+<span class="nc" id="L704">                context.startActivity(intent)</span>
+<span class="nc" id="L705">            } catch (_: Exception) {</span>
+<span class="nc" id="L706">                AdbManager.log(I18n.current.logUpdateInstallFailed)</span>
+            }
+        }
+<span class="nc" id="L709">    }</span>
+
+    /**
+     * 清理旧版本遗留在应用私有目录中的 Download 文件夹（一次性数据迁移）。
+     */
+    fun cleanupLegacyDownloadDir(context: Context) {
+<span class="nc bnc" id="L715" title="All 2 branches missed.">        if (Prefs.isLegacyDownloadCleaned) return</span>
+<span class="nc" id="L716">        executor.execute {</span>
+<span class="nc" id="L717">            try {</span>
+<span class="nc" id="L718">                val legacyDownloadDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)</span>
+<span class="nc bnc" id="L719" title="All 4 branches missed.">                if (legacyDownloadDir != null &amp;&amp; legacyDownloadDir.exists()) {</span>
+<span class="nc" id="L720">                    legacyDownloadDir.deleteRecursively()</span>
+                }
+<span class="nc" id="L722">                Prefs.isLegacyDownloadCleaned = true</span>
+<span class="nc" id="L723">            } catch (_: Exception) {</span>
+<span class="nc" id="L724">                Prefs.isLegacyDownloadCleaned = true</span>
+            }
+<span class="nc" id="L726">        }</span>
+<span class="nc" id="L727">    }</span>
+
+    /**
+     * 动态对比当前运行版本与临时目录中的安装包版本，清理已安装或失效的更新残留。
+     * 若在私有缓存目录中发现高于当前内部版本的安装包，将状态暴露供用户决策是否安装或清理。
+     */
+    fun cleanUpdateCache(context: Context) {
+<span class="fc" id="L734">        val appContext = context.applicationContext</span>
+<span class="fc" id="L735">        executor.execute {</span>
+<span class="fc" id="L736">            try {</span>
+<span class="fc" id="L737">                val currentPkg = appContext.packageManager.getPackageInfo(appContext.packageName, 0)</span>
+<span class="fc" id="L738">                val currentCode = PackageInfoCompat.getLongVersionCode(currentPkg)</span>
+<span class="pc bpc" id="L739" title="1 of 2 branches missed.">                val currentVersionName = currentPkg.versionName ?: &quot;0&quot;</span>
+
+<span class="fc" id="L741">                val targetDirs = listOfNotNull(appContext.externalCacheDir, appContext.cacheDir)</span>
+<span class="fc" id="L742">                    .map { File(it, &quot;apk_updates&quot;) }</span>
+
+<span class="fc" id="L744">                var candidateFile: File? = null</span>
+<span class="fc" id="L745">                var candidateVerName = &quot;&quot;</span>
+<span class="fc" id="L746">                var highestNewerCode = currentCode</span>
+
+<span class="fc bfc" id="L748" title="All 2 branches covered.">                for (dir in targetDirs) {</span>
+<span class="pc bpc" id="L749" title="1 of 2 branches missed.">                    if (!dir.exists()) continue</span>
+<span class="nc bnc" id="L750" title="All 2 branches missed.">                    dir.listFiles { _, name -&gt; name.endsWith(&quot;.apk&quot;) }?.forEach { apkFile -&gt;</span>
+<span class="nc" id="L751">                        val archive = appContext.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)</span>
+<span class="nc bnc" id="L752" title="All 2 branches missed.">                        if (archive == null) {</span>
+<span class="nc" id="L753">                            runCatching { apkFile.delete() }</span>
+<span class="nc bnc" id="L754" title="All 2 branches missed.">                        } else if (archive.packageName == appContext.packageName) {</span>
+<span class="nc" id="L755">                            val apkCode = PackageInfoCompat.getLongVersionCode(archive)</span>
+<span class="nc bnc" id="L756" title="All 2 branches missed.">                            if (apkCode &lt;= currentCode) {</span>
+<span class="nc" id="L757">                                runCatching { apkFile.delete() }</span>
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                                if (Prefs.pendingUpdatePath == apkFile.absolutePath) {</span>
+<span class="nc" id="L759">                                    clearPendingUpdate()</span>
+                                }
+                            } else {
+                                // 记录内部版本号更高的新安装包，并清理次新包
+<span class="nc bnc" id="L763" title="All 2 branches missed.">                                if (apkCode &gt; highestNewerCode) {</span>
+<span class="nc bnc" id="L764" title="All 2 branches missed.">                                    candidateFile?.let { runCatching { it.delete() } }</span>
+<span class="nc" id="L765">                                    candidateFile = apkFile</span>
+<span class="nc bnc" id="L766" title="All 2 branches missed.">                                    candidateVerName = archive.versionName ?: &quot;v${apkCode}&quot;</span>
+<span class="nc" id="L767">                                    highestNewerCode = apkCode</span>
+                                } else {
+<span class="nc" id="L769">                                    runCatching { apkFile.delete() }</span>
+                                }
+                            }
+                        }
+<span class="nc" id="L773">                    }</span>
+                }
+
+<span class="pc bpc" id="L776" title="1 of 2 branches missed.">                candidateFile?.let { newerApk -&gt;</span>
+<span class="nc" id="L777">                    _downloadState.value = UpdateDownloadState.CachedUpdateAvailable(</span>
+<span class="nc" id="L778">                        apkFile = newerApk,</span>
+<span class="nc" id="L779">                        cachedVersionName = candidateVerName,</span>
+<span class="nc" id="L780">                        currentVersionName = currentVersionName,</span>
+<span class="nc" id="L781">                        cachedVersionCode = highestNewerCode</span>
+                    )
+<span class="nc" id="L783">                }</span>
+<span class="nc" id="L784">            } catch (_: Exception) {}</span>
+<span class="fc" id="L785">        }</span>
+<span class="fc" id="L786">    }</span>
+
+    /**
+     * 清理指定的高版本缓存安装包，并重置待更新任务记录与状态流。
+     */
+    fun deleteCachedApk(apkFile: File) {
+<span class="nc" id="L792">        runCatching { apkFile.delete() }</span>
+<span class="nc bnc" id="L793" title="All 2 branches missed.">        if (Prefs.pendingUpdatePath == apkFile.absolutePath) {</span>
+<span class="nc" id="L794">            clearPendingUpdate()</span>
+        }
+<span class="nc" id="L796">        resetDownloadState()</span>
+<span class="nc" id="L797">    }</span>
+
+    /** 重置更新下载与校验状态为空闲。 */
+    fun resetDownloadState() {
+<span class="nc" id="L801">        _downloadState.value = UpdateDownloadState.Idle</span>
+<span class="nc" id="L802">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

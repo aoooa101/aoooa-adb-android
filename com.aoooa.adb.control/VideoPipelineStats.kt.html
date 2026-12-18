@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VideoPipelineStats.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">VideoPipelineStats.kt</span></div><h1>VideoPipelineStats.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+/** 汇总视频处理阶段计数；所有时间来自本机单调时钟，不计算跨设备时钟差。 */
+<span class="fc" id="L4">internal class VideoPipelineStats(private val nowMs: () -&gt; Long) {</span>
+    private var received = 0L
+    private var keys = 0L
+    private var bytes = 0L
+    private var inputs = 0L
+    private var outputs = 0L
+    private var submitted = 0L
+    private var rendered = 0L
+    private var retries = 0L
+<span class="fc" id="L13">    private var reportAt = nowMs()</span>
+    private var recoveryAt: Long? = null
+    private var recoveryPts: Long? = null
+
+    @Synchronized fun receive(size: Int, key: Boolean) {
+<span class="fc" id="L18">        received++</span>
+<span class="fc" id="L19">        bytes += size</span>
+<span class="pc bpc" id="L20" title="1 of 2 branches missed.">        if (key) keys++</span>
+<span class="fc" id="L21">    }</span>
+<span class="fc" id="L22">    @Synchronized fun input() { inputs++ }</span>
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">    @Synchronized fun output(render: Boolean) { outputs++; if (render) submitted++ }</span>
+<span class="fc" id="L24">    @Synchronized fun retry() { retries++ }</span>
+
+    @Synchronized fun beginRecovery(reason: String): String {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (recoveryAt == null) recoveryAt = nowMs()</span>
+<span class="fc" id="L28">        recoveryPts = null</span>
+<span class="fc" id="L29">        return &quot;recovery_begin reason=$reason elapsedMs=${nowMs() - recoveryAt!!}&quot;</span>
+    }
+
+    @Synchronized fun keySubmitted(pts: Long): String? {
+<span class="pc bpc" id="L33" title="1 of 2 branches missed.">        val start = recoveryAt ?: return null</span>
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        if (recoveryPts != null) return null</span>
+<span class="fc" id="L35">        recoveryPts = pts</span>
+<span class="fc" id="L36">        return &quot;recovery_key_submitted waitMs=${nowMs() - start} ptsUs=$pts&quot;</span>
+    }
+
+    @Synchronized fun rendered(pts: Long): String? {
+<span class="fc" id="L40">        rendered++</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        val start = recoveryAt ?: return null</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        val keyPts = recoveryPts ?: return null</span>
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (pts &lt; keyPts) return null</span>
+<span class="fc" id="L44">        recoveryAt = null</span>
+<span class="fc" id="L45">        recoveryPts = null</span>
+<span class="fc" id="L46">        return &quot;recovery_rendered elapsedMs=${nowMs() - start} ptsUs=$pts&quot;</span>
+    }
+
+    @Synchronized fun summary(): String? {
+<span class="fc" id="L50">        val now = nowMs()</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (now - reportAt &lt; 5000L) return null</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">        val result = &quot;video_stats intervalMs=${now - reportAt} received=$received keys=$keys bytes=$bytes inputs=$inputs outputs=$outputs submitted=$submitted rendered=$rendered inputRetries=$retries recoveryMs=${recoveryAt?.let { now - it } ?: -1L}&quot;</span>
+<span class="fc" id="L53">        received = 0; keys = 0; bytes = 0; inputs = 0; outputs = 0</span>
+<span class="fc" id="L54">        submitted = 0; rendered = 0; retries = 0</span>
+<span class="fc" id="L55">        reportAt = now</span>
+<span class="fc" id="L56">        return result</span>
+    }
+
+    @Synchronized fun stop(): String? {
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        val start = recoveryAt ?: return null</span>
+<span class="fc" id="L61">        recoveryAt = null</span>
+<span class="fc" id="L62">        recoveryPts = null</span>
+<span class="fc" id="L63">        return &quot;recovery_aborted reason=session_stop elapsedMs=${nowMs() - start}&quot;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

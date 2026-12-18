@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScrcpyAudioDecoder.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">ScrcpyAudioDecoder.kt</span></div><h1>ScrcpyAudioDecoder.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.os.Handler
+import android.os.HandlerThread
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 通过 MediaCodec 解码 scrcpy 2.7 AAC 音频，并使用 AudioTrack 播放 PCM。
+ * 约定与上游一致：48 kHz / 立体声；CONFIG 包作为 CSD-0（ASC）。
+ */
+<span class="fc" id="L17">class ScrcpyAudioDecoder(</span>
+<span class="pc" id="L18">    private val onError: (String) -&gt; Unit = {},</span>
+<span class="fc" id="L19">    private val sampleRate: Int = 48_000,</span>
+<span class="fc" id="L20">    private val channelCount: Int = 2</span>
+<span class="fc" id="L21">) {</span>
+<span class="fc" id="L22">    private val lock = Any()</span>
+    private var thread: HandlerThread? = null
+    @Volatile private var handler: Handler? = null
+<span class="fc" id="L25">    @Volatile private var queueSlots = java.util.concurrent.Semaphore(64)</span>
+    private var codec: MediaCodec? = null
+    private var track: AudioTrack? = null
+    private var configured = false
+<span class="fc" id="L29">    private val started = AtomicBoolean(false)</span>
+    private var pendingAsc: ByteArray? = null
+<span class="fc" id="L31">    @Volatile private var latestConfig = LatestAudioConfig()</span>
+    private var appliedConfig: LatestAudioConfig.Snapshot? = null
+
+    fun start() {
+<span class="nc" id="L35">        synchronized(lock) {</span>
+<span class="nc bnc" id="L36" title="All 2 branches missed.">            if (started.get()) return</span>
+<span class="nc" id="L37">            val t = HandlerThread(&quot;scrcpy-audio&quot;).also { it.start() }</span>
+<span class="nc" id="L38">            thread = t</span>
+<span class="nc" id="L39">            handler = Handler(t.looper)</span>
+<span class="nc" id="L40">            queueSlots = java.util.concurrent.Semaphore(64)</span>
+<span class="nc" id="L41">            latestConfig = LatestAudioConfig()</span>
+<span class="nc" id="L42">            appliedConfig = null</span>
+<span class="nc" id="L43">            started.set(true)</span>
+<span class="nc" id="L44">        }</span>
+<span class="nc" id="L45">    }</span>
+
+    fun stop() {
+<span class="nc" id="L48">        started.set(false)</span>
+<span class="nc" id="L49">        synchronized(lock) {</span>
+<span class="nc" id="L50">            val oldHandler = handler</span>
+<span class="nc" id="L51">            val oldThread = thread</span>
+<span class="nc" id="L52">            handler = null</span>
+<span class="nc" id="L53">            thread = null</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">            oldHandler?.removeCallbacksAndMessages(null)</span>
+<span class="nc" id="L55">            releaseAllLocked()</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">            oldThread?.quitSafely()</span>
+<span class="nc" id="L57">            pendingAsc = null</span>
+<span class="nc" id="L58">            configured = false</span>
+<span class="nc" id="L59">        }</span>
+<span class="nc" id="L60">    }</span>
+
+    fun feed(isConfig: Boolean, payload: ByteArray, ptsUs: Long) {
+<span class="nc bnc" id="L63" title="All 6 branches missed.">        if (!started.get() || payload.isEmpty()) return</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        val h = handler ?: return</span>
+<span class="nc" id="L65">        val configs = latestConfig</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        if (isConfig) {</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">            if (!configs.update(payload)) onError(&quot;audio_config_invalid_size&quot;)</span>
+<span class="nc" id="L68">            return</span>
+        }
+<span class="nc" id="L70">        val snapshot = configs.snapshot()</span>
+<span class="nc" id="L71">        val slots = queueSlots</span>
+<span class="nc bnc" id="L72" title="All 4 branches missed.">        if (payload.size &gt; 65536 || !slots.tryAcquire()) return</span>
+<span class="nc" id="L73">        val copy = payload.copyOf()</span>
+<span class="nc" id="L74">        val posted = h.post {</span>
+<span class="nc" id="L75">            try {</span>
+<span class="nc" id="L76">                synchronized(lock) {</span>
+<span class="nc bnc" id="L77" title="All 6 branches missed.">                    if (!started.get() || handler !== h || latestConfig !== configs ||</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">                        !configs.isCurrent(snapshot)</span>
+<span class="nc" id="L79">                    ) return@synchronized</span>
+<span class="nc" id="L80">                    try {</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                        if (appliedConfig !== snapshot) {</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">                            pendingAsc = snapshot?.copyBytes()</span>
+<span class="nc" id="L83">                            appliedConfig = snapshot</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">                            if (!configureLocked(force = true)) return@synchronized</span>
+                        }
+<span class="nc bnc" id="L86" title="All 2 branches missed.">                        if (!configured) {</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">                            if (!configureLocked(force = false)) return@synchronized</span>
+                        }
+<span class="nc bnc" id="L89" title="All 2 branches missed.">                        val c = codec ?: return@synchronized</span>
+<span class="nc" id="L90">                        queueInputLocked(c, copy, ptsUs.coerceAtLeast(0L))</span>
+<span class="nc" id="L91">                        drainOutputLocked(c)</span>
+<span class="nc" id="L92">                    } catch (t: Throwable) {</span>
+<span class="nc" id="L93">                        onError(&quot;audio_decode:${t.message}&quot;)</span>
+<span class="nc" id="L94">                        releaseCodecLocked()</span>
+<span class="nc" id="L95">                        configured = false</span>
+                    }
+<span class="nc" id="L97">                }</span>
+            } finally {
+<span class="nc" id="L99">                slots.release()</span>
+            }
+<span class="nc" id="L101">        }</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (!posted) slots.release()</span>
+<span class="nc" id="L103">    }</span>
+
+    private fun configureLocked(force: Boolean): Boolean {
+<span class="nc bnc" id="L106" title="All 8 branches missed.">        if (!force &amp;&amp; configured &amp;&amp; codec != null &amp;&amp; track != null) return true</span>
+<span class="nc" id="L107">        releaseCodecLocked()</span>
+<span class="nc" id="L108">        releaseTrackLocked()</span>
+<span class="nc" id="L109">        return try {</span>
+<span class="nc" id="L110">            val format = MediaFormat.createAudioFormat(</span>
+<span class="nc" id="L111">                MediaFormat.MIMETYPE_AUDIO_AAC,</span>
+<span class="nc" id="L112">                sampleRate,</span>
+<span class="nc" id="L113">                channelCount</span>
+            )
+<span class="nc" id="L115">            format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)</span>
+<span class="nc" id="L116">            val asc = pendingAsc</span>
+<span class="nc bnc" id="L117" title="All 8 branches missed.">            if (asc != null &amp;&amp; asc.isNotEmpty()) {</span>
+<span class="nc" id="L118">                format.setByteBuffer(&quot;csd-0&quot;, ByteBuffer.wrap(asc))</span>
+            } else {
+                // 无 ASC 时补一个常见 LC-AAC stereo 48kHz AudioSpecificConfig：
+                // AAC LC / 48000 / 2ch → 0x11 0x90
+<span class="nc" id="L122">                format.setByteBuffer(&quot;csd-0&quot;, ByteBuffer.wrap(byteArrayOf(0x11, 0x90.toByte())))</span>
+            }
+
+<span class="nc" id="L125">            val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)</span>
+<span class="nc" id="L126">            codec = c</span>
+<span class="nc" id="L127">            c.configure(format, null, null, 0)</span>
+<span class="nc" id="L128">            c.start()</span>
+
+<span class="nc bnc" id="L130" title="All 2 branches missed.">            val channelMask = if (channelCount &gt;= 2) {</span>
+<span class="nc" id="L131">                AudioFormat.CHANNEL_OUT_STEREO</span>
+            } else {
+<span class="nc" id="L133">                AudioFormat.CHANNEL_OUT_MONO</span>
+            }
+<span class="nc" id="L135">            val minBuf = AudioTrack.getMinBufferSize(</span>
+<span class="nc" id="L136">                sampleRate,</span>
+<span class="nc" id="L137">                channelMask,</span>
+<span class="nc" id="L138">                AudioFormat.ENCODING_PCM_16BIT</span>
+<span class="nc" id="L139">            ).coerceAtLeast(sampleRate / 10 * channelCount * 2)</span>
+<span class="nc" id="L140">            val at = AudioTrack.Builder()</span>
+<span class="nc" id="L141">                .setAudioAttributes(</span>
+<span class="nc" id="L142">                    AudioAttributes.Builder()</span>
+<span class="nc" id="L143">                        .setUsage(AudioAttributes.USAGE_MEDIA)</span>
+<span class="nc" id="L144">                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)</span>
+<span class="nc" id="L145">                        .build()</span>
+                )
+<span class="nc" id="L147">                .setAudioFormat(</span>
+<span class="nc" id="L148">                    AudioFormat.Builder()</span>
+<span class="nc" id="L149">                        .setSampleRate(sampleRate)</span>
+<span class="nc" id="L150">                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)</span>
+<span class="nc" id="L151">                        .setChannelMask(channelMask)</span>
+<span class="nc" id="L152">                        .build()</span>
+                )
+<span class="nc" id="L154">                .setBufferSizeInBytes(minBuf)</span>
+<span class="nc" id="L155">                .setTransferMode(AudioTrack.MODE_STREAM)</span>
+<span class="nc" id="L156">                .build()</span>
+<span class="nc" id="L157">            track = at</span>
+<span class="nc" id="L158">            at.play()</span>
+<span class="nc" id="L159">            configured = true</span>
+<span class="nc" id="L160">            true</span>
+<span class="nc" id="L161">        } catch (t: Throwable) {</span>
+<span class="nc" id="L162">            onError(&quot;audio_configure:${t.message}&quot;)</span>
+<span class="nc" id="L163">            releaseCodecLocked()</span>
+<span class="nc" id="L164">            releaseTrackLocked()</span>
+<span class="nc" id="L165">            configured = false</span>
+<span class="nc" id="L166">            false</span>
+        }
+    }
+
+    private fun queueInputLocked(codecNow: MediaCodec, data: ByteArray, ptsUs: Long) {
+<span class="nc" id="L171">        val inIndex = codecNow.dequeueInputBuffer(20_000)</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">        if (inIndex &lt; 0) return</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        val input = codecNow.getInputBuffer(inIndex)</span>
+<span class="nc" id="L174">            ?: throw IllegalStateException(&quot;audio input buffer unavailable&quot;)</span>
+<span class="nc" id="L175">        input.clear()</span>
+<span class="nc bnc" id="L176" title="All 4 branches missed.">        require(data.size &lt;= input.capacity()) { &quot;audio_input_too_large=${data.size}&quot; }</span>
+<span class="nc" id="L177">        input.put(data)</span>
+<span class="nc" id="L178">        codecNow.queueInputBuffer(inIndex, 0, data.size, ptsUs, 0)</span>
+<span class="nc" id="L179">    }</span>
+
+    private fun drainOutputLocked(codecNow: MediaCodec) {
+<span class="nc bnc" id="L182" title="All 2 branches missed.">        val at = track ?: return</span>
+<span class="nc" id="L183">        val info = MediaCodec.BufferInfo()</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        repeat(16) {</span>
+<span class="nc" id="L185">            val outIndex = codecNow.dequeueOutputBuffer(info, 0)</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">            if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) return</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">            if (outIndex &gt;= 0) {</span>
+<span class="nc" id="L188">                try {</span>
+<span class="nc" id="L189">                    val outBuf = codecNow.getOutputBuffer(outIndex)</span>
+<span class="nc bnc" id="L190" title="All 4 branches missed.">                    if (outBuf != null &amp;&amp; info.size &gt; 0 &amp;&amp;</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">                        (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0</span>
+                    ) {
+<span class="nc" id="L193">                        val pcm = ByteArray(info.size)</span>
+<span class="nc" id="L194">                        outBuf.position(info.offset)</span>
+<span class="nc" id="L195">                        outBuf.get(pcm)</span>
+<span class="nc" id="L196">                        AudioPcmWriter.write(</span>
+<span class="nc" id="L197">                            size = pcm.size,</span>
+<span class="nc" id="L198">                            active = { started.get() },</span>
+<span class="nc" id="L199">                            nowMs = { android.os.SystemClock.elapsedRealtime() },</span>
+<span class="nc" id="L200">                            pause = { Thread.sleep(2L) },</span>
+                            send = { offset, remaining -&gt;
+<span class="nc" id="L202">                                at.write(pcm, offset, remaining, AudioTrack.WRITE_NON_BLOCKING)</span>
+                            }
+                        )
+                    }
+                } finally {
+<span class="nc" id="L207">                    codecNow.releaseOutputBuffer(outIndex, false)</span>
+                }
+            }
+<span class="nc" id="L210">        }</span>
+<span class="nc" id="L211">    }</span>
+
+    private fun releaseCodecLocked() {
+<span class="nc" id="L214">        try {</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">            codec?.stop()</span>
+<span class="nc" id="L216">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L218">        try {</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">            codec?.release()</span>
+<span class="nc" id="L220">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L222">        codec = null</span>
+<span class="nc" id="L223">    }</span>
+
+    private fun releaseTrackLocked() {
+<span class="nc" id="L226">        try {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            track?.pause()</span>
+<span class="nc" id="L228">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L230">        try {</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">            track?.flush()</span>
+<span class="nc" id="L232">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L234">        try {</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">            track?.release()</span>
+<span class="nc" id="L236">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L238">        track = null</span>
+<span class="nc" id="L239">    }</span>
+
+    private fun releaseAllLocked() {
+<span class="nc" id="L242">        releaseCodecLocked()</span>
+<span class="nc" id="L243">        releaseTrackLocked()</span>
+<span class="nc" id="L244">        configured = false</span>
+<span class="nc" id="L245">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

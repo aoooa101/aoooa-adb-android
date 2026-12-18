@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbServerProxy.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbServerProxy.kt</span></div><h1>AdbServerProxy.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.proxy.ProxyClientSession
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
+
+/** 本机回环 Smart Socket 服务；设备服务通过独立 ADB 流转发。 */
+object AdbServerProxy {
+<span class="pc" id="L14">    data class Status(val starting: Boolean, val port: Int?, val error: String?, val address: String? = null)</span>
+    private var lastError: String? = null
+
+    @Synchronized
+    fun status(): Status {
+<span class="pc bpc" id="L19" title="1 of 4 branches missed.">        val listener = serverSocket?.takeUnless { it.isClosed }</span>
+<span class="fc bfc" id="L20" title="All 6 branches covered.">        return Status(starting, listener?.localPort, lastError, listener?.inetAddress?.hostAddress)</span>
+    }
+
+    private var generation = 0L
+    private var starting = false
+    private var serverSocket: ServerSocket? = null
+<span class="fc" id="L26">    private val clients = ConcurrentHashMap.newKeySet&lt;Socket&gt;()</span>
+<span class="fc" id="L27">    private val slots = Semaphore(16)</span>
+<span class="fc" id="L28">    private val workers = Executors.newCachedThreadPool { task -&gt;</span>
+<span class="fc" id="L29">        Thread(task, &quot;adb-proxy&quot;).apply { isDaemon = true }</span>
+    }
+
+    @Synchronized
+<span class="pc" id="L33">    fun start(port: Int = 5037, allowLan: Boolean = false) {</span>
+<span class="pc bpc" id="L34" title="3 of 6 branches missed.">        require(port in 1..65535)</span>
+<span class="pc bpc" id="L35" title="2 of 4 branches missed.">        if (starting || serverSocket != null) return</span>
+<span class="fc" id="L36">        starting = true</span>
+<span class="fc" id="L37">        lastError = null</span>
+<span class="fc" id="L38">        val run = ++generation</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        val address = if (allowLan) &quot;0.0.0.0&quot; else &quot;127.0.0.1&quot;</span>
+<span class="fc" id="L40">        workers.execute { listen(port, run, address) }</span>
+<span class="fc" id="L41">    }</span>
+
+    private fun listen(port: Int, run: Long, address: String) {
+<span class="fc" id="L44">        var server: ServerSocket? = null</span>
+<span class="fc" id="L45">        try {</span>
+<span class="fc" id="L46">            val listener = ServerSocket(port, 16, InetAddress.getByName(address))</span>
+<span class="fc" id="L47">            server = listener</span>
+<span class="fc" id="L48">            synchronized(this) {</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">                if (generation != run) {</span>
+<span class="nc" id="L50">                    listener.close()</span>
+<span class="nc" id="L51">                    return</span>
+                }
+<span class="fc" id="L53">                serverSocket = listener</span>
+<span class="fc" id="L54">                starting = false</span>
+<span class="fc" id="L55">            }</span>
+<span class="fc" id="L56">            AdbManager.debugLog(&quot;[AdbServerProxy] 监听 $address:$port&quot;)</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">            while (active(run)) {</span>
+<span class="fc" id="L58">                val client = listener.accept()</span>
+<span class="fc" id="L59">                synchronized(this) {</span>
+<span class="pc bpc" id="L60" title="2 of 4 branches missed.">                    if (generation != run || !slots.tryAcquire()) {</span>
+<span class="nc" id="L61">                        client.close()</span>
+                    } else {
+<span class="fc" id="L63">                        clients.add(client)</span>
+<span class="fc" id="L64">                        workers.execute {</span>
+<span class="fc" id="L65">                            try {</span>
+<span class="fc" id="L66">                                ProxyClientSession(client, { active(run) }, { stopGeneration(run) }).run()</span>
+<span class="nc" id="L67">                            } catch (e: Exception) {</span>
+<span class="nc" id="L68">                                AdbManager.debugLog(&quot;[AdbServerProxy] 会话结束: ${e.javaClass.simpleName}&quot;)</span>
+                            } finally {
+<span class="pc" id="L70">                                runCatching { client.close() }</span>
+<span class="fc" id="L71">                                clients.remove(client)</span>
+<span class="fc" id="L72">                                slots.release()</span>
+                            }
+<span class="fc" id="L74">                        }</span>
+                    }
+<span class="fc" id="L76">                }</span>
+            }
+<span class="fc" id="L78">        } catch (e: Exception) {</span>
+<span class="fc" id="L79">            synchronized(this) {</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">                if (generation == run) {</span>
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">                    lastError = &quot;${e.javaClass.simpleName}: ${e.message.orEmpty()}&quot;</span>
+<span class="fc" id="L82">                    AdbManager.debugLog(&quot;[AdbServerProxy] 监听结束: $lastError&quot;)</span>
+                }
+<span class="fc" id="L84">            }</span>
+        } finally {
+<span class="pc bfc" id="L86" title="All 2 branches covered.">            runCatching { server?.close() }</span>
+<span class="pc" id="L87">            synchronized(this) {</span>
+<span class="pc bpc" id="L88" title="4 of 6 branches missed.">                if (generation == run) {</span>
+<span class="pc" id="L89">                    starting = false</span>
+<span class="pc" id="L90">                    serverSocket = null</span>
+<span class="pc" id="L91">                    clients.forEach { runCatching { it.close() } }</span>
+                }
+<span class="pc" id="L93">            }</span>
+<span class="nc" id="L94">        }</span>
+<span class="fc" id="L95">    }</span>
+
+    @Synchronized
+<span class="pc bpc" id="L98" title="3 of 6 branches missed.">    private fun active(run: Long) = generation == run &amp;&amp; (starting || serverSocket != null)</span>
+
+    @Synchronized
+    private fun stopGeneration(run: Long) {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        if (generation == run) stop()</span>
+<span class="fc" id="L103">    }</span>
+
+    @Synchronized
+    fun stop() {
+<span class="fc" id="L107">        generation++</span>
+<span class="fc" id="L108">        starting = false</span>
+<span class="fc" id="L109">        lastError = null</span>
+<span class="pc bfc" id="L110" title="All 2 branches covered.">        runCatching { serverSocket?.close() }</span>
+<span class="fc" id="L111">        serverSocket = null</span>
+<span class="pc" id="L112">        clients.forEach { runCatching { it.close() } }</span>
+<span class="fc" id="L113">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbConnectionShell.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbConnectionShell.kt</span></div><h1>AdbConnectionShell.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+/**
+ * AdbConnection 的一次性服务流实现（shell / tcpip / usb 等 OPEN→WRTE→CLSE 短连接）。
+ *
+ * 职责边界：只负责&quot;发一条命令并收集完整输出&quot;，
+ * 长连接的交互终端、logcat 与二进制流由 [AdbConnection] 自身维护会话状态。
+ */
+
+/**
+ * 打开一个服务流并收集其全部输出，直到对端 CLSE。
+ *
+ * @param service 服务名，不含结尾 NUL
+ * @return 设备返回的完整文本输出（已去除结尾换行）
+ */
+<span class="fc" id="L16">internal fun AdbConnection.openService(</span>
+    service: String,
+<span class="nc" id="L18">    timeoutMs: Long = AdbConnection.SHELL_TIMEOUT_MS,</span>
+<span class="fc" id="L19">    maxOutputBytes: Int? = null</span>
+): String {
+<span class="pc bpc" id="L21" title="1 of 2 branches missed.">    if (!isAuthenticated) {</span>
+<span class="nc bnc" id="L22" title="All 2 branches missed.">        if (maxOutputBytes != null) throw java.io.IOException(&quot;ADB connection is closed&quot;)</span>
+<span class="nc" id="L23">        return &quot;&quot;</span>
+    }
+<span class="fc" id="L25">    val output = AdbServiceOutput()</span>
+<span class="fc" id="L26">    val bytes = java.io.ByteArrayOutputStream()</span>
+<span class="fc" id="L27">    val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))</span>
+<span class="fc" id="L28">    val opened = java.util.concurrent.atomic.AtomicBoolean(false)</span>
+<span class="fc" id="L29">    val localId = openRawStream(service, onBytes = { output.offer(it) },</span>
+<span class="fc" id="L30">        onClosed = { output.finish() }, onReady = { opened.set(true) }, autoAcknowledge = false)</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">    if (localId == 0) {</span>
+<span class="nc bnc" id="L32" title="All 2 branches missed.">        if (maxOutputBytes != null) throw java.io.IOException(&quot;ADB service could not open&quot;)</span>
+<span class="nc" id="L33">        return &quot;&quot;</span>
+    }
+<span class="fc" id="L35">    try {</span>
+<span class="fc" id="L36">        while (true) {</span>
+<span class="fc" id="L37">            val remaining = deadline - System.nanoTime()</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">            if (remaining &lt;= 0L) {</span>
+<span class="fc" id="L39">                onDebugLog(&quot;[Service] timeout localId=$localId timeoutMs=$timeoutMs receivedBytes=${bytes.size()}&quot;)</span>
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">                if (maxOutputBytes != null) throw java.io.IOException(&quot;ADB service timed out&quot;)</span>
+<span class="fc" id="L41">                break</span>
+            }
+<span class="fc" id="L43">            val waitMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining).coerceIn(1L, 200L)</span>
+<span class="fc" id="L44">            val data = output.poll(waitMs)</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">            if (data != null) {</span>
+<span class="pc bpc" id="L46" title="3 of 4 branches missed.">                if (maxOutputBytes != null &amp;&amp; bytes.size().toLong() + data.size &gt; maxOutputBytes) {</span>
+<span class="nc" id="L47">                    throw java.io.IOException(&quot;ADB output exceeds limit&quot;)</span>
+                }
+<span class="fc" id="L49">                bytes.write(data)</span>
+<span class="fc" id="L50">                acknowledgeRawStream(localId)</span>
+            }
+<span class="fc bfc" id="L52" title="All 2 branches covered.">            if (output.isFinished()) break</span>
+        }
+<span class="pc bpc" id="L54" title="5 of 6 branches missed.">        if (maxOutputBytes != null &amp;&amp; (!opened.get() || !isAuthenticated)) {</span>
+<span class="nc" id="L55">            throw java.io.IOException(&quot;ADB service unavailable&quot;)</span>
+        }
+<span class="fc" id="L57">        return String(bytes.toByteArray(), Charsets.UTF_8).trimEnd('\n')</span>
+<span class="nc" id="L58">    } catch (error: InterruptedException) {</span>
+<span class="nc" id="L59">        Thread.currentThread().interrupt()</span>
+<span class="nc" id="L60">        throw error</span>
+    } finally {
+<span class="fc" id="L62">        closeRawStream(localId)</span>
+    }
+}
+
+/** 在被控端执行一条 shell 命令并返回其输出。 */
+<span class="nc" id="L67">fun AdbConnection.shell(command: String, logCommand: Boolean = true): String {</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">    if (logCommand) onLog(&quot;&gt; $command&quot;)</span>
+<span class="nc" id="L69">    return openService(&quot;shell:$command&quot;)</span>
+}
+
+/** 请求被控端把 adbd 切换到 TCP 监听模式。 */
+<span class="nc" id="L73">fun AdbConnection.enableTcpip(port: Int = 5555): String = openService(&quot;tcpip:$port&quot;)</span>
+
+/** 请求被控端把 adbd 切回 USB 模式。 */
+<span class="nc" id="L76">fun AdbConnection.disableTcpip(): String = openService(&quot;usb:&quot;)</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

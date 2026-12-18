@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NsdDiscoverySession.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.pairing</a> &gt; <span class="el_source">NsdDiscoverySession.kt</span></div><h1>NsdDiscoverySession.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.pairing
+
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Handler
+import android.os.Looper
+import com.aoooa.adb.AdbManager
+import java.util.ArrayDeque
+
+/** 管理单类服务发现；解析请求由进程内共享队列串行执行。 */
+<span class="nc" id="L11">internal class NsdDiscoverySession(</span>
+<span class="nc" id="L12">    private val manager: NsdManager,</span>
+<span class="nc" id="L13">    private val serviceType: String,</span>
+<span class="nc" id="L14">    private val label: String,</span>
+<span class="nc" id="L15">    private val onResolved: (NsdServiceInfo) -&gt; Unit</span>
+) : AutoCloseable {
+    private var closed = false
+    private var started = false
+    private var requested = false
+
+<span class="nc" id="L21">    private fun log(message: String) = AdbManager.debugLog(&quot;[mDNS][$label][$serviceType] $message&quot;)</span>
+
+<span class="nc" id="L23">    private val listener = object : NsdManager.DiscoveryListener {</span>
+<span class="nc" id="L24">        override fun onDiscoveryStarted(type: String) = NsdResolveQueue.dispatch {</span>
+<span class="nc" id="L25">            started = true</span>
+<span class="nc" id="L26">            log(&quot;发现已启动&quot;)</span>
+<span class="nc bnc" id="L27" title="All 2 branches missed.">            if (closed) stop()</span>
+<span class="nc" id="L28">        }</span>
+
+<span class="nc" id="L30">        override fun onServiceFound(service: NsdServiceInfo) = NsdResolveQueue.dispatch {</span>
+<span class="nc bnc" id="L31" title="All 2 branches missed.">            if (!closed) NsdResolveQueue.enqueue(manager, service, { closed }, ::log) { info -&gt;</span>
+<span class="nc bnc" id="L32" title="All 2 branches missed.">                if (!closed) onResolved(info)</span>
+<span class="nc" id="L33">            }</span>
+<span class="nc" id="L34">        }</span>
+
+<span class="nc" id="L36">        override fun onServiceLost(service: NsdServiceInfo) = Unit</span>
+
+<span class="nc" id="L38">        override fun onDiscoveryStopped(type: String) = NsdResolveQueue.dispatch {</span>
+<span class="nc" id="L39">            started = false</span>
+<span class="nc" id="L40">            requested = false</span>
+<span class="nc" id="L41">            log(&quot;发现已停止&quot;)</span>
+<span class="nc" id="L42">        }</span>
+
+<span class="nc" id="L44">        override fun onStartDiscoveryFailed(type: String, errorCode: Int) = NsdResolveQueue.dispatch {</span>
+<span class="nc" id="L45">            requested = false</span>
+<span class="nc" id="L46">            started = false</span>
+<span class="nc" id="L47">            log(&quot;发现启动失败: errorCode=$errorCode&quot;)</span>
+<span class="nc" id="L48">        }</span>
+
+<span class="nc" id="L50">        override fun onStopDiscoveryFailed(type: String, errorCode: Int) = NsdResolveQueue.dispatch {</span>
+<span class="nc" id="L51">            log(&quot;发现停止失败: errorCode=$errorCode&quot;)</span>
+<span class="nc" id="L52">        }</span>
+    }
+
+<span class="nc" id="L55">    fun start() = NsdResolveQueue.dispatch {</span>
+<span class="nc bnc" id="L56" title="All 4 branches missed.">        if (!closed &amp;&amp; !requested) {</span>
+<span class="nc" id="L57">            requested = true</span>
+<span class="nc" id="L58">            try {</span>
+<span class="nc" id="L59">                manager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)</span>
+<span class="nc" id="L60">            } catch (e: Exception) {</span>
+<span class="nc" id="L61">                requested = false</span>
+<span class="nc" id="L62">                log(&quot;发现启动异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+        }
+<span class="nc" id="L65">    }</span>
+
+    private fun stop() {
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (!started) return</span>
+<span class="nc" id="L69">        started = false</span>
+<span class="nc" id="L70">        try {</span>
+<span class="nc" id="L71">            manager.stopServiceDiscovery(listener)</span>
+<span class="nc" id="L72">        } catch (e: Exception) {</span>
+<span class="nc" id="L73">            log(&quot;发现停止异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L75">    }</span>
+
+<span class="nc" id="L77">    override fun close() = NsdResolveQueue.dispatch {</span>
+<span class="nc" id="L78">        closed = true</span>
+<span class="nc" id="L79">        stop()</span>
+<span class="nc" id="L80">    }</span>
+}
+
+/** 在主线程串行解析；关闭的会话不再处理结果，正在进行的解析仍等待系统回调释放槽位。 */
+private object NsdResolveQueue {
+<span class="nc" id="L85">    private val handler = Handler(Looper.getMainLooper())</span>
+<span class="nc" id="L86">    private data class Request(</span>
+<span class="nc" id="L87">        val manager: NsdManager,</span>
+<span class="nc" id="L88">        val service: NsdServiceInfo,</span>
+<span class="nc" id="L89">        val cancelled: () -&gt; Boolean,</span>
+<span class="nc" id="L90">        val log: (String) -&gt; Unit,</span>
+<span class="nc" id="L91">        val resolved: (NsdServiceInfo) -&gt; Unit,</span>
+<span class="nc" id="L92">        var retries: Int = 0</span>
+<span class="nc" id="L93">    )</span>
+<span class="nc" id="L94">    private val pending = ArrayDeque&lt;Request&gt;()</span>
+    private var active: Request? = null
+
+    fun dispatch(action: () -&gt; Unit) {
+<span class="nc bnc" id="L98" title="All 2 branches missed.">        if (Looper.myLooper() == Looper.getMainLooper()) action() else handler.post { action() }</span>
+<span class="nc" id="L99">    }</span>
+
+    fun enqueue(
+        manager: NsdManager,
+        service: NsdServiceInfo,
+        cancelled: () -&gt; Boolean,
+        log: (String) -&gt; Unit,
+        resolved: (NsdServiceInfo) -&gt; Unit
+    ) {
+<span class="nc" id="L108">        pending.addLast(Request(manager, service, cancelled, log, resolved))</span>
+<span class="nc" id="L109">        next()</span>
+<span class="nc" id="L110">    }</span>
+
+    private fun next() {
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (active != null) return</span>
+<span class="nc bnc" id="L114" title="All 4 branches missed.">        while (pending.isNotEmpty()) {</span>
+<span class="nc" id="L115">            val request = pending.removeFirst()</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            if (request.cancelled()) continue</span>
+<span class="nc" id="L117">            active = request</span>
+<span class="nc" id="L118">            resolve(request)</span>
+<span class="nc" id="L119">            return</span>
+        }
+<span class="nc" id="L121">    }</span>
+
+    private fun finish(request: Request) {
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        if (active !== request) return</span>
+<span class="nc" id="L125">        active = null</span>
+<span class="nc" id="L126">        next()</span>
+<span class="nc" id="L127">    }</span>
+
+    private fun resolve(request: Request) {
+<span class="nc bnc" id="L130" title="All 2 branches missed.">        if (request.cancelled()) {</span>
+<span class="nc" id="L131">            finish(request)</span>
+<span class="nc" id="L132">            return</span>
+        }
+<span class="nc" id="L134">        try {</span>
+<span class="nc" id="L135">            request.manager.resolveService(request.service, object : NsdManager.ResolveListener {</span>
+<span class="nc" id="L136">                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = dispatch {</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">                    if (active === request) {</span>
+<span class="nc" id="L138">                        request.log(&quot;解析失败: service=${info.serviceName}, errorCode=$errorCode, retry=${request.retries}&quot;)</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                        if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE &amp;&amp;</span>
+<span class="nc bnc" id="L140" title="All 4 branches missed.">                            !request.cancelled() &amp;&amp; request.retries &lt; 3</span>
+                        ) {
+<span class="nc" id="L142">                            request.retries++</span>
+<span class="nc" id="L143">                            handler.postDelayed({ resolve(request) }, 250L)</span>
+                        } else {
+<span class="nc" id="L145">                            finish(request)</span>
+                        }
+                    }
+<span class="nc" id="L148">                }</span>
+
+<span class="nc" id="L150">                override fun onServiceResolved(info: NsdServiceInfo) = dispatch {</span>
+<span class="nc bnc" id="L151" title="All 2 branches missed.">                    if (active === request) {</span>
+<span class="nc" id="L152">                        try {</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">                            if (!request.cancelled()) {</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">                                request.log(&quot;解析成功: service=${info.serviceName}, host=${info.host?.hostAddress}, port=${info.port}&quot;)</span>
+<span class="nc" id="L155">                                request.resolved(info)</span>
+                            }
+<span class="nc" id="L157">                        } catch (e: Exception) {</span>
+<span class="nc" id="L158">                            request.log(&quot;解析结果处理异常: service=${info.serviceName}, ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                        } finally {
+<span class="nc" id="L160">                            finish(request)</span>
+                        }
+                    }
+<span class="nc" id="L163">                }</span>
+            })
+<span class="nc" id="L165">        } catch (e: Exception) {</span>
+<span class="nc" id="L166">            request.log(&quot;解析调用异常: service=${request.service.serviceName}, ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L167">            finish(request)</span>
+        }
+<span class="nc" id="L169">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

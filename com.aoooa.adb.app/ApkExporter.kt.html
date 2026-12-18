@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApkExporter.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.app</a> &gt; <span class="el_source">ApkExporter.kt</span></div><h1>ApkExporter.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.adb.AdbConnection
+import com.aoooa.adb.adb.pullFile
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+
+/**
+ * 应用 APK 导出与系统应用恢复。
+ *
+ * 导出流程：查询远端包路径 → 探测文件大小 → 在已授权 SAF 目录创建目标文件 →
+ * 通过 sync 协议拉取。全部操作在独立线程执行，结果经回调返回。
+ */
+object ApkExporter {
+
+    /**
+     * 导出指定应用的 APK 到用户授权的导出目录。
+     *
+     * @param connection 已认证的 ADB 连接；为空或未认证时直接回调失败
+     * @param onProgress 传输进度（0..1）
+     * @param onResult 结果回调：是否成功、保存的文件名、提示信息
+     */
+    fun extract(
+        connection: AdbConnection?,
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onProgress: (percent: Float) -&gt; Unit,
+        onResult: (success: Boolean, savedName: String, message: String) -&gt; Unit
+    ) {
+<span class="nc bnc" id="L35" title="All 4 branches missed.">        if (connection == null || !connection.isAuthenticated) {</span>
+<span class="nc" id="L36">            onResult(false, &quot;&quot;, I18n.current.exportNotConnected)</span>
+<span class="nc" id="L37">            return</span>
+        }
+<span class="nc" id="L39">        val treeUriStr = Prefs.appDownloadDirUri</span>
+<span class="nc bnc" id="L40" title="All 2 branches missed.">        if (treeUriStr.isBlank()) {</span>
+<span class="nc" id="L41">            onResult(false, &quot;&quot;, I18n.current.exportDirNotConfigured)</span>
+<span class="nc" id="L42">            return</span>
+        }
+<span class="nc" id="L44">        Thread {</span>
+<span class="nc" id="L45">            try {</span>
+                // 1. 查询远端安装包路径
+<span class="nc" id="L47">                val pathOut = connection.shell(&quot;pm path $packageName&quot;)</span>
+<span class="nc" id="L48">                val remotePath = pathOut.lines()</span>
+<span class="nc" id="L49">                    .firstOrNull { it.trim().startsWith(&quot;package:&quot;) }</span>
+<span class="nc bnc" id="L50" title="All 6 branches missed.">                    ?.trim()?.removePrefix(&quot;package:&quot;)?.trim()</span>
+<span class="nc bnc" id="L51" title="All 6 branches missed.">                if (remotePath.isNullOrBlank()) {</span>
+<span class="nc" id="L52">                    onResult(false, &quot;&quot;, I18n.current.exportApkPathNotFound)</span>
+<span class="nc" id="L53">                    return@Thread</span>
+                }
+
+                // 2. 探测文件大小，用于进度换算
+<span class="nc" id="L57">                var expectedSize = -1L</span>
+<span class="nc" id="L58">                val statOut = connection.shell(&quot;stat -c %s \&quot;$remotePath\&quot; || ls -l \&quot;$remotePath\&quot;&quot;)</span>
+<span class="nc" id="L59">                val sizeMatch = Regex(&quot;\\d+&quot;).find(statOut)</span>
+<span class="nc bnc" id="L60" title="All 2 branches missed.">                if (sizeMatch != null) {</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">                    expectedSize = sizeMatch.value.toLongOrNull() ?: -1L</span>
+                }
+
+                // 3. 在 SAF 授权目录创建目标文件
+<span class="nc" id="L65">                val safeLabel = appLabel.replace(Regex(&quot;[\\\\/:*?\&quot;&lt;&gt;|\\s]&quot;), &quot;_&quot;)</span>
+<span class="nc" id="L66">                val targetFileName = &quot;${packageName}_$safeLabel.apk&quot;</span>
+<span class="nc" id="L67">                val treeUri = Uri.parse(treeUriStr)</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                val targetDoc = DocumentFile.fromTreeUri(context, treeUri)</span>
+<span class="nc" id="L69">                    ?: run {</span>
+<span class="nc" id="L70">                        onResult(false, &quot;&quot;, I18n.current.exportDirNotAccessible)</span>
+<span class="nc" id="L71">                        return@Thread</span>
+                    }
+
+<span class="nc bnc" id="L74" title="All 2 branches missed.">                targetDoc.findFile(targetFileName)?.delete()</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">                val newFile = targetDoc.createFile(&quot;application/vnd.android.package-archive&quot;, targetFileName)</span>
+<span class="nc" id="L76">                    ?: run {</span>
+<span class="nc" id="L77">                        onResult(false, &quot;&quot;, I18n.current.exportCreateFileFailed)</span>
+<span class="nc" id="L78">                        return@Thread</span>
+                    }
+
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                val outStream = context.contentResolver.openOutputStream(newFile.uri)</span>
+<span class="nc" id="L82">                    ?: run {</span>
+<span class="nc" id="L83">                        onResult(false, &quot;&quot;, I18n.current.exportOpenStreamFailed)</span>
+<span class="nc" id="L84">                        return@Thread</span>
+                    }
+
+<span class="nc" id="L87">                val ok = outStream.use { os -&gt;</span>
+<span class="nc" id="L88">                    connection.pullFile(remotePath, os, expectedSize) { pct, _, _ -&gt;</span>
+<span class="nc" id="L89">                        onProgress(pct)</span>
+<span class="nc" id="L90">                    }</span>
+                }
+
+<span class="nc bnc" id="L93" title="All 2 branches missed.">                if (ok) {</span>
+<span class="nc" id="L94">                    onResult(true, targetFileName, I18n.current.exportCompleted)</span>
+                } else {
+<span class="nc" id="L96">                    newFile.delete()</span>
+<span class="nc" id="L97">                    onResult(false, &quot;&quot;, I18n.current.exportTransferFailed)</span>
+                }
+<span class="nc" id="L99">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">                onResult(false, &quot;&quot;, String.format(I18n.current.exportApkError, e.message ?: &quot;&quot;))</span>
+            }
+<span class="nc" id="L102">        }.start()</span>
+<span class="nc" id="L103">    }</span>
+
+    /**
+     * 恢复已被卸载的系统预装应用。
+     */
+    fun restore(
+        connection: AdbConnection?,
+        packageName: String,
+        onResult: (Boolean, String) -&gt; Unit
+    ) {
+<span class="nc bnc" id="L113" title="All 4 branches missed.">        if (connection == null || !connection.isAuthenticated) {</span>
+<span class="nc" id="L114">            onResult(false, I18n.current.exportNotConnected)</span>
+<span class="nc" id="L115">            return</span>
+        }
+<span class="nc" id="L117">        Thread {</span>
+<span class="nc" id="L118">            try {</span>
+<span class="nc" id="L119">                var out = connection.shell(&quot;cmd package install-existing $packageName&quot;)</span>
+<span class="nc bnc" id="L120" title="All 6 branches missed.">                if (out.isBlank() || out.contains(&quot;not found&quot;, ignoreCase = true) || out.contains(&quot;Error&quot;, ignoreCase = true)) {</span>
+<span class="nc" id="L121">                    out = connection.shell(&quot;pm install-existing $packageName&quot;)</span>
+                }
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                val isSuccess = out.contains(&quot;installed&quot;, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">                        out.contains(&quot;Success&quot;, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">                        out.contains(packageName)</span>
+<span class="nc" id="L126">                onResult(isSuccess, out.trim())</span>
+<span class="nc" id="L127">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                onResult(false, String.format(I18n.current.exportRestoreError, e.message ?: &quot;&quot;))</span>
+            }
+<span class="nc" id="L130">        }.start()</span>
+<span class="nc" id="L131">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

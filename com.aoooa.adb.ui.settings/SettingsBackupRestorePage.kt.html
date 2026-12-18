@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsBackupRestorePage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsBackupRestorePage.kt</span></div><h1>SettingsBackupRestorePage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.i18n.Strings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 备份与恢复二级视图：负责应用配置与 ADB 密钥凭据的导出与导入
+ */
+@Composable
+internal fun SettingsBackupRestorePage(
+    s: Strings,
+    exportBackupLauncher: ManagedActivityResultLauncher&lt;String, Uri?&gt;,
+    importBackupLauncher: ManagedActivityResultLauncher&lt;Array&lt;String&gt;, Uri?&gt;,
+    onExportKey: () -&gt; Unit,
+    onImportKey: () -&gt; Unit,
+    onNavigate: (SettingsSubPage) -&gt; Unit,
+<span class="nc" id="L37">) {</span>
+<span class="nc" id="L38">    Column(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L39">        Row(</span>
+<span class="nc" id="L40">            modifier = Modifier</span>
+<span class="nc" id="L41">                .fillMaxWidth()</span>
+<span class="nc" id="L42">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L43">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+<span class="nc bnc" id="L45" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
+<span class="nc" id="L46">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+            }
+<span class="nc" id="L48">            Text(</span>
+<span class="nc" id="L49">                text = s.settingsBackupTitle,</span>
+<span class="nc" id="L50">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L51">                fontWeight = FontWeight.Bold</span>
+            )
+<span class="nc" id="L53">        }</span>
+
+<span class="nc" id="L55">        LazyColumn(</span>
+<span class="nc" id="L56">            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L57">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L58">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="nc bnc" id="L59" title="All 16 branches missed.">        ) {</span>
+            // 软件配置备份与恢复
+<span class="nc" id="L61">            item {</span>
+<span class="nc" id="L62">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L63">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L64">                        Text(s.backupAppConfigTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L65">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L66">                        Text(s.backupAppConfigDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L67">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L68">                        Row(</span>
+<span class="nc" id="L69">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L70">                            horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
+                        ) {
+<span class="nc" id="L72">                            Button(</span>
+<span class="nc" id="L73">                                onClick = {</span>
+<span class="nc" id="L74">                                    val ts = SimpleDateFormat(&quot;yyyyMMdd_HHmm&quot;, Locale.getDefault()).format(Date())</span>
+<span class="nc" id="L75">                                    exportBackupLauncher.launch(&quot;aoooa_adb_backup_$ts.json&quot;)</span>
+<span class="nc" id="L76">                                },</span>
+<span class="nc" id="L77">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L78">                            ) {</span>
+<span class="nc" id="L79">                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L80">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L81">                                Text(s.backupExportConfigBtn, fontSize = 13.sp)</span>
+                            }
+
+<span class="nc" id="L84">                            OutlinedButton(</span>
+<span class="nc" id="L85">                                onClick = {</span>
+<span class="nc" id="L86">                                    importBackupLauncher.launch(arrayOf(&quot;application/json&quot;, &quot;text/*&quot;))</span>
+<span class="nc" id="L87">                                },</span>
+<span class="nc" id="L88">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L89">                            ) {</span>
+<span class="nc" id="L90">                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L91">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L92">                                Text(s.backupImportConfigBtn, fontSize = 13.sp)</span>
+                            }
+<span class="nc" id="L94">                        }</span>
+<span class="nc" id="L95">                    }</span>
+                }
+            }
+
+            // ADB 密钥凭据迁移（换机免重新授权）
+<span class="nc" id="L100">            item {</span>
+<span class="nc" id="L101">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L102">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L103">                        Text(s.backupKeyTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L104">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L105">                        Text(s.backupKeyDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L106">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L107">                        Row(</span>
+<span class="nc" id="L108">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L109">                            horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
+                        ) {
+<span class="nc" id="L111">                            Button(</span>
+<span class="nc" id="L112">                                onClick = { onExportKey() },</span>
+<span class="nc" id="L113">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L114">                            ) {</span>
+<span class="nc" id="L115">                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L116">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L117">                                Text(s.backupExportKeyBtn, fontSize = 13.sp)</span>
+                            }
+
+<span class="nc" id="L120">                            OutlinedButton(</span>
+<span class="nc" id="L121">                                onClick = { onImportKey() },</span>
+<span class="nc" id="L122">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L123">                            ) {</span>
+<span class="nc" id="L124">                                Icon(Icons.Filled.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L125">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L126">                                Text(s.backupImportKeyBtn, fontSize = 13.sp)</span>
+                            }
+<span class="nc" id="L128">                        }</span>
+<span class="nc" id="L129">                    }</span>
+                }
+            }
+<span class="nc" id="L132">        }</span>
+<span class="nc" id="L133">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

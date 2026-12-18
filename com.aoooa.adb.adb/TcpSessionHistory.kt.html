@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TcpSessionHistory.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">TcpSessionHistory.kt</span></div><h1>TcpSessionHistory.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+<span class="fc" id="L7">internal data class TcpEndpoint(val host: String, val port: Int) {</span>
+<span class="fc bfc" id="L8" title="All 2 branches covered.">    val display: String get() = if (':' in host) &quot;[$host]:$port&quot; else &quot;$host:$port&quot;</span>
+
+    companion object {
+        fun parse(text: String): TcpEndpoint? {
+<span class="fc" id="L12">            val input = text.trim()</span>
+<span class="fc" id="L13">            val host: String</span>
+<span class="fc" id="L14">            val suffix: String</span>
+<span class="fc bfc" id="L15" title="All 2 branches covered.">            if (input.startsWith('[')) {</span>
+<span class="fc" id="L16">                val end = input.indexOf(']')</span>
+<span class="pc bpc" id="L17" title="1 of 2 branches missed.">                if (end &lt; 2) return null</span>
+<span class="fc" id="L18">                host = input.substring(1, end)</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">                if (!isIpv6(host)) return null</span>
+<span class="fc" id="L20">                suffix = input.substring(end + 1)</span>
+<span class="fc bfc" id="L21" title="All 2 branches covered.">            } else if (input.indexOf(':') != input.lastIndexOf(':')) {</span>
+<span class="fc bfc" id="L22" title="All 2 branches covered.">                if (!isIpv6(input)) return null</span>
+<span class="fc" id="L23">                host = input</span>
+<span class="fc" id="L24">                suffix = &quot;&quot;</span>
+            } else {
+<span class="fc" id="L26">                host = input.substringBefore(':')</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">                if (!isIpv4(host)) return null</span>
+<span class="fc" id="L28">                suffix = input.substring(host.length)</span>
+            }
+<span class="fc" id="L30">            val port = when {</span>
+<span class="fc bfc" id="L31" title="All 4 branches covered.">                suffix.isEmpty() -&gt; 5555</span>
+<span class="pc bpc" id="L32" title="1 of 10 branches missed.">                suffix.startsWith(':') &amp;&amp; suffix.drop(1).all { it in '0'..'9' } -&gt; suffix.drop(1).toIntOrNull() ?: return null</span>
+<span class="fc" id="L33">                else -&gt; return null</span>
+            }
+<span class="fc bfc" id="L35" title="All 6 branches covered.">            return if (port in 1..65535) TcpEndpoint(host, port) else null</span>
+        }
+
+        private fun isIpv4(host: String): Boolean {
+<span class="pc bpc" id="L39" title="1 of 6 branches missed.">            if (host.length !in 7..15) return false</span>
+<span class="fc" id="L40">            val parts = host.split('.')</span>
+<span class="fc bfc" id="L41" title="All 4 branches covered.">            return parts.size == 4 &amp;&amp; parts.all { part -&gt;</span>
+<span class="pc bpc" id="L42" title="1 of 10 branches missed.">                part.length in 1..3 &amp;&amp; (part.length == 1 || part[0] != '0') &amp;&amp;</span>
+<span class="pc bpc" id="L43" title="3 of 8 branches missed.">                    part.all { it in '0'..'9' } &amp;&amp; part.toInt() &lt;= 255</span>
+            }
+        }
+
+        private fun isIpv6(host: String): Boolean {
+<span class="fc" id="L48">            val address = host.substringBefore('%')</span>
+<span class="pc bpc" id="L49" title="3 of 6 branches missed.">            if (address.length !in 2..45) return false</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            if ('%' in host) {</span>
+<span class="fc" id="L51">                val zone = host.substringAfter('%')</span>
+<span class="pc bpc" id="L52" title="11 of 26 branches missed.">                if (zone.isEmpty() || zone.any { it !in 'a'..'z' &amp;&amp; it !in 'A'..'Z' &amp;&amp; it !in '0'..'9' &amp;&amp; it !in &quot;_.-&quot; }) return false</span>
+            }
+<span class="fc" id="L54">            val compression = address.indexOf(&quot;::&quot;)</span>
+<span class="fc bfc" id="L55" title="All 4 branches covered.">            if (compression &gt;= 0 &amp;&amp; address.indexOf(&quot;::&quot;, compression + 1) &gt;= 0) return false</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">            val groups = if (compression &lt; 0) address.split(':') else {</span>
+<span class="fc" id="L57">                val left = address.substring(0, compression)</span>
+<span class="fc" id="L58">                val right = address.substring(compression + 2)</span>
+<span class="fc bfc" id="L59" title="All 4 branches covered.">                (if (left.isEmpty()) emptyList() else left.split(':')) +</span>
+<span class="fc bfc" id="L60" title="All 4 branches covered.">                    (if (right.isEmpty()) emptyList() else right.split(':'))</span>
+            }
+<span class="fc" id="L62">            var units = 0</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            for ((index, group) in groups.withIndex()) {</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">                if ('.' in group) {</span>
+<span class="pc bpc" id="L65" title="2 of 6 branches missed.">                    if (index != groups.lastIndex || !address.endsWith(group) || !isIpv4(group)) return false</span>
+<span class="fc" id="L66">                    units += 2</span>
+                } else {
+<span class="pc bpc" id="L68" title="8 of 26 branches missed.">                    if (group.length !in 1..4 || group.any { it !in '0'..'9' &amp;&amp; it !in 'a'..'f' &amp;&amp; it !in 'A'..'F' }) return false</span>
+<span class="fc" id="L69">                    units++</span>
+                }
+            }
+<span class="pc bpc" id="L72" title="1 of 6 branches missed.">            return if (compression &lt; 0) units == 8 else units &lt; 8</span>
+        }
+    }
+}
+
+/** 只保存当前进程中成功认证的 TCP 连接地址。 */
+<span class="fc" id="L78">internal class TcpSessionHistory {</span>
+<span class="fc" id="L79">    private val endpoints = MutableStateFlow&lt;List&lt;TcpEndpoint&gt;&gt;(emptyList())</span>
+<span class="fc" id="L80">    val recent = endpoints.asStateFlow()</span>
+
+    fun record(endpoint: TcpEndpoint) {
+<span class="fc" id="L83">        endpoints.update { old -&gt;</span>
+<span class="pc bpc" id="L84" title="1 of 4 branches missed.">            (listOf(endpoint) + old.filterNot { it.port == endpoint.port &amp;&amp; it.host.equals(endpoint.host, ignoreCase = true) }).take(5)</span>
+        }
+<span class="fc" id="L86">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

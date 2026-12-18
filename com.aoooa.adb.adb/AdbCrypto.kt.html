@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbCrypto.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbCrypto.kt</span></div><h1>AdbCrypto.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import android.content.Context
+import android.util.Base64
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.math.BigInteger
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.Principal
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
+import javax.crypto.Cipher
+import javax.net.ssl.X509KeyManager
+
+/**
+ * ADB 认证密钥（RSA-2048）。
+ * 提供本地密钥持久化、签名生成，以及生成 TLS 1.3 所需的自签名证书。
+ */
+<span class="fc" id="L31">class AdbCrypto(context: Context? = null) {</span>
+
+    companion object {
+        const val KEY_NAME = &quot;aoooa-adb@aoooa101&quot;
+
+        // AOSP 标准 SHA-1 DigestInfo ASN.1 前缀 (15 字节)
+        // 30 21 30 09 06 05 2b 0e 03 02 1a 05 00 04 14
+<span class="fc" id="L38">        private val SIGNATURE_AID = byteArrayOf(</span>
+<span class="fc" id="L39">            0x30.toByte(), 0x21.toByte(), 0x30.toByte(), 0x09.toByte(), 0x06.toByte(),</span>
+<span class="fc" id="L40">            0x05.toByte(), 0x2b.toByte(), 0x0e.toByte(), 0x03.toByte(), 0x02.toByte(),</span>
+<span class="fc" id="L41">            0x1a.toByte(), 0x05.toByte(), 0x00.toByte(), 0x04.toByte(), 0x14.toByte()</span>
+        )
+    }
+
+<span class="fc" id="L45">    val keyPair: KeyPair by lazy {</span>
+<span class="fc" id="L46">        loadOrGenerateKeyPair(context)</span>
+    }
+
+<span class="fc" id="L49">    val certificate: X509Certificate by lazy {</span>
+<span class="fc" id="L50">        generateSelfSignedCertificate()</span>
+    }
+
+    private fun loadOrGenerateKeyPair(context: Context?): KeyPair {
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (context != null) {</span>
+<span class="fc" id="L55">            try {</span>
+<span class="fc" id="L56">                val dir = File(context.filesDir, &quot;keys&quot;)</span>
+<span class="fc" id="L57">                dir.mkdirs()</span>
+<span class="fc" id="L58">                val privFile = File(dir, &quot;adbkey&quot;)</span>
+<span class="fc" id="L59">                val pubFile = File(dir, &quot;adbkey.pub&quot;)</span>
+
+<span class="pc bpc" id="L61" title="1 of 4 branches missed.">                if (privFile.exists() &amp;&amp; pubFile.exists()) {</span>
+<span class="fc" id="L62">                    val kf = KeyFactory.getInstance(&quot;RSA&quot;)</span>
+<span class="fc" id="L63">                    val privSpec = PKCS8EncodedKeySpec(privFile.readBytes())</span>
+<span class="fc" id="L64">                    val pubSpec = X509EncodedKeySpec(pubFile.readBytes())</span>
+<span class="fc" id="L65">                    val priv: PrivateKey = kf.generatePrivate(privSpec)</span>
+<span class="fc" id="L66">                    val pub: PublicKey = kf.generatePublic(pubSpec)</span>
+<span class="fc" id="L67">                    return KeyPair(pub, priv)</span>
+                }
+
+                // 生成新密钥并持久化保存
+<span class="fc" id="L71">                val gen = KeyPairGenerator.getInstance(&quot;RSA&quot;)</span>
+<span class="fc" id="L72">                gen.initialize(2048)</span>
+<span class="fc" id="L73">                val pair = gen.generateKeyPair()</span>
+<span class="fc" id="L74">                privFile.writeBytes(pair.private.encoded)</span>
+<span class="fc" id="L75">                pubFile.writeBytes(pair.public.encoded)</span>
+<span class="fc" id="L76">                return pair</span>
+<span class="nc" id="L77">            } catch (e: Exception) {</span>
+                // 密钥持久化失败时退回临时密钥对：本次连接可用，但下次连接需要重新授权
+<span class="nc" id="L79">                com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="nc" id="L80">                    &quot;[AdbCrypto] 密钥读写失败，改用临时密钥对: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+                )
+            }
+        }
+<span class="fc" id="L84">        val gen = KeyPairGenerator.getInstance(&quot;RSA&quot;)</span>
+<span class="fc" id="L85">        gen.initialize(2048)</span>
+<span class="fc" id="L86">        return gen.generateKeyPair()</span>
+    }
+
+    /**
+     * 对 20 字节 token 进行 RSA 签名。
+     */
+    fun sign(token: ByteArray): ByteArray {
+<span class="fc" id="L93">        val digestBlock = ByteArray(SIGNATURE_AID.size + token.size)</span>
+<span class="fc" id="L94">        System.arraycopy(SIGNATURE_AID, 0, digestBlock, 0, SIGNATURE_AID.size)</span>
+<span class="fc" id="L95">        System.arraycopy(token, 0, digestBlock, SIGNATURE_AID.size, token.size)</span>
+
+<span class="fc" id="L97">        val transformation = &quot;RSA/ECB/&quot; + &quot;PKCS1Padding&quot;</span>
+<span class="fc" id="L98">        val cipher = Cipher.getInstance(transformation)</span>
+<span class="fc" id="L99">        cipher.init(Cipher.ENCRYPT_MODE, keyPair.private)</span>
+<span class="fc" id="L100">        return cipher.doFinal(digestBlock)</span>
+    }
+
+    /**
+     * 编码为 adbd 的 RSAPublicKey 结构 (524B)：
+     * 严格按照 AOSP 标准计算小端模数、n0inv 与 Montgomery 常量 (R^2 mod N)。
+     */
+    fun encodePublicKey(): ByteArray {
+<span class="fc" id="L108">        val pub = keyPair.public as RSAPublicKey</span>
+<span class="fc" id="L109">        val n = pub.modulus</span>
+<span class="fc" id="L110">        val e = pub.publicExponent</span>
+
+<span class="fc" id="L112">        val words = (n.bitLength() + 31) / 32</span>
+<span class="fc" id="L113">        val TWO_32 = BigInteger.ONE.shiftLeft(32)</span>
+<span class="fc" id="L114">        val MASK = TWO_32.subtract(BigInteger.ONE)</span>
+
+<span class="fc" id="L116">        val n0 = n.and(MASK)</span>
+<span class="fc" id="L117">        val n0inv = n0.modInverse(TWO_32).negate().and(MASK)</span>
+
+<span class="fc" id="L119">        val r = BigInteger.ONE.shiftLeft(32 * words)</span>
+<span class="fc" id="L120">        val rr = r.multiply(r).mod(n)</span>
+
+<span class="fc" id="L122">        val buf = ByteBuffer.allocate(12 + 8 * words).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L123">        buf.putInt(words)</span>
+<span class="fc" id="L124">        buf.putInt(n0inv.toInt())</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (i in 0 until words) {</span>
+<span class="fc" id="L126">            buf.putInt(n.shiftRight(32 * i).and(MASK).toInt())</span>
+        }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (i in 0 until words) {</span>
+<span class="fc" id="L129">            buf.putInt(rr.shiftRight(32 * i).and(MASK).toInt())</span>
+        }
+<span class="fc" id="L131">        buf.putInt(e.toInt())</span>
+<span class="fc" id="L132">        return buf.array()</span>
+    }
+
+    /**
+     * 获取用于 Android 11+ 无线配对与已授权 keys 文件的标准公钥字符串：
+     * 格式：&lt;Base64(524B RSAPublicKey)&gt; aoooa-adb@aoooa101
+     */
+    fun getAdbPublicKeyString(): String {
+<span class="fc" id="L140">        val encodedPub = encodePublicKey()</span>
+<span class="fc" id="L141">        val b64 = Base64.encodeToString(encodedPub, Base64.NO_WRAP)</span>
+<span class="fc" id="L142">        return &quot;$b64 $KEY_NAME&quot;</span>
+    }
+
+    /**
+     * 构造 X.509 DER 自签名证书，供 TLS 1.3 客户端认证。
+     */
+    private fun generateSelfSignedCertificate(): X509Certificate {
+<span class="fc" id="L149">        val pubKeyInfo = keyPair.public.encoded // 已经是标准 SubjectPublicKeyInfo DER</span>
+
+        // 1. 构造 TBSCertificate (To-Be-Signed Certificate)
+        // Version: v3 (0xA0, 0x03, 0x02, 0x01, 0x02)
+<span class="fc" id="L153">        val version = byteArrayOf(0xA0.toByte(), 0x03, 0x02, 0x01, 0x02)</span>
+
+        // SerialNumber: 随机 8 字节正整数
+<span class="fc" id="L156">        val serialBytes = ByteArray(8)</span>
+<span class="fc" id="L157">        SecureRandom().nextBytes(serialBytes)</span>
+<span class="fc" id="L158">        serialBytes[0] = (serialBytes[0].toInt() and 0x7F).toByte() // 保证正数</span>
+<span class="fc" id="L159">        val serial = derEncode(0x02, serialBytes)</span>
+
+        // Signature Algorithm: SHA256withRSA (OID: 1.2.840.113549.1.1.11, NULL)
+<span class="fc" id="L162">        val sigAlg = byteArrayOf(</span>
+<span class="fc" id="L163">            0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86.toByte(), 0x48, 0x86.toByte(),</span>
+<span class="fc" id="L164">            0xF7.toByte(), 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00</span>
+        )
+
+        // Issuer &amp; Subject: CN=aoooa-adb@aoooa101
+<span class="fc" id="L168">        val cnBytes = KEY_NAME.toByteArray(Charsets.UTF_8)</span>
+<span class="fc" id="L169">        val rdnAttr = derSequence(</span>
+<span class="fc" id="L170">            byteArrayOf(0x06, 0x03, 0x55, 0x04, 0x03) + derEncode(0x0C, cnBytes)</span>
+        )
+<span class="fc" id="L172">        val rdnSet = derEncode(0x31, rdnAttr)</span>
+<span class="fc" id="L173">        val name = derEncode(0x30, rdnSet)</span>
+
+        // Validity: 2020-01-01 到 2050-01-01
+        // RFC 5280 §4.1.2.5.1: 年份 1950-2049 用 UTCTime(0x17)，年份 &gt;=2050 必须用 GeneralizedTime(0x18)
+<span class="fc" id="L177">        val notBefore = derEncode(0x17, &quot;200101000000Z&quot;.toByteArray(Charsets.US_ASCII))</span>
+<span class="fc" id="L178">        val notAfter = derEncode(0x18, &quot;20500101000000Z&quot;.toByteArray(Charsets.US_ASCII))</span>
+<span class="fc" id="L179">        val validity = derSequence(notBefore + notAfter)</span>
+
+        // 组装 TBS
+<span class="fc" id="L182">        val tbs = derSequence(version + serial + sigAlg + name + validity + name + pubKeyInfo)</span>
+
+        // 2. 用私钥对 TBS 进行 SHA256withRSA 签名
+<span class="fc" id="L185">        val signer = Signature.getInstance(&quot;SHA256withRSA&quot;)</span>
+<span class="fc" id="L186">        signer.initSign(keyPair.private)</span>
+<span class="fc" id="L187">        signer.update(tbs)</span>
+<span class="fc" id="L188">        val signatureBytes = signer.sign()</span>
+<span class="fc" id="L189">        val bitStringSig = derEncode(0x03, byteArrayOf(0x00) + signatureBytes)</span>
+
+        // 3. 组装完整 Certificate SEQUENCE
+<span class="fc" id="L192">        val fullCertDer = derSequence(tbs + sigAlg + bitStringSig)</span>
+
+<span class="fc" id="L194">        val cf = CertificateFactory.getInstance(&quot;X.509&quot;)</span>
+<span class="fc" id="L195">        return cf.generateCertificate(ByteArrayInputStream(fullCertDer)) as X509Certificate</span>
+    }
+
+    private fun derEncode(tag: Int, value: ByteArray): ByteArray {
+<span class="fc" id="L199">        val lenBytes = when {</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            value.size &lt; 128 -&gt; byteArrayOf(value.size.toByte())</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            value.size &lt; 256 -&gt; byteArrayOf(0x81.toByte(), value.size.toByte())</span>
+<span class="fc" id="L202">            else -&gt; byteArrayOf(0x82.toByte(), (value.size shr 8).toByte(), (value.size and 0xFF).toByte())</span>
+        }
+<span class="fc" id="L204">        val out = ByteArray(1 + lenBytes.size + value.size)</span>
+<span class="fc" id="L205">        out[0] = tag.toByte()</span>
+<span class="fc" id="L206">        System.arraycopy(lenBytes, 0, out, 1, lenBytes.size)</span>
+<span class="fc" id="L207">        System.arraycopy(value, 0, out, 1 + lenBytes.size, value.size)</span>
+<span class="fc" id="L208">        return out</span>
+    }
+
+<span class="fc" id="L211">    private fun derSequence(contents: ByteArray): ByteArray = derEncode(0x30, contents)</span>
+
+    /**
+     * 提供适配 TLS 1.3 的 X509KeyManager
+     */
+    fun getKeyManager(): X509KeyManager {
+<span class="fc" id="L217">        val cert = certificate</span>
+<span class="fc" id="L218">        val priv = keyPair.private</span>
+<span class="fc" id="L219">        return object : X509KeyManager {</span>
+<span class="nc" id="L220">            override fun getClientAliases(keyType: String?, issuers: Array&lt;out Principal&gt;?): Array&lt;String&gt; = arrayOf(&quot;aoooa-adb&quot;)</span>
+<span class="fc" id="L221">            override fun chooseClientAlias(keyType: Array&lt;out String&gt;?, issuers: Array&lt;out Principal&gt;?, socket: Socket?): String = &quot;aoooa-adb&quot;</span>
+<span class="nc" id="L222">            override fun getServerAliases(keyType: String?, issuers: Array&lt;out Principal&gt;?): Array&lt;String&gt; = arrayOf(&quot;aoooa-adb&quot;)</span>
+<span class="fc" id="L223">            override fun chooseServerAlias(keyType: String?, issuers: Array&lt;out Principal&gt;?, socket: Socket?): String = &quot;aoooa-adb&quot;</span>
+<span class="fc" id="L224">            override fun getCertificateChain(alias: String?): Array&lt;X509Certificate&gt; = arrayOf(cert)</span>
+<span class="fc" id="L225">            override fun getPrivateKey(alias: String?): PrivateKey = priv</span>
+        }
+    }
+
+    /**
+     * 导出当前持久化的 ADB 密钥对为 JSON 字符串
+     */
+    fun exportKeyPairJson(context: Context): String? {
+<span class="fc" id="L233">        val dir = File(context.filesDir, &quot;keys&quot;)</span>
+<span class="fc" id="L234">        val privFile = File(dir, &quot;adbkey&quot;)</span>
+<span class="fc" id="L235">        val pubFile = File(dir, &quot;adbkey.pub&quot;)</span>
+<span class="pc bpc" id="L236" title="1 of 4 branches missed.">        if (!privFile.exists() || !pubFile.exists()) return null</span>
+<span class="fc" id="L237">        val obj = org.json.JSONObject().apply {</span>
+<span class="fc" id="L238">            put(&quot;type&quot;, &quot;aoooa_adb_key_backup&quot;)</span>
+<span class="fc" id="L239">            put(&quot;version&quot;, 1)</span>
+<span class="fc" id="L240">            put(&quot;exportTime&quot;, java.text.SimpleDateFormat(&quot;yyyy-MM-dd'T'HH:mm:ss&quot;, java.util.Locale.getDefault()).format(java.util.Date()))</span>
+<span class="fc" id="L241">            put(&quot;privateKey&quot;, Base64.encodeToString(privFile.readBytes(), Base64.NO_WRAP))</span>
+<span class="fc" id="L242">            put(&quot;publicKey&quot;, Base64.encodeToString(pubFile.readBytes(), Base64.NO_WRAP))</span>
+<span class="fc" id="L243">        }</span>
+<span class="fc" id="L244">        return obj.toString(2)</span>
+    }
+
+    /**
+     * 从 JSON 字符串导入并覆盖本地 ADB 密钥对文件
+     */
+    fun importKeyPairJson(context: Context, jsonStr: String): Boolean {
+<span class="fc" id="L251">        return try {</span>
+<span class="fc" id="L252">            val obj = org.json.JSONObject(jsonStr)</span>
+<span class="fc" id="L253">            val privB64 = obj.optString(&quot;privateKey&quot;, &quot;&quot;)</span>
+<span class="fc" id="L254">            val pubB64 = obj.optString(&quot;publicKey&quot;, &quot;&quot;)</span>
+<span class="fc bfc" id="L255" title="All 4 branches covered.">            if (privB64.isBlank() || pubB64.isBlank()) return false</span>
+<span class="fc" id="L256">            val privBytes = Base64.decode(privB64, Base64.NO_WRAP)</span>
+<span class="fc" id="L257">            val pubBytes = Base64.decode(pubB64, Base64.NO_WRAP)</span>
+
+<span class="fc" id="L259">            val kf = KeyFactory.getInstance(&quot;RSA&quot;)</span>
+<span class="fc" id="L260">            kf.generatePrivate(PKCS8EncodedKeySpec(privBytes))</span>
+<span class="fc" id="L261">            kf.generatePublic(X509EncodedKeySpec(pubBytes))</span>
+
+<span class="fc" id="L263">            val dir = File(context.filesDir, &quot;keys&quot;)</span>
+<span class="fc" id="L264">            dir.mkdirs()</span>
+<span class="fc" id="L265">            File(dir, &quot;adbkey&quot;).writeBytes(privBytes)</span>
+<span class="fc" id="L266">            File(dir, &quot;adbkey.pub&quot;).writeBytes(pubBytes)</span>
+<span class="fc" id="L267">            true</span>
+<span class="fc" id="L268">        } catch (e: Exception) {</span>
+<span class="fc" id="L269">            com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="fc" id="L270">                &quot;[AdbCrypto] 密钥导入失败: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+            )
+<span class="fc" id="L272">            false</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

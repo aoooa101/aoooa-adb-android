@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsStoragePage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsStoragePage.kt</span></div><h1>SettingsStoragePage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.i18n.Strings
+import java.io.File
+
+/**
+ * 存储管理二级视图：统计应用存储占用、清理临时缓存、运行日志及清除应用数据
+ */
+@Composable
+internal fun SettingsStoragePage(
+    s: Strings,
+    context: Context,
+    logSizeText: String,
+    onNavigate: (SettingsSubPage) -&gt; Unit,
+    onShowCleanLog: (Boolean) -&gt; Unit,
+    onShowClearAllData: (Boolean) -&gt; Unit,
+    onRefreshStorage: () -&gt; Unit,
+<span class="nc" id="L35">) {</span>
+<span class="nc" id="L36">    var appSizeText by remember {</span>
+<span class="nc" id="L37">        mutableStateOf(AdbManager.formatFileSize(try { File(context.packageCodePath).length() } catch (_: Exception) { 0L }))</span>
+    }
+<span class="nc" id="L39">    var dataSizeText by remember {</span>
+<span class="nc" id="L40">        mutableStateOf(AdbManager.formatFileSize(try { getFolderSize(context.filesDir) } catch (_: Exception) { 0L }))</span>
+    }
+<span class="nc" id="L42">    var cacheSizeText by remember {</span>
+<span class="nc" id="L43">        val totalCache = try {</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">            getFolderSize(context.cacheDir) + (context.externalCacheDir?.let { getFolderSize(it) } ?: 0L)</span>
+<span class="nc" id="L45">        } catch (_: Exception) { 0L }</span>
+<span class="nc" id="L46">        mutableStateOf(AdbManager.formatFileSize(totalCache))</span>
+    }
+
+    fun refreshAllSizes() {
+<span class="nc" id="L50">        appSizeText = AdbManager.formatFileSize(try { File(context.packageCodePath).length() } catch (_: Exception) { 0L })</span>
+<span class="nc" id="L51">        dataSizeText = AdbManager.formatFileSize(try { getFolderSize(context.filesDir) } catch (_: Exception) { 0L })</span>
+<span class="nc" id="L52">        val totalCache = try {</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">            getFolderSize(context.cacheDir) + (context.externalCacheDir?.let { getFolderSize(it) } ?: 0L)</span>
+<span class="nc" id="L54">        } catch (_: Exception) { 0L }</span>
+<span class="nc" id="L55">        cacheSizeText = AdbManager.formatFileSize(totalCache)</span>
+<span class="nc" id="L56">        onRefreshStorage()</span>
+<span class="nc" id="L57">    }</span>
+
+<span class="nc" id="L59">    Column(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L60">        Row(</span>
+<span class="nc" id="L61">            modifier = Modifier</span>
+<span class="nc" id="L62">                .fillMaxWidth()</span>
+<span class="nc" id="L63">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L64">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+<span class="nc bnc" id="L66" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
+<span class="nc" id="L67">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+            }
+<span class="nc" id="L69">            Text(</span>
+<span class="nc" id="L70">                text = s.settingsStorageTitle,</span>
+<span class="nc" id="L71">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L72">                fontWeight = FontWeight.Bold</span>
+            )
+<span class="nc" id="L74">        }</span>
+
+<span class="nc" id="L76">        LazyColumn(</span>
+<span class="nc" id="L77">            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L78">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L79">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="nc bnc" id="L80" title="All 8 branches missed.">        ) {</span>
+            // 存储占用看板
+<span class="nc" id="L82">            item {</span>
+<span class="nc" id="L83">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L84">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L85">                        Text(s.storageOverviewTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L86">                        Spacer(Modifier.height(12.dp))</span>
+
+<span class="nc" id="L88">                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="nc" id="L89">                            Text(s.storageAppSize, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L90">                            Text(appSizeText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L91">                        }</span>
+<span class="nc" id="L92">                        Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L93">                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="nc" id="L94">                            Text(s.storageDataSize, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L95">                            Text(dataSizeText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L96">                        }</span>
+<span class="nc" id="L97">                        Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L98">                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="nc" id="L99">                            Text(s.storageCacheSize, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L100">                            Text(cacheSizeText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)</span>
+<span class="nc" id="L101">                        }</span>
+<span class="nc" id="L102">                        Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L103">                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="nc" id="L104">                            Text(s.storageLogSize, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L105">                            Text(logSizeText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L106">                        }</span>
+<span class="nc" id="L107">                    }</span>
+                }
+            }
+
+            // 清理缓存
+<span class="nc" id="L112">            item {</span>
+<span class="nc" id="L113">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L114">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L115">                        Text(s.storageCleanCacheBtn, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L116">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L117">                        Text(s.storageCacheSize + &quot;: &quot; + cacheSizeText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L118">                        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L119">                        Button(</span>
+<span class="nc" id="L120">                            onClick = {</span>
+<span class="nc" id="L121">                                try {</span>
+<span class="nc" id="L122">                                    context.cacheDir.deleteRecursively()</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                                    context.externalCacheDir?.deleteRecursively()</span>
+<span class="nc" id="L124">                                } catch (_: Exception) {}</span>
+<span class="nc" id="L125">                                refreshAllSizes()</span>
+<span class="nc" id="L126">                                Toast.makeText(context, s.storageCleanCacheSuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L127">                            },</span>
+<span class="nc" id="L128">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L129">                        ) {</span>
+<span class="nc" id="L130">                            Icon(Icons.Filled.CleaningServices, contentDescription = null)</span>
+<span class="nc" id="L131">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L132">                            Text(s.storageCleanCacheBtn)</span>
+                        }
+<span class="nc" id="L134">                    }</span>
+                }
+            }
+
+            // 清空运行日志
+<span class="nc" id="L139">            item {</span>
+<span class="nc" id="L140">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L141">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L142">                        Text(s.logCleanSectionTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L143">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L144">                        Text(s.logCleanSectionDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L145">                        Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L146">                        Text(</span>
+<span class="nc" id="L147">                            text = String.format(s.logCurrentSize, logSizeText),</span>
+<span class="nc" id="L148">                            style = MaterialTheme.typography.labelMedium,</span>
+<span class="nc" id="L149">                            color = MaterialTheme.colorScheme.primary</span>
+                        )
+<span class="nc" id="L151">                        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L152">                        OutlinedButton(</span>
+<span class="nc" id="L153">                            onClick = { onShowCleanLog(true) },</span>
+<span class="nc" id="L154">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L155">                        ) {</span>
+<span class="nc" id="L156">                            Icon(Icons.Filled.DeleteSweep, contentDescription = null)</span>
+<span class="nc" id="L157">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L158">                            Text(s.storageCleanLogBtn)</span>
+                        }
+<span class="nc" id="L160">                    }</span>
+                }
+            }
+
+            // 清除应用存储（高危）
+<span class="nc" id="L165">            item {</span>
+<span class="nc" id="L166">                Card(</span>
+<span class="nc" id="L167">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L168">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f))</span>
+<span class="nc" id="L169">                ) {</span>
+<span class="nc" id="L170">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L171">                        Text(s.storageClearAllDataBtn, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L172">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L173">                        Text(s.storageClearAllDataWarning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L174">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L175">                        Button(</span>
+<span class="nc" id="L176">                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),</span>
+<span class="nc" id="L177">                            onClick = { onShowClearAllData(true) },</span>
+<span class="nc" id="L178">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L179">                        ) {</span>
+<span class="nc" id="L180">                            Icon(Icons.Filled.Warning, contentDescription = null)</span>
+<span class="nc" id="L181">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L182">                            Text(s.storageClearAllDataBtn)</span>
+                        }
+<span class="nc" id="L184">                    }</span>
+                }
+            }
+<span class="nc" id="L187">        }</span>
+<span class="nc" id="L188">    }</span>
+}
+
+/**
+ * 递归计算文件夹占用大小（字节）
+ */
+private fun getFolderSize(dir: File?): Long {
+<span class="nc bnc" id="L195" title="All 4 branches missed.">    if (dir == null || !dir.exists()) return 0L</span>
+<span class="nc" id="L196">    var size = 0L</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">    dir.listFiles()?.forEach { file -&gt;</span>
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        size += if (file.isDirectory) getFolderSize(file) else file.length()</span>
+<span class="nc" id="L199">    }</span>
+<span class="nc" id="L200">    return size</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

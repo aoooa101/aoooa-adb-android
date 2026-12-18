@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProxyStreamBridge.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.proxy</a> &gt; <span class="el_source">ProxyStreamBridge.kt</span></div><h1>ProxyStreamBridge.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.proxy
+
+import com.aoooa.adb.adb.AdbConnection
+import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** 在独立 ADB 流和 Smart Socket 之间双向转发原始字节。 */
+internal object ProxyStreamBridge {
+    fun relay(socket: Socket, connection: AdbConnection, service: String) {
+<span class="fc" id="L13">        val output = socket.getOutputStream()</span>
+<span class="fc" id="L14">        val queue = ArrayBlockingQueue&lt;ByteArray&gt;(8)</span>
+<span class="fc" id="L15">        val finished = AtomicBoolean(false)</span>
+<span class="fc" id="L16">        val overflow = AtomicBoolean(false)</span>
+<span class="fc" id="L17">        val ready = AtomicBoolean(false)</span>
+<span class="fc" id="L18">        val opened = CountDownLatch(1)</span>
+<span class="fc" id="L19">        val id = connection.openRawStream(service,</span>
+            onBytes = { bytes -&gt;
+<span class="pc bpc" id="L21" title="1 of 2 branches missed.">                if (!queue.offer(bytes)) {</span>
+<span class="nc" id="L22">                    overflow.set(true)</span>
+<span class="nc" id="L23">                    finished.set(true)</span>
+<span class="nc" id="L24">                    opened.countDown()</span>
+                }
+<span class="fc" id="L26">            },</span>
+<span class="fc" id="L27">            onClosed = { finished.set(true); opened.countDown() },</span>
+<span class="fc" id="L28">            onReady = { ready.set(true); opened.countDown() }, autoAcknowledge = false)</span>
+<span class="pc bpc" id="L29" title="1 of 2 branches missed.">        if (id == 0) {</span>
+<span class="nc" id="L30">            SmartSocketProtocol.fail(output, &quot;device offline&quot;)</span>
+<span class="nc" id="L31">            return</span>
+        }
+<span class="fc" id="L33">        var reader: Thread? = null</span>
+<span class="fc" id="L34">        try {</span>
+<span class="pc bpc" id="L35" title="2 of 6 branches missed.">            if (!opened.await(10, TimeUnit.SECONDS) || !ready.get() || overflow.get()) {</span>
+<span class="fc" id="L36">                SmartSocketProtocol.fail(output, &quot;device service rejected or timed out&quot;)</span>
+<span class="fc" id="L37">                return</span>
+            }
+<span class="fc" id="L39">            SmartSocketProtocol.okay(output)</span>
+<span class="fc" id="L40">            socket.soTimeout = 0</span>
+<span class="fc" id="L41">            reader = Thread({</span>
+<span class="fc" id="L42">                try {</span>
+<span class="fc" id="L43">                    val buffer = ByteArray(connection.rawChunkSize(64 * 1024))</span>
+<span class="fc" id="L44">                    val input = socket.getInputStream()</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">                    while (!finished.get()) {</span>
+<span class="fc" id="L46">                        val size = input.read(buffer)</span>
+                        // 客户端关闭发送方向后，设备输出仍由当前会话转发。
+<span class="fc bfc" id="L48" title="All 2 branches covered.">                        if (size &lt; 0) break</span>
+<span class="pc bpc" id="L49" title="2 of 4 branches missed.">                        if (size &gt; 0 &amp;&amp; !connection.writeRawStreamAwait(id, buffer.copyOf(size))) {</span>
+<span class="nc" id="L50">                            finished.set(true)</span>
+                        }
+                    }
+<span class="fc" id="L53">                } catch (_: Exception) {</span>
+<span class="fc" id="L54">                    finished.set(true)</span>
+                }
+<span class="fc" id="L56">            }, &quot;adb-proxy-input&quot;).apply { isDaemon = true; start() }</span>
+<span class="fc bfc" id="L57" title="All 6 branches covered.">            while (!finished.get() || queue.isNotEmpty()) {</span>
+<span class="pc bpc" id="L58" title="3 of 6 branches missed.">                if (overflow.get() || socket.isClosed || !connection.isAuthenticated) break</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">                val bytes = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue</span>
+<span class="fc" id="L60">                output.write(bytes)</span>
+<span class="fc" id="L61">                output.flush()</span>
+<span class="fc" id="L62">                connection.acknowledgeRawStream(id)</span>
+            }
+        } finally {
+<span class="pc" id="L65">            finished.set(true)</span>
+<span class="pc" id="L66">            connection.closeRawStream(id)</span>
+<span class="pc" id="L67">            runCatching { socket.close() }</span>
+<span class="pc bnc" id="L68" title="All 2 branches missed.">            reader?.interrupt()</span>
+<span class="fc" id="L69">        }</span>
+<span class="fc" id="L70">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

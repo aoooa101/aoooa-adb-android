@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbAuthorizationDialog.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.tools</a> &gt; <span class="el_source">AdbAuthorizationDialog.kt</span></div><h1>AdbAuthorizationDialog.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.tools
+
+import com.aoooa.adb.ui.selection.VisibleSelection
+import com.aoooa.adb.ui.ADB_PRIVILEGED_PERMISSIONS
+import com.aoooa.adb.ui.AdbPrivilegedApp
+import com.aoooa.adb.ui.KNOWN_ADB_APPS
+import com.aoooa.adb.ui.buildDynamicGrantCommands
+import com.aoooa.adb.ui.loadAppIconBitmap
+import com.aoooa.adb.ui.scanPrivilegedAppsViaAdbSmart
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.pullFile
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.i18n.batchAuthorizationSummary
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+<span class="nc" id="L60">internal fun AdbAuthorizationDialog(s: Strings, lang: String, connected: Boolean, onDismiss: () -&gt; Unit, onResult: (String, String) -&gt; Unit) {</span>
+<span class="nc" id="L61">    val context = LocalContext.current</span>
+<span class="nc" id="L62">    val coroutineScope = rememberCoroutineScope()</span>
+<span class="nc" id="L63">    var isScanning by remember { mutableStateOf(true) }</span>
+<span class="nc" id="L64">    var isGranting by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L65">    var detectedPackages by remember { mutableStateOf&lt;Set&lt;String&gt;&gt;(emptySet()) }</span>
+<span class="nc" id="L66">    var allCandidateApps by remember { mutableStateOf&lt;List&lt;AdbPrivilegedApp&gt;&gt;(emptyList()) }</span>
+<span class="nc" id="L67">    val selectedAppIds = remember { mutableStateListOf&lt;String&gt;() }</span>
+<span class="nc" id="L68">    var authSearchQuery by remember { mutableStateOf(&quot;&quot;) }</span>
+
+<span class="nc bnc" id="L70" title="All 10 branches missed.">    val session = remember { AdbManager.connection.takeIf { connected &amp;&amp; it?.isAuthenticated == true } }</span>
+<span class="nc bnc" id="L71" title="All 6 branches missed.">    fun currentSession() = session != null &amp;&amp; AdbManager.connection === session &amp;&amp; session.isAuthenticated</span>
+
+<span class="nc" id="L73">    LaunchedEffect(session) {</span>
+<span class="nc" id="L74">        isScanning = true</span>
+<span class="nc" id="L75">        val candidates = try {</span>
+<span class="nc" id="L76">            withContext(Dispatchers.IO) { scanAuthorizationCandidates(context, session) }</span>
+<span class="nc" id="L77">        } catch (e: kotlinx.coroutines.CancellationException) {</span>
+<span class="nc" id="L78">            throw e</span>
+<span class="nc" id="L79">        } catch (e: Exception) {</span>
+<span class="nc" id="L80">            AdbManager.debugLog(&quot;[ADB Auth] Scan failed: ${e.javaClass.simpleName}&quot;)</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            Toast.makeText(context, e.localizedMessage ?: s.terminalNotConnected, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L82">            AuthorizationCandidates(emptySet(), emptyList())</span>
+        }
+<span class="nc" id="L84">        detectedPackages = candidates.packages</span>
+<span class="nc" id="L85">        allCandidateApps = candidates.apps</span>
+<span class="nc" id="L86">        selectedAppIds.clear()</span>
+<span class="nc" id="L87">        selectedAppIds.addAll(candidates.apps.filter { it.packageName in candidates.packages }.map { it.id })</span>
+<span class="nc" id="L88">        isScanning = false</span>
+<span class="nc" id="L89">    }</span>
+
+<span class="nc" id="L91">    val visibleApps = remember(allCandidateApps, authSearchQuery) {</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (authSearchQuery.isBlank()) {</span>
+<span class="nc" id="L93">            allCandidateApps</span>
+        } else {
+<span class="nc" id="L95">            allCandidateApps.filter { app -&gt;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">                app.nameZh.contains(authSearchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">                    app.nameEn.contains(authSearchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">                    app.packageName.contains(authSearchQuery, ignoreCase = true)</span>
+            }
+<span class="nc" id="L100">        }</span>
+    }
+
+<span class="nc" id="L103">    val visibleIds = remember(visibleApps) { visibleApps.map { it.id } }</span>
+<span class="nc" id="L104">    val visibleCount = VisibleSelection.count(visibleIds, selectedAppIds)</span>
+
+<span class="nc" id="L106">    AlertDialog(</span>
+<span class="nc bnc" id="L107" title="All 4 branches missed.">        onDismissRequest = { if (!isGranting) onDismiss() },</span>
+<span class="nc" id="L108">        title = {</span>
+<span class="nc" id="L109">            Column {</span>
+<span class="nc" id="L110">                Text(s.adbAuthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</span>
+<span class="nc" id="L111">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L112">                Text(</span>
+<span class="nc" id="L113">                    text = s.adbAuthDesc,</span>
+<span class="nc" id="L114">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L115">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                )
+<span class="nc" id="L117">            }</span>
+        },
+<span class="nc" id="L119">        text = {</span>
+<span class="nc" id="L120">            Column(</span>
+<span class="nc" id="L121">                modifier = Modifier</span>
+<span class="nc" id="L122">                    .fillMaxWidth()</span>
+<span class="nc" id="L123">                    .heightIn(max = 420.dp)</span>
+            ) {
+<span class="nc" id="L125">                OutlinedTextField(</span>
+<span class="nc" id="L126">                    value = authSearchQuery,</span>
+<span class="nc" id="L127">                    onValueChange = { authSearchQuery = it },</span>
+<span class="nc" id="L128">                    placeholder = { Text(s.adbAuthSearchHint, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },</span>
+<span class="nc" id="L129">                    leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp)) },</span>
+<span class="nc" id="L130">                    trailingIcon = {</span>
+<span class="nc bnc" id="L131" title="All 4 branches missed.">                        if (authSearchQuery.isNotEmpty()) {</span>
+<span class="nc" id="L132">                            IconButton(onClick = { authSearchQuery = &quot;&quot; }) {</span>
+<span class="nc" id="L133">                                Icon(Icons.Filled.Clear, null, modifier = Modifier.size(16.dp))</span>
+                            }
+                        }
+                    },
+<span class="nc" id="L137">                    singleLine = true,</span>
+<span class="nc" id="L138">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),</span>
+<span class="nc" id="L139">                    modifier = Modifier</span>
+<span class="nc" id="L140">                        .fillMaxWidth()</span>
+<span class="nc" id="L141">                        .padding(bottom = 8.dp)</span>
+                )
+
+<span class="nc" id="L144">                FlowRow(</span>
+<span class="nc" id="L145">                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),</span>
+<span class="nc" id="L146">                    horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="nc" id="L147">                ) {</span>
+<span class="nc" id="L148">                    Text(</span>
+<span class="nc" id="L149">                        text = String.format(s.adbAuthFoundCount, visibleApps.size, visibleCount),</span>
+<span class="nc" id="L150">                        style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L151">                        color = MaterialTheme.colorScheme.primary</span>
+                    )
+<span class="nc bnc" id="L153" title="All 6 branches missed.">                    val isAllSelected = visibleIds.isNotEmpty() &amp;&amp; visibleCount == visibleIds.size</span>
+<span class="nc" id="L154">                    TextButton(</span>
+<span class="nc" id="L155">                        onClick = {</span>
+<span class="nc" id="L156">                            val updated = VisibleSelection.toggle(visibleIds, selectedAppIds)</span>
+<span class="nc" id="L157">                            selectedAppIds.clear()</span>
+<span class="nc" id="L158">                            selectedAppIds.addAll(updated)</span>
+<span class="nc" id="L159">                        },</span>
+<span class="nc" id="L160">                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)</span>
+<span class="nc" id="L161">                    ) {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                        Text(if (isAllSelected) s.adbAuthDeselectAll else s.adbAuthSelectAll, fontSize = 11.sp)</span>
+                    }
+                }
+
+<span class="nc bnc" id="L166" title="All 2 branches missed.">                if (isScanning) {</span>
+<span class="nc" id="L167">                    Box(</span>
+<span class="nc" id="L168">                        modifier = Modifier</span>
+<span class="nc" id="L169">                            .fillMaxWidth()</span>
+<span class="nc" id="L170">                            .height(160.dp),</span>
+<span class="nc" id="L171">                        contentAlignment = Alignment.Center</span>
+                    ) {
+<span class="nc" id="L173">                        Column(horizontalAlignment = Alignment.CenterHorizontally) {</span>
+<span class="nc" id="L174">                            CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)</span>
+<span class="nc" id="L175">                            Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L176">                            Text(s.adbAuthScanning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L177">                        }</span>
+<span class="nc" id="L178">                    }</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">                } else if (visibleApps.isEmpty()) {</span>
+<span class="nc" id="L180">                    Box(</span>
+<span class="nc" id="L181">                        modifier = Modifier</span>
+<span class="nc" id="L182">                            .fillMaxWidth()</span>
+<span class="nc" id="L183">                            .height(120.dp),</span>
+<span class="nc" id="L184">                        contentAlignment = Alignment.Center</span>
+                    ) {
+<span class="nc" id="L186">                        Text(s.adbAuthNoApps, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L187">                    }</span>
+<span class="nc" id="L188">                } else {</span>
+<span class="nc" id="L189">                    LazyColumn(</span>
+<span class="nc" id="L190">                        modifier = Modifier</span>
+<span class="nc" id="L191">                            .fillMaxWidth()</span>
+<span class="nc" id="L192">                            .weight(1f, fill = false),</span>
+<span class="nc" id="L193">                        verticalArrangement = Arrangement.spacedBy(6.dp)</span>
+<span class="nc" id="L194">                    ) {</span>
+<span class="nc" id="L195">                        items(visibleApps, key = { it.id }) { app -&gt;</span>
+<span class="nc" id="L196">                            val isChecked = selectedAppIds.contains(app.id)</span>
+<span class="nc" id="L197">                            val isInstalled = detectedPackages.contains(app.packageName)</span>
+<span class="nc" id="L198">                            val appIconBitmap = remember(app.packageName) {</span>
+<span class="nc" id="L199">                                loadAppIconBitmap(context, app.packageName)</span>
+                            }
+
+<span class="nc" id="L202">                            Surface(</span>
+<span class="nc" id="L203">                                shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L204">                                color = if (isChecked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)</span>
+<span class="nc" id="L205">                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),</span>
+<span class="nc" id="L206">                                modifier = Modifier</span>
+<span class="nc" id="L207">                                    .fillMaxWidth()</span>
+<span class="nc" id="L208">                                    .clickable {</span>
+<span class="nc bnc" id="L209" title="All 2 branches missed.">                                        if (isChecked) selectedAppIds.remove(app.id) else selectedAppIds.add(app.id)</span>
+<span class="nc" id="L210">                                    }</span>
+<span class="nc" id="L211">                            ) {</span>
+<span class="nc" id="L212">                                Row(</span>
+<span class="nc" id="L213">                                    modifier = Modifier</span>
+<span class="nc" id="L214">                                        .fillMaxWidth()</span>
+<span class="nc" id="L215">                                        .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L216">                                    verticalAlignment = Alignment.CenterVertically</span>
+                                ) {
+<span class="nc" id="L218">                                    Checkbox(</span>
+<span class="nc" id="L219">                                        checked = isChecked,</span>
+<span class="nc" id="L220">                                        onCheckedChange = { check -&gt;</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">                                            if (check) selectedAppIds.add(app.id) else selectedAppIds.remove(app.id)</span>
+<span class="nc" id="L222">                                        },</span>
+<span class="nc" id="L223">                                        modifier = Modifier.size(24.dp)</span>
+                                    )
+<span class="nc" id="L225">                                    Spacer(Modifier.width(8.dp))</span>
+
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                                    if (appIconBitmap != null) {</span>
+<span class="nc" id="L228">                                        Image(</span>
+<span class="nc" id="L229">                                            bitmap = appIconBitmap,</span>
+<span class="nc" id="L230">                                            contentDescription = null,</span>
+<span class="nc" id="L231">                                            modifier = Modifier</span>
+<span class="nc" id="L232">                                                .size(28.dp)</span>
+<span class="nc" id="L233">                                                .clip(RoundedCornerShape(6.dp))</span>
+                                        )
+<span class="nc" id="L235">                                    } else {</span>
+<span class="nc" id="L236">                                        Box(</span>
+<span class="nc" id="L237">                                            modifier = Modifier</span>
+<span class="nc" id="L238">                                                .size(28.dp)</span>
+<span class="nc" id="L239">                                                .clip(RoundedCornerShape(6.dp))</span>
+<span class="nc" id="L240">                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),</span>
+<span class="nc" id="L241">                                            contentAlignment = Alignment.Center</span>
+                                        ) {
+<span class="nc" id="L243">                                            Icon(</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">                                                if (app.isDynamicDetected) Icons.Filled.Apps else Icons.Filled.Extension,</span>
+<span class="nc" id="L245">                                                contentDescription = null,</span>
+<span class="nc" id="L246">                                                modifier = Modifier.size(16.dp),</span>
+<span class="nc" id="L247">                                                tint = MaterialTheme.colorScheme.primary</span>
+                                            )
+<span class="nc" id="L249">                                        }</span>
+                                    }
+<span class="nc" id="L251">                                    Spacer(Modifier.width(8.dp))</span>
+
+<span class="nc" id="L253">                                    Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L254">                                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L255">                                            Text(</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">                                                text = if (lang == &quot;zh&quot;) app.nameZh else app.nameEn,</span>
+<span class="nc" id="L257">                                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L258">                                                fontWeight = FontWeight.SemiBold</span>
+                                            )
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                                            if (app.isDynamicDetected) {</span>
+<span class="nc" id="L261">                                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L262">                                                Surface(</span>
+<span class="nc" id="L263">                                                    shape = RoundedCornerShape(4.dp),</span>
+<span class="nc" id="L264">                                                    color = MaterialTheme.colorScheme.tertiaryContainer,</span>
+<span class="nc" id="L265">                                                    modifier = Modifier.padding(horizontal = 2.dp)</span>
+<span class="nc" id="L266">                                                ) {</span>
+<span class="nc" id="L267">                                                    Text(</span>
+<span class="nc" id="L268">                                                        text = s.adbAuthDynamicTag,</span>
+<span class="nc" id="L269">                                                        fontSize = 9.sp,</span>
+<span class="nc" id="L270">                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,</span>
+<span class="nc" id="L271">                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)</span>
+                                                    )
+                                                }
+                                            }
+<span class="nc bnc" id="L275" title="All 2 branches missed.">                                            if (!isInstalled) {</span>
+<span class="nc" id="L276">                                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L277">                                                Surface(</span>
+<span class="nc" id="L278">                                                    shape = RoundedCornerShape(4.dp),</span>
+<span class="nc" id="L279">                                                    color = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="nc" id="L280">                                                    modifier = Modifier.padding(horizontal = 2.dp)</span>
+<span class="nc" id="L281">                                                ) {</span>
+<span class="nc" id="L282">                                                    Text(</span>
+<span class="nc" id="L283">                                                        text = s.adbAuthNotInstalledTag,</span>
+<span class="nc" id="L284">                                                        fontSize = 9.sp,</span>
+<span class="nc" id="L285">                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L286">                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)</span>
+                                                    )
+                                                }
+                                            }
+<span class="nc" id="L290">                                        }</span>
+<span class="nc" id="L291">                                        Spacer(Modifier.height(1.dp))</span>
+<span class="nc" id="L292">                                        Text(</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">                                            text = if (lang == &quot;zh&quot;) app.typeDescZh else app.typeDescEn,</span>
+<span class="nc" id="L294">                                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L295">                                            color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L296">                                            fontSize = 11.sp</span>
+                                        )
+<span class="nc" id="L298">                                        Text(</span>
+<span class="nc" id="L299">                                            text = app.packageName,</span>
+<span class="nc" id="L300">                                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L301">                                            fontFamily = FontFamily.Monospace,</span>
+<span class="nc" id="L302">                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),</span>
+<span class="nc" id="L303">                                            fontSize = 10.sp</span>
+                                        )
+<span class="nc" id="L305">                                    }</span>
+<span class="nc" id="L306">                                }</span>
+                            }
+<span class="nc" id="L308">                        }</span>
+<span class="nc" id="L309">                    }</span>
+                }
+<span class="nc" id="L311">            }</span>
+        },
+<span class="nc" id="L313">        confirmButton = {</span>
+<span class="nc" id="L314">            Button(</span>
+<span class="nc" id="L315">                onClick = {</span>
+<span class="nc" id="L316">                    val chosen = visibleApps.filter { selectedAppIds.contains(it.id) }</span>
+<span class="nc bnc" id="L317" title="All 6 branches missed.">                    if (chosen.isEmpty() || session == null || !currentSession()) return@Button</span>
+<span class="nc" id="L318">                    isGranting = true</span>
+<span class="nc" id="L319">                    coroutineScope.launch {</span>
+<span class="nc" id="L320">                        val sb = StringBuilder()</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">                        withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L322">                            try {</span>
+<span class="nc bnc" id="L323" title="All 2 branches missed.">                                for (app in chosen) {</span>
+<span class="nc bnc" id="L324" title="All 2 branches missed.">                                    val title = if (lang == &quot;zh&quot;) app.nameZh else app.nameEn</span>
+<span class="nc" id="L325">                                    sb.append(&quot;=== $title (${app.packageName}) ===\n&quot;)</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">                                    for (cmd in app.commands) {</span>
+<span class="nc" id="L327">                                        sb.append(&quot;$ $cmd\n&quot;)</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                                        val out = checkedSessionCommand(::currentSession) { session.shell(cmd) }</span>
+<span class="nc" id="L329">                                            ?: run { sb.appendLine(s.terminalNotConnected); return@withContext }</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">                                        sb.append(out.trim().ifBlank { s.logNoOutput }).append(&quot;\n\n&quot;)</span>
+                                    }
+                                }
+<span class="nc" id="L333">                            } catch (e: kotlinx.coroutines.CancellationException) {</span>
+<span class="nc" id="L334">                                throw e</span>
+<span class="nc" id="L335">                            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">                                sb.appendLine(e.localizedMessage ?: s.terminalNotConnected)</span>
+                            }
+<span class="nc" id="L338">                        }</span>
+<span class="nc" id="L339">                        isGranting = false</span>
+<span class="nc" id="L340">                        onResult(s.batchAuthorizationSummary(chosen.size), sb.toString().trim())</span>
+<span class="nc" id="L341">                        onDismiss()</span>
+<span class="nc" id="L342">                    }</span>
+<span class="nc" id="L343">                },</span>
+<span class="nc bnc" id="L344" title="All 10 branches missed.">                enabled = connected &amp;&amp; currentSession() &amp;&amp; !isScanning &amp;&amp; visibleCount &gt; 0 &amp;&amp; !isGranting</span>
+<span class="nc" id="L345">            ) {</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">                if (isGranting) {</span>
+<span class="nc" id="L347">                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)</span>
+<span class="nc" id="L348">                    Spacer(Modifier.width(6.dp))</span>
+                }
+<span class="nc" id="L350">                Text(String.format(s.adbAuthGrantBtn, visibleCount))</span>
+            }
+        },
+<span class="nc" id="L353">        dismissButton = {</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">            OutlinedButton(onClick = { onDismiss() }, enabled = !isGranting) {</span>
+<span class="nc" id="L355">                Text(s.cancel)</span>
+            }
+        }
+    )
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

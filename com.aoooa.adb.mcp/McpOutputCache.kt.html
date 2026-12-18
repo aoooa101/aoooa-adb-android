@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpOutputCache.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpOutputCache.kt</span></div><h1>McpOutputCache.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import kotlinx.coroutines.*
+import java.util.UUID
+
+/**
+ * 分页缓存数据块。
+ * lines: 完整输出的行集合
+ * pageSize: 每页行数限制
+ * createdAt: 创建时间戳
+ */
+<span class="fc" id="L12">data class PagingSession(</span>
+<span class="pc" id="L13">    val sessionId: String,</span>
+<span class="pc" id="L14">    val command: String,</span>
+<span class="fc" id="L15">    val lines: List&lt;String&gt;,</span>
+<span class="pc" id="L16">    val pageSize: Int = 120,</span>
+<span class="pc" id="L17">    val createdAt: Long = System.currentTimeMillis()</span>
+<span class="fc" id="L18">) {</span>
+    val totalPages: Int
+<span class="fc bfc" id="L20" title="All 2 branches covered.">        get() = if (lines.isEmpty()) 1 else (lines.size + pageSize - 1) / pageSize</span>
+
+    fun getPage(page: Int): List&lt;String&gt; {
+<span class="fc" id="L23">        val validPage = page.coerceIn(1, totalPages)</span>
+<span class="fc" id="L24">        val fromIndex = (validPage - 1) * pageSize</span>
+<span class="fc" id="L25">        val toIndex = (fromIndex + pageSize).coerceAtMost(lines.size)</span>
+<span class="fc" id="L26">        return lines.subList(fromIndex, toIndex)</span>
+    }
+
+<span class="fc bfc" id="L29" title="All 2 branches covered.">    fun isLastPage(page: Int): Boolean = page &gt;= totalPages</span>
+}
+
+/**
+ * MCP 长输出单坑位缓存管理器：
+ * 1. 仅当输出超出阈值时建立翻页缓存，短输出零内存开销；
+ * 2. 单坑位互斥存储，新命令执行立即清理释放旧缓存；
+ * 3. 内置 60 秒自动销毁协程定时器，读取至最后一页时即刻主动回收。
+ */
+<span class="fc" id="L38">internal class McpOutputCache {</span>
+
+<span class="fc" id="L40">    private val DEFAULT_PAGE_SIZE = 120</span>
+<span class="fc" id="L41">    private val CACHE_TTL_MS = 60_000L</span>
+
+<span class="fc" id="L43">    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())</span>
+
+    @Volatile
+    private var activeSession: PagingSession? = null
+
+    @Volatile
+    private var expireJob: Job? = null
+
+<span class="fc" id="L51">    private val lock = Any()</span>
+    private var closed = false
+
+    /** 连接释放后禁止在途任务重建分页状态。 */
+<span class="fc" id="L55">    fun close() = synchronized(lock) {</span>
+<span class="fc" id="L56">        closed = true</span>
+<span class="fc" id="L57">        clearSession()</span>
+<span class="fc" id="L58">    }</span>
+
+    /**
+     * 判定输出是否需要分页暂存。
+     * 若超出单页上限，将旧缓存剔除并存入新会话，启动 60 秒倒计时自毁。
+     */
+<span class="nc" id="L64">    fun registerOutput(command: String, output: String, pageSize: Int = DEFAULT_PAGE_SIZE): Pair&lt;String, Boolean&gt; {</span>
+<span class="fc" id="L65">        val lines = output.split('\n')</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (lines.size &lt;= pageSize) {</span>
+            // 短输出不触发缓存机制，直接返回原内容
+<span class="fc" id="L68">            clearSession()</span>
+<span class="fc" id="L69">            return Pair(output, false)</span>
+        }
+
+<span class="fc" id="L72">        val sessionId = UUID.randomUUID().toString()</span>
+<span class="fc" id="L73">        val session = PagingSession(</span>
+<span class="fc" id="L74">            sessionId = sessionId,</span>
+<span class="fc" id="L75">            command = command,</span>
+<span class="fc" id="L76">            lines = lines,</span>
+<span class="fc" id="L77">            pageSize = pageSize</span>
+        )
+
+<span class="fc" id="L80">        synchronized(lock) {</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (closed) return Pair(&quot;&quot;, false)</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            expireJob?.cancel()</span>
+<span class="fc" id="L83">            activeSession = session</span>
+
+            // 启动 60 秒超时自毁协程
+<span class="fc" id="L86">            expireJob = scope.launch {</span>
+<span class="fc" id="L87">                delay(CACHE_TTL_MS)</span>
+<span class="nc" id="L88">                synchronized(lock) {</span>
+<span class="nc bnc" id="L89" title="All 4 branches missed.">                    if (activeSession?.sessionId == sessionId) {</span>
+<span class="nc" id="L90">                        activeSession = null</span>
+                    }
+<span class="nc" id="L92">                }</span>
+<span class="nc" id="L93">            }</span>
+<span class="fc" id="L94">        }</span>
+
+<span class="fc" id="L96">        val firstPageContent = session.getPage(1).joinToString(&quot;\n&quot;)</span>
+<span class="fc" id="L97">        val hint = &quot;\n\n[输出已截断: 当前显示第 1/${session.totalPages} 页 (共 ${lines.size} 行)。可使用翻页参数 page=2 查看剩余内容]&quot;</span>
+<span class="fc" id="L98">        return Pair(firstPageContent + hint, true)</span>
+    }
+
+    /**
+     * 读取指定页码内容。
+     * 若访问最后一页，则立即主动清理销毁缓存。
+     */
+    fun readPage(page: Int): String? {
+<span class="fc" id="L106">        synchronized(lock) {</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">            val session = activeSession ?: return null</span>
+<span class="fc" id="L108">            val content = session.getPage(page).joinToString(&quot;\n&quot;)</span>
+<span class="fc" id="L109">            val isLast = session.isLastPage(page)</span>
+
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            val result = if (isLast) {</span>
+                // 最后一页读取完毕，即刻销毁缓存释放内存
+<span class="fc" id="L113">                clearSession()</span>
+<span class="fc" id="L114">                &quot;$content\n\n[已读至最后一页，翻页缓存已释放]&quot;</span>
+            } else {
+<span class="fc" id="L116">                &quot;$content\n\n[当前显示第 $page/${session.totalPages} 页 (共 ${session.lines.size} 行)。可传入 page=${page + 1} 继续查看]&quot;</span>
+            }
+<span class="fc" id="L118">            return result</span>
+        }
+    }
+
+    /**
+     * 主动清空并取消定时器。
+     */
+    fun clearSession() {
+<span class="fc" id="L126">        synchronized(lock) {</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">            expireJob?.cancel()</span>
+<span class="fc" id="L128">            expireJob = null</span>
+<span class="fc" id="L129">            activeSession = null</span>
+<span class="fc" id="L130">        }</span>
+<span class="fc" id="L131">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DiagnosticsStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">DiagnosticsStrings.kt</span></div><h1>DiagnosticsStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+<span class="nc" id="L3">internal class DiagnosticsStrings(private val zh: Boolean) {</span>
+<span class="nc bnc" id="L4" title="All 2 branches missed.">    private fun t(c: String, e: String) = if (zh) c else e</span>
+<span class="nc" id="L5">    val title = t(&quot;应用诊断&quot;, &quot;App diagnostics&quot;)</span>
+<span class="nc" id="L6">    val subtitle = t(&quot;应用日志和反馈&quot;, &quot;Application logs and feedback&quot;)</span>
+<span class="nc" id="L7">    val all = t(&quot;导出全部日志&quot;, &quot;Export all logs&quot;)</span>
+<span class="nc" id="L8">    val list = t(&quot;查看全部日志&quot;, &quot;View all logs&quot;)</span>
+<span class="nc" id="L9">    val feedback = t(&quot;反馈&quot;, &quot;Feedback&quot;)</span>
+<span class="nc" id="L10">    val edit = t(&quot;编辑&quot;, &quot;Edit&quot;)</span>
+<span class="nc" id="L11">    val selectAll = t(&quot;全选&quot;, &quot;Select all&quot;)</span>
+<span class="nc" id="L12">    val delete = t(&quot;删除&quot;, &quot;Delete&quot;)</span>
+<span class="nc" id="L13">    val export = t(&quot;导出&quot;, &quot;Export&quot;)</span>
+<span class="nc" id="L14">    val cancel = t(&quot;取消&quot;, &quot;Cancel&quot;)</span>
+<span class="nc" id="L15">    val back = t(&quot;返回&quot;, &quot;Back&quot;)</span>
+<span class="nc" id="L16">    val active = t(&quot;正在写入&quot;, &quot;Active&quot;)</span>
+<span class="nc" id="L17">    val empty = t(&quot;暂无日志&quot;, &quot;No logs&quot;)</span>
+<span class="nc" id="L18">    val truncated = t(&quot;仅显示部分内容；导出可保存完整日志&quot;, &quot;Partial preview; export saves the full log&quot;)</span>
+<span class="nc" id="L19">    val copy = t(&quot;复制预览内容&quot;, &quot;Copy preview&quot;)</span>
+<span class="nc" id="L20">    val saved = t(&quot;导出完成&quot;, &quot;Export complete&quot;)</span>
+<span class="nc" id="L21">    val failed = t(&quot;操作失败&quot;, &quot;Operation failed&quot;)</span>
+<span class="nc" id="L22">    val help = t(&quot;使用帮助&quot;, &quot;Usage guide&quot;)</span>
+<span class="nc" id="L23">    val linkCopied = t(&quot;未能打开浏览器，已复制链接&quot;, &quot;Could not open a browser; link copied&quot;)</span>
+<span class="nc" id="L24">    fun confirm(n: Int, skip: Int) = t(&quot;删除 $n 份历史日志？跳过 $skip 份正在写入的日志。&quot;, &quot;Delete $n archived logs? Skip $skip active logs.&quot;)</span>
+<span class="nc" id="L25">    fun removed(n: Int, skip: Int) = t(&quot;已删除 $n 份，跳过或失败 $skip 份&quot;, &quot;Deleted $n; skipped or failed: $skip&quot;)</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

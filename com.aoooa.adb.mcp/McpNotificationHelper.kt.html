@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpNotificationHelper.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpNotificationHelper.kt</span></div><h1>McpNotificationHelper.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.aoooa.adb.MainActivity
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.R
+import com.aoooa.adb.ui.i18n.I18n
+
+/**
+ * MCP 服务前台通知管理器：
+ * 1. 维护专用通知渠道并设置低打扰重要性；
+ * 2. 构造常驻运行状态通知并在通知体展示局域网访问地址；
+ * 3. 支持点击通知直达主界面及服务停止时自动撤销通知。
+ */
+object McpNotificationHelper {
+
+    private const val CHANNEL_ID = &quot;aoooa_adb_mcp_channel&quot;
+    private const val NOTIFICATION_ID = 10088
+
+    /**
+     * 显示或刷新 MCP 服务运行状态常驻通知。
+     */
+    fun showMcpRunningNotification(context: Context, addresses: List&lt;String&gt;) {
+<span class="nc" id="L30">        val appContext = context.applicationContext</span>
+<span class="nc bnc" id="L31" title="All 4 branches missed.">        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return</span>
+
+<span class="nc" id="L33">        createChannelIfNeeded(appContext, nm)</span>
+
+<span class="nc bnc" id="L35" title="All 2 branches missed.">        val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+
+<span class="nc" id="L37">        val openIntent = Intent(appContext, MainActivity::class.java).apply {</span>
+<span class="nc" id="L38">            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP</span>
+<span class="nc" id="L39">        }</span>
+<span class="nc" id="L40">        val pendingIntent = PendingIntent.getActivity(</span>
+<span class="nc" id="L41">            appContext,</span>
+<span class="nc" id="L42">            0,</span>
+<span class="nc" id="L43">            openIntent,</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 23) PendingIntent.FLAG_IMMUTABLE else 0</span>
+        )
+
+<span class="nc bnc" id="L47" title="All 6 branches missed.">        val primaryAddress = addresses.firstOrNull { !it.contains(&quot;127.0.0.1&quot;) } ?: addresses.firstOrNull() ?: &quot;http://127.0.0.1:8080&quot;</span>
+<span class="nc bnc" id="L48" title="All 2 branches missed.">        val allAddressesText = if (addresses.isEmpty()) primaryAddress else addresses.joinToString(&quot;\n&quot;)</span>
+
+<span class="nc" id="L50">        val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)</span>
+<span class="nc" id="L51">            .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L52">            .setContentTitle(s.mcpNotifTitle)</span>
+<span class="nc" id="L53">            .setContentText(primaryAddress)</span>
+<span class="nc" id="L54">            .setStyle(NotificationCompat.BigTextStyle().bigText(allAddressesText))</span>
+<span class="nc" id="L55">            .setContentIntent(pendingIntent)</span>
+<span class="nc" id="L56">            .setPriority(NotificationCompat.PRIORITY_LOW)</span>
+<span class="nc" id="L57">            .setOngoing(true)</span>
+<span class="nc" id="L58">            .setAutoCancel(false)</span>
+<span class="nc" id="L59">            .build()</span>
+
+<span class="nc" id="L61">        nm.notify(NOTIFICATION_ID, notification)</span>
+<span class="nc" id="L62">    }</span>
+
+    /**
+     * 撤销 MCP 服务通知。
+     */
+    fun cancelNotification(context: Context) {
+<span class="nc" id="L68">        val appContext = context.applicationContext</span>
+<span class="nc bnc" id="L69" title="All 4 branches missed.">        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return</span>
+<span class="nc" id="L70">        nm.cancel(NOTIFICATION_ID)</span>
+<span class="nc" id="L71">    }</span>
+
+    private fun createChannelIfNeeded(context: Context, nm: NotificationManager) {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+<span class="nc" id="L76">            val channel = NotificationChannel(</span>
+<span class="nc" id="L77">                CHANNEL_ID,</span>
+<span class="nc" id="L78">                s.mcpNotifChannelName,</span>
+<span class="nc" id="L79">                NotificationManager.IMPORTANCE_LOW</span>
+<span class="nc" id="L80">            ).apply {</span>
+<span class="nc" id="L81">                description = s.mcpNotifChannelDesc</span>
+<span class="nc" id="L82">                setShowBadge(false)</span>
+<span class="nc" id="L83">            }</span>
+<span class="nc" id="L84">            nm.createNotificationChannel(channel)</span>
+        }
+<span class="nc" id="L86">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

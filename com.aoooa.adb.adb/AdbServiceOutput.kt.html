@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbServiceOutput.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbServiceOutput.kt</span></div><h1>AdbServiceOutput.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** 单个服务的输出队列；结束标记保持在已有数据之后，溢出显式失败。 */
+<span class="fc" id="L8">internal class AdbServiceOutput(capacity: Int = 8) {</span>
+<span class="fc" id="L9">    private val queue = LinkedBlockingQueue&lt;ByteArray&gt;(capacity)</span>
+<span class="fc" id="L10">    private val end = ByteArray(0)</span>
+    @Volatile private var closed = false
+    @Volatile private var overflow = false
+
+    @Synchronized fun offer(data: ByteArray) {
+<span class="pc bpc" id="L15" title="1 of 2 branches missed.">        if (closed) return</span>
+<span class="fc bfc" id="L16" title="All 2 branches covered.">        if (!queue.offer(data)) {</span>
+<span class="fc" id="L17">            overflow = true</span>
+<span class="fc" id="L18">            closed = true</span>
+        }
+<span class="fc" id="L20">    }</span>
+
+    @Synchronized fun finish() {
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">        if (closed) return</span>
+<span class="fc" id="L24">        closed = true</span>
+<span class="fc" id="L25">        queue.offer(end)</span>
+<span class="fc" id="L26">    }</span>
+
+    fun poll(timeoutMs: Long): ByteArray? {
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        if (overflow) throw IOException(&quot;ADB service output queue overflow&quot;)</span>
+<span class="fc" id="L30">        val data = queue.poll(timeoutMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">        if (overflow) throw IOException(&quot;ADB service output queue overflow&quot;)</span>
+<span class="fc bfc" id="L32" title="All 2 branches covered.">        return if (data === end) null else data</span>
+    }
+
+<span class="pc bpc" id="L35" title="1 of 4 branches missed.">    fun isFinished(): Boolean = closed &amp;&amp; queue.isEmpty()</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

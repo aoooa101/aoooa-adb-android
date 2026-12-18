@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PairingActionReceiver.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.pairing</a> &gt; <span class="el_source">PairingActionReceiver.kt</span></div><h1>PairingActionReceiver.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.pairing
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.RemoteInput
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.ui.i18n.I18n
+/**
+ * 通知栏「发送/小飞机」按钮广播接收器。
+ * 捕获用户在通知栏直接输入的 6 位配对码，并触发后台配对与连接流程。
+ */
+<span class="nc" id="L13">class PairingActionReceiver : BroadcastReceiver() {</span>
+
+    companion object {
+        const val ACTION_PAIRING_SUBMIT = &quot;com.aoooa.adb.ACTION_PAIRING_SUBMIT&quot;
+        const val ACTION_PAIRING_STOP = &quot;com.aoooa.adb.ACTION_PAIRING_STOP&quot;
+        const val EXTRA_PAIR_CODE = &quot;extra_pair_code&quot;
+        const val KEY_TEXT_REPLY = &quot;key_text_reply&quot;
+    }
+
+    override fun onReceive(context: Context, intent: Intent?) {
+<span class="nc bnc" id="L23" title="All 2 branches missed.">        if (intent == null) return</span>
+
+<span class="nc bnc" id="L25" title="All 3 branches missed.">        when (intent.action) {</span>
+            ACTION_PAIRING_SUBMIT -&gt; {
+<span class="nc" id="L27">                val remoteInput = RemoteInput.getResultsFromIntent(intent)</span>
+<span class="nc bnc" id="L28" title="All 8 branches missed.">                val code = remoteInput?.getCharSequence(KEY_TEXT_REPLY)?.toString()</span>
+<span class="nc" id="L29">                    ?: intent.getStringExtra(EXTRA_PAIR_CODE) ?: &quot;&quot;</span>
+
+<span class="nc" id="L31">                val cleanCode = code.trim()</span>
+<span class="nc bnc" id="L32" title="All 2 branches missed.">                if (cleanCode.length != 6) {</span>
+<span class="nc" id="L33">                    AdbManager.log(String.format(I18n.current.logPairCodeInvalid, cleanCode))</span>
+<span class="nc" id="L34">                    PairingService.updateNotificationError(context, I18n.current.notifPairCodeInvalid)</span>
+<span class="nc" id="L35">                    return</span>
+                }
+
+<span class="nc" id="L38">                val port = PairingService.discoveredPort</span>
+<span class="nc bnc" id="L39" title="All 2 branches missed.">                val host = PairingService.discoveredHost.ifBlank { &quot;127.0.0.1&quot; }</span>
+
+<span class="nc bnc" id="L41" title="All 2 branches missed.">                if (port &lt;= 0) {</span>
+<span class="nc" id="L42">                    AdbManager.log(I18n.current.logPairPortNotCaptured)</span>
+<span class="nc" id="L43">                    PairingService.updateNotificationError(context, I18n.current.notifPairPortNotFound)</span>
+<span class="nc" id="L44">                    return</span>
+                }
+
+<span class="nc" id="L47">                AdbManager.log(String.format(I18n.current.logPairCodeSubmitted, host, port, cleanCode))</span>
+<span class="nc" id="L48">                PairingService.updateNotificationProgress(</span>
+<span class="nc" id="L49">                    context,</span>
+<span class="nc" id="L50">                    String.format(I18n.current.notifPairingInProgress, &quot;$host:$port&quot;)</span>
+                )
+
+                // 触发配对流程
+<span class="nc" id="L54">                AdbManager.pair(host, port, cleanCode)</span>
+            }
+            ACTION_PAIRING_STOP -&gt; {
+<span class="nc" id="L57">                PairingService.stop(context)</span>
+<span class="nc" id="L58">                AdbManager.log(I18n.current.logPairServiceStopped)</span>
+            }
+        }
+<span class="nc" id="L61">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

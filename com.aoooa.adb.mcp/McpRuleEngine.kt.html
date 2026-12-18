@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpRuleEngine.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpRuleEngine.kt</span></div><h1>McpRuleEngine.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import com.aoooa.adb.Prefs
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * 拦截规则类型：
+ * EXACT: 精准拦截（整条命令去除首尾空格后完全匹配）
+ * VERB: 命令拦截（拆解串联命令后按执行动词匹配）
+ */
+enum class McpRuleType {
+<span class="fc" id="L14">    EXACT,</span>
+<span class="fc" id="L15">    VERB</span>
+}
+
+/**
+ * 安全拦截规则模型。
+ * pattern: 拦截目标文本
+ * description: 附加说明(可选)，拦截触发时返回给 AI
+ */
+<span class="fc" id="L23">data class McpRule(</span>
+<span class="fc" id="L24">    val id: String = UUID.randomUUID().toString(),</span>
+<span class="fc" id="L25">    val type: McpRuleType = McpRuleType.VERB,</span>
+<span class="fc" id="L26">    val pattern: String,</span>
+<span class="fc" id="L27">    val description: String = &quot;&quot;</span>
+<span class="fc" id="L28">)</span>
+
+/**
+ * 规则引擎检测结果。
+ */
+<span class="nc" id="L33">data class RuleCheckResult(</span>
+<span class="nc" id="L34">    val allowed: Boolean,</span>
+<span class="nc" id="L35">    val matchedRule: McpRule? = null,</span>
+<span class="nc" id="L36">    val reason: String = &quot;&quot;</span>
+<span class="nc" id="L37">)</span>
+
+/**
+ * MCP 安全规则引擎：
+ * 1. 负责命令拆分与串联操作符（&amp;&amp;, ||, ;, |, \n, &amp;）解包；
+ * 2. 剥离环境变量前缀赋值与重定向干扰，精准定位子命令动词；
+ * 3. 执行精准匹配与动词匹配检测，并输出附加说明。
+ */
+object McpRuleEngine {
+
+    /** 默认预设安全拦截规则列表（不作默认预设，完全由用户按需添加） */
+<span class="fc" id="L48">    val defaultRules: List&lt;McpRule&gt; = emptyList()</span>
+
+    /** 从本地存储加载规则列表 */
+    fun loadRules(): List&lt;McpRule&gt; {
+<span class="fc" id="L52">        val json = Prefs.mcpRulesJson</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        if (json.isBlank()) {</span>
+<span class="fc" id="L54">            return emptyList()</span>
+        }
+<span class="fc" id="L56">        return try {</span>
+<span class="fc" id="L57">            val array = JSONArray(json)</span>
+<span class="fc" id="L58">            val list = mutableListOf&lt;McpRule&gt;()</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">            for (i in 0 until array.length()) {</span>
+<span class="fc" id="L60">                val obj = array.getJSONObject(i)</span>
+<span class="fc" id="L61">                val typeStr = obj.optString(&quot;type&quot;, McpRuleType.VERB.name)</span>
+<span class="fc" id="L62">                val ruleType = try {</span>
+<span class="fc" id="L63">                    McpRuleType.valueOf(typeStr)</span>
+<span class="fc" id="L64">                } catch (e: Exception) {</span>
+<span class="fc" id="L65">                    com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="fc" id="L66">                        &quot;[MCP] 规则类型无法识别，按关键词规则处理: $typeStr (${e.message})&quot;</span>
+                    )
+<span class="fc" id="L68">                    McpRuleType.VERB</span>
+                }
+<span class="fc" id="L70">                list.add(</span>
+<span class="fc" id="L71">                    McpRule(</span>
+<span class="fc" id="L72">                        id = obj.optString(&quot;id&quot;, UUID.randomUUID().toString()),</span>
+<span class="fc" id="L73">                        type = ruleType,</span>
+<span class="fc" id="L74">                        pattern = obj.optString(&quot;pattern&quot;, &quot;&quot;),</span>
+<span class="fc" id="L75">                        description = obj.optString(&quot;description&quot;, &quot;&quot;)</span>
+                    )
+                )
+            }
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            if (list.isEmpty()) defaultRules else list</span>
+<span class="fc" id="L80">        } catch (e: Exception) {</span>
+            // 规则库损坏时回退默认规则，并在日志中标注实际生效的是默认规则
+<span class="fc" id="L82">            com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="fc" id="L83">                &quot;[MCP] 规则库解析失败，已回退默认规则: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+            )
+<span class="fc" id="L85">            defaultRules</span>
+        }
+    }
+
+    /** 保存规则列表至本地存储 */
+    fun saveRules(rules: List&lt;McpRule&gt;) {
+<span class="fc" id="L91">        try {</span>
+<span class="fc" id="L92">            val array = JSONArray()</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            for (rule in rules) {</span>
+<span class="fc" id="L94">                val obj = JSONObject().apply {</span>
+<span class="fc" id="L95">                    put(&quot;id&quot;, rule.id)</span>
+<span class="fc" id="L96">                    put(&quot;type&quot;, rule.type.name)</span>
+<span class="fc" id="L97">                    put(&quot;pattern&quot;, rule.pattern)</span>
+<span class="fc" id="L98">                    put(&quot;description&quot;, rule.description)</span>
+<span class="fc" id="L99">                }</span>
+<span class="fc" id="L100">                array.put(obj)</span>
+            }
+<span class="fc" id="L102">            Prefs.mcpRulesJson = array.toString()</span>
+<span class="nc" id="L103">        } catch (e: Exception) {</span>
+<span class="nc" id="L104">            com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="nc" id="L105">                &quot;[MCP] 规则库保存失败: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+            )
+        }
+<span class="fc" id="L108">    }</span>
+
+    /**
+     * 核心检测入口：
+     * 先比对精准拦截规则，再拆解串联命令比对动词拦截规则。
+     */
+    fun check(command: String): RuleCheckResult {
+<span class="fc" id="L115">        val trimmed = command.trim()</span>
+<span class="fc bfc" id="L116" title="All 4 branches covered.">        if (trimmed.isEmpty()) {</span>
+<span class="fc" id="L117">            return RuleCheckResult(allowed = true)</span>
+        }
+
+<span class="fc" id="L120">        val rules = loadRules()</span>
+
+        // 1. 精准匹配检测
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (rule in rules) {</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (rule.type == McpRuleType.EXACT) {</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">                if (trimmed.equals(rule.pattern.trim(), ignoreCase = true)) {</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                    val desc = rule.description.ifBlank { &quot;触发精准拦截规则&quot; }</span>
+<span class="fc" id="L127">                    return RuleCheckResult(</span>
+<span class="fc" id="L128">                        allowed = false,</span>
+<span class="fc" id="L129">                        matchedRule = rule,</span>
+<span class="fc" id="L130">                        reason = desc</span>
+                    )
+                }
+            }
+        }
+
+        // 2. 串联命令拆解与动词比对
+<span class="fc" id="L137">        val subCommands = splitChainedCommands(trimmed)</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        val verbRules = rules.filter { it.type == McpRuleType.VERB }</span>
+
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        for (subCmd in subCommands) {</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">            val verb = extractCommandVerb(subCmd) ?: continue</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            for (rule in verbRules) {</span>
+<span class="fc" id="L143">                val target = rule.pattern.trim()</span>
+<span class="pc bpc" id="L144" title="2 of 6 branches missed.">                if (target.isNotBlank() &amp;&amp; verb.equals(target, ignoreCase = true)) {</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">                    val desc = rule.description.ifBlank { &quot;触发命令拦截规则: $target&quot; }</span>
+<span class="fc" id="L146">                    return RuleCheckResult(</span>
+<span class="fc" id="L147">                        allowed = false,</span>
+<span class="fc" id="L148">                        matchedRule = rule,</span>
+<span class="fc" id="L149">                        reason = desc</span>
+                    )
+                }
+            }
+        }
+
+<span class="fc" id="L155">        return RuleCheckResult(allowed = true)</span>
+    }
+
+    /**
+     * 串联命令安全切分：
+     * 识别 &amp;&amp;, ||, ;, \n, |, &amp; 连接符；保留引号内部字符不被切断。
+     */
+    fun splitChainedCommands(raw: String): List&lt;String&gt; {
+<span class="fc" id="L163">        val result = mutableListOf&lt;String&gt;()</span>
+<span class="fc" id="L164">        val current = StringBuilder()</span>
+<span class="fc" id="L165">        var inSingleQuote = false</span>
+<span class="fc" id="L166">        var inDoubleQuote = false</span>
+<span class="fc" id="L167">        var i = 0</span>
+<span class="fc" id="L168">        val len = raw.length</span>
+
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        while (i &lt; len) {</span>
+<span class="fc" id="L171">            val c = raw[i]</span>
+
+<span class="pc bpc" id="L173" title="1 of 4 branches missed.">            if (c == '\'' &amp;&amp; !inDoubleQuote) {</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">                inSingleQuote = !inSingleQuote</span>
+<span class="fc" id="L175">                current.append(c)</span>
+<span class="fc" id="L176">                i++</span>
+<span class="fc" id="L177">                continue</span>
+            }
+<span class="pc bpc" id="L179" title="1 of 4 branches missed.">            if (c == '&quot;' &amp;&amp; !inSingleQuote) {</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                inDoubleQuote = !inDoubleQuote</span>
+<span class="fc" id="L181">                current.append(c)</span>
+<span class="fc" id="L182">                i++</span>
+<span class="fc" id="L183">                continue</span>
+            }
+
+<span class="fc bfc" id="L186" title="All 4 branches covered.">            if (!inSingleQuote &amp;&amp; !inDoubleQuote) {</span>
+                // 判断双字符串联符: &amp;&amp; 或 ||
+<span class="fc bfc" id="L188" title="All 2 branches covered.">                if (i + 1 &lt; len) {</span>
+<span class="fc" id="L189">                    val next = raw[i + 1]</span>
+<span class="fc bfc" id="L190" title="All 8 branches covered.">                    if ((c == '&amp;' &amp;&amp; next == '&amp;') || (c == '|' &amp;&amp; next == '|')) {</span>
+<span class="fc" id="L191">                        val part = current.toString().trim()</span>
+<span class="pc bpc" id="L192" title="2 of 4 branches missed.">                        if (part.isNotEmpty()) result.add(part)</span>
+<span class="fc" id="L193">                        current.clear()</span>
+<span class="fc" id="L194">                        i += 2</span>
+<span class="fc" id="L195">                        continue</span>
+                    }
+                }
+
+                // 判断单字符串联符: ;, \n, |, &amp;
+<span class="fc bfc" id="L200" title="All 2 branches covered.">                if (c == ';' || c == '\n' || c == '|' || c == '&amp;') {</span>
+<span class="fc" id="L201">                    val part = current.toString().trim()</span>
+<span class="fc bfc" id="L202" title="All 4 branches covered.">                    if (part.isNotEmpty()) result.add(part)</span>
+<span class="fc" id="L203">                    current.clear()</span>
+<span class="fc" id="L204">                    i++</span>
+<span class="fc" id="L205">                    continue</span>
+                }
+            }
+
+<span class="fc" id="L209">            current.append(c)</span>
+<span class="fc" id="L210">            i++</span>
+        }
+
+<span class="fc" id="L213">        val lastPart = current.toString().trim()</span>
+<span class="fc bfc" id="L214" title="All 4 branches covered.">        if (lastPart.isNotEmpty()) {</span>
+<span class="fc" id="L215">            result.add(lastPart)</span>
+        }
+
+<span class="fc" id="L218">        return result</span>
+    }
+
+    /**
+     * 提取子命令中真实执行的程序动词：
+     * 1. 过滤环境变量临时赋值前缀 (如 A=1 B=2)；
+     * 2. 过滤重定向符号 (&lt;, &gt;, 2&gt;&amp;1)；
+     * 3. 提取路径 basename 并剥离前置反斜杠与引号。
+     */
+    fun extractCommandVerb(subCmd: String): String? {
+<span class="fc" id="L228">        val tokens = subCmd.trim().split(Regex(&quot;\\s+&quot;))</span>
+<span class="fc" id="L229">        val envRegex = Regex(&quot;^[A-Za-z_][A-Za-z0-9_]*=.*&quot;)</span>
+
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        for (token in tokens) {</span>
+<span class="fc" id="L232">            val t = token.trim()</span>
+<span class="fc bfc" id="L233" title="All 4 branches covered.">            if (t.isEmpty()) continue</span>
+
+            // 过滤环境变量定义
+<span class="fc bfc" id="L236" title="All 2 branches covered.">            if (envRegex.matches(t)) continue</span>
+
+            // 过滤重定向符号
+<span class="pc bpc" id="L239" title="2 of 8 branches missed.">            if (t.startsWith(&quot;&gt;&quot;) || t.startsWith(&quot;&lt;&quot;) || t.startsWith(&quot;1&gt;&quot;) || t.startsWith(&quot;2&gt;&quot;)) continue</span>
+
+            // 清理前置转义反斜杠与包裹引号
+<span class="fc" id="L242">            var cleaned = t.trimStart('\\').trim('\'', '&quot;')</span>
+
+            // 若包含绝对或相对路径，提取末尾程序名
+<span class="fc bfc" id="L245" title="All 2 branches covered.">            if (cleaned.contains('/')) {</span>
+<span class="fc" id="L246">                cleaned = cleaned.substringAfterLast('/')</span>
+            }
+
+<span class="pc bpc" id="L249" title="2 of 4 branches missed.">            if (cleaned.isNotBlank()) {</span>
+<span class="fc" id="L250">                return cleaned</span>
+            }
+        }
+<span class="fc" id="L253">        return null</span>
+    }
+
+    /**
+     * 构建供 AI 或外部客户端读取的安全规则结构化 JSON 摘要：
+     * 1. 字段 key (total, rules, mode, pattern, reason, message) 保持固定英文；
+     * 2. 模式代码 (VERB/EXACT) 保持固定机器可读枚举；
+     * 3. 模式详细说明与状态提示按 McpStrings 动态输出当前语言。
+     */
+    fun getRulesSummaryJson(): JSONObject {
+<span class="fc" id="L263">        val rules = loadRules()</span>
+<span class="fc" id="L264">        val rulesArray = JSONArray()</span>
+
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        for (rule in rules) {</span>
+<span class="fc" id="L267">            val ruleObj = JSONObject().apply {</span>
+<span class="fc" id="L268">                put(&quot;mode&quot;, rule.type.name)</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">                put(&quot;modeDescription&quot;, if (rule.type == McpRuleType.VERB) McpStrings.ruleModeVerb else McpStrings.ruleModeExact)</span>
+<span class="fc" id="L270">                put(&quot;pattern&quot;, rule.pattern)</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">                put(&quot;reason&quot;, rule.description.ifBlank {</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">                    if (rule.type == McpRuleType.VERB) McpStrings.ruleModeVerb else McpStrings.ruleModeExact</span>
+                })
+<span class="fc" id="L274">            }</span>
+<span class="fc" id="L275">            rulesArray.put(ruleObj)</span>
+        }
+
+<span class="fc" id="L278">        return JSONObject().apply {</span>
+<span class="fc" id="L279">            put(&quot;total&quot;, rules.size)</span>
+<span class="fc" id="L280">            put(&quot;rules&quot;, rulesArray)</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            put(&quot;message&quot;, if (rules.isEmpty()) McpStrings.rulesMsgEmpty else McpStrings.rulesMsgActive)</span>
+<span class="fc" id="L282">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

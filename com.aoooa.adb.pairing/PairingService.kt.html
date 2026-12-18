@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PairingService.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.pairing</a> &gt; <span class="el_source">PairingService.kt</span></div><h1>PairingService.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.pairing
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.ConnectPortRegistry
+import com.aoooa.adb.MainActivity
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.R
+import com.aoooa.adb.ui.i18n.I18n
+
+/**
+ * 无线配对前台服务：
+ * 1. 驻留通知栏显示配对状态与快捷输入
+ * 2. 监听 mDNS 广播（_adb-tls-pairing 与 _adb-tls-connect）
+ */
+<span class="nc" id="L28">class PairingService : Service() {</span>
+
+<span class="nc bnc" id="L30" title="All 2 branches missed.">    private val s get() = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+
+    companion object {
+        const val CHANNEL_ID = &quot;aoooa_adb_pairing_channel&quot;
+        const val NOTIFICATION_ID = 10086
+
+        @Volatile
+<span class="nc" id="L37">        var discoveredHost: String = &quot;127.0.0.1&quot;</span>
+            private set
+
+        @Volatile
+<span class="nc" id="L41">        var discoveredPort: Int = 0</span>
+            private set
+
+        @Volatile
+<span class="nc" id="L45">        var discoveredConnectPort: Int = 0</span>
+            private set
+
+        const val EXTRA_CONNECT_ONLY = &quot;extra_connect_only&quot;
+
+<span class="nc" id="L50">        fun start(context: Context, connectOnly: Boolean = false) {</span>
+<span class="nc" id="L51">            val intent = Intent(context, PairingService::class.java).apply {</span>
+<span class="nc" id="L52">                putExtra(EXTRA_CONNECT_ONLY, connectOnly)</span>
+<span class="nc" id="L53">            }</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
+<span class="nc" id="L55">                context.startForegroundService(intent)</span>
+            } else {
+<span class="nc" id="L57">                context.startService(intent)</span>
+            }
+<span class="nc" id="L59">        }</span>
+
+        fun stop(context: Context) {
+<span class="nc" id="L62">            val intent = Intent(context, PairingService::class.java)</span>
+<span class="nc" id="L63">            context.stopService(intent)</span>
+<span class="nc" id="L64">        }</span>
+
+        fun updateNotificationError(context: Context, errorMsg: String) {
+<span class="nc bnc" id="L67" title="All 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">            nm?.notify(NOTIFICATION_ID, buildErrorNotification(context, errorMsg))</span>
+<span class="nc" id="L69">        }</span>
+
+        fun updateNotificationProgress(context: Context, progressMsg: String) {
+<span class="nc bnc" id="L72" title="All 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">            nm?.notify(NOTIFICATION_ID, buildProgressNotification(context, progressMsg))</span>
+<span class="nc" id="L74">        }</span>
+
+        fun updateNotificationSuccess(context: Context, successMsg: String) {
+<span class="nc bnc" id="L77" title="All 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">            nm?.notify(NOTIFICATION_ID, buildSuccessNotification(context, successMsg))</span>
+<span class="nc" id="L79">        }</span>
+
+        private fun buildErrorNotification(context: Context, msg: String): Notification {
+<span class="nc" id="L82">            createChannelIfNeeded(context)</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+<span class="nc" id="L84">            return NotificationCompat.Builder(context, CHANNEL_ID)</span>
+<span class="nc" id="L85">                .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L86">                .setContentTitle(s.notifErrorTitle)</span>
+<span class="nc" id="L87">                .setContentText(msg)</span>
+<span class="nc" id="L88">                .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
+<span class="nc" id="L89">                .setAutoCancel(true)</span>
+<span class="nc" id="L90">                .build()</span>
+        }
+
+        private fun buildProgressNotification(context: Context, msg: String): Notification {
+<span class="nc" id="L94">            createChannelIfNeeded(context)</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+<span class="nc" id="L96">            return NotificationCompat.Builder(context, CHANNEL_ID)</span>
+<span class="nc" id="L97">                .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L98">                .setContentTitle(s.appName)</span>
+<span class="nc" id="L99">                .setContentText(msg)</span>
+<span class="nc" id="L100">                .setProgress(0, 0, true)</span>
+<span class="nc" id="L101">                .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
+<span class="nc" id="L102">                .setOngoing(true)</span>
+<span class="nc" id="L103">                .build()</span>
+        }
+
+        private fun buildSuccessNotification(context: Context, msg: String): Notification {
+<span class="nc" id="L107">            createChannelIfNeeded(context)</span>
+<span class="nc bnc" id="L108" title="All 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+<span class="nc" id="L109">            return NotificationCompat.Builder(context, CHANNEL_ID)</span>
+<span class="nc" id="L110">                .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L111">                .setContentTitle(s.notifSuccessTitle)</span>
+<span class="nc" id="L112">                .setContentText(msg)</span>
+<span class="nc" id="L113">                .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
+<span class="nc" id="L114">                .setAutoCancel(true)</span>
+<span class="nc" id="L115">                .build()</span>
+        }
+
+        fun createChannelIfNeeded(context: Context) {
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
+<span class="nc" id="L120">                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager</span>
+<span class="nc" id="L121">                val channel = NotificationChannel(</span>
+<span class="nc" id="L122">                    CHANNEL_ID,</span>
+<span class="nc" id="L123">                    I18n.current.pairServiceTitle,</span>
+<span class="nc" id="L124">                    NotificationManager.IMPORTANCE_HIGH</span>
+<span class="nc" id="L125">                ).apply {</span>
+<span class="nc" id="L126">                    description = I18n.current.pairServiceDesc</span>
+<span class="nc" id="L127">                    setShowBadge(false)</span>
+<span class="nc" id="L128">                }</span>
+<span class="nc" id="L129">                nm.createNotificationChannel(channel)</span>
+            }
+<span class="nc" id="L131">        }</span>
+    }
+
+    private var nsdManager: NsdManager? = null
+    private var pairingDiscovery: NsdDiscoverySession? = null
+    private var connectDiscovery: NsdDiscoverySession? = null
+    private var isConnectOnly: Boolean = false
+    private var discoveryConfigured = false
+    private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        val connectOnly = intent?.getBooleanExtra(EXTRA_CONNECT_ONLY, false) ?: false</span>
+<span class="nc bnc" id="L143" title="All 4 branches missed.">        if (!discoveryConfigured || isConnectOnly != connectOnly) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            pairingDiscovery?.close()</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            connectDiscovery?.close()</span>
+<span class="nc" id="L146">            pairingDiscovery = null</span>
+<span class="nc" id="L147">            connectDiscovery = null</span>
+<span class="nc" id="L148">            discoveredPort = 0</span>
+<span class="nc" id="L149">            isConnectOnly = connectOnly</span>
+<span class="nc bnc" id="L150" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 34) {</span>
+<span class="nc" id="L151">                startForeground(</span>
+<span class="nc" id="L152">                    NOTIFICATION_ID,</span>
+<span class="nc" id="L153">                    buildSearchingNotification(),</span>
+<span class="nc" id="L154">                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE</span>
+                )
+            } else {
+<span class="nc" id="L157">                startForeground(NOTIFICATION_ID, buildSearchingNotification())</span>
+            }
+<span class="nc" id="L159">            startNsdDiscovery()</span>
+<span class="nc" id="L160">            discoveryConfigured = true</span>
+<span class="nc" id="L161">            AdbManager.debugLog(&quot;[mDNS][PairingService] 服务发现已配置: connectOnly=$isConnectOnly&quot;)</span>
+        }
+<span class="nc" id="L163">        return START_NOT_STICKY</span>
+    }
+
+    override fun onCreate() {
+<span class="nc" id="L167">        super.onCreate()</span>
+<span class="nc" id="L168">        createChannelIfNeeded(this)</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager</span>
+<span class="nc bnc" id="L170" title="All 4 branches missed.">        multicastLock = wifiManager?.createMulticastLock(&quot;aoooa_pairing_multicast&quot;)?.apply {</span>
+<span class="nc" id="L171">            setReferenceCounted(true)</span>
+<span class="nc" id="L172">            runCatching { acquire() }</span>
+<span class="nc" id="L173">        }</span>
+<span class="nc" id="L174">    }</span>
+
+    private fun buildSearchingNotification(): Notification {
+<span class="nc" id="L177">        val openIntent = Intent(this, MainActivity::class.java).apply { setPackage(packageName) }</span>
+<span class="nc" id="L178">        val openPi = PendingIntent.getActivity(</span>
+<span class="nc" id="L179">            this, 0, openIntent,</span>
+<span class="nc bnc" id="L180" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 23) PendingIntent.FLAG_IMMUTABLE else 0</span>
+        )
+
+<span class="nc" id="L183">        val stopIntent = Intent(this, PairingActionReceiver::class.java).apply {</span>
+<span class="nc" id="L184">            action = PairingActionReceiver.ACTION_PAIRING_STOP</span>
+<span class="nc" id="L185">            setPackage(packageName)</span>
+<span class="nc" id="L186">        }</span>
+<span class="nc" id="L187">        val stopPi = PendingIntent.getBroadcast(</span>
+<span class="nc" id="L188">            this, 1, stopIntent,</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 23) PendingIntent.FLAG_IMMUTABLE else 0</span>
+        )
+
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        val title = if (isConnectOnly) s.notifSearchingConnectTitle else s.notifSearchingTitle</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">        val text = if (isConnectOnly) s.notifSearchingConnectText else s.notifSearchingText</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        val bigText = if (isConnectOnly) s.notifSearchingConnectText else s.notifSearchingBig</span>
+
+<span class="nc" id="L196">        return NotificationCompat.Builder(this, CHANNEL_ID)</span>
+<span class="nc" id="L197">            .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L198">            .setContentTitle(title)</span>
+<span class="nc" id="L199">            .setContentText(text)</span>
+<span class="nc" id="L200">            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))</span>
+<span class="nc" id="L201">            .setContentIntent(openPi)</span>
+<span class="nc" id="L202">            .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
+<span class="nc" id="L203">            .setOngoing(true)</span>
+<span class="nc" id="L204">            .addAction(0, s.notifStopSearch, stopPi)</span>
+<span class="nc" id="L205">            .build()</span>
+    }
+
+    private fun buildReadyNotification(host: String, port: Int): Notification {
+<span class="nc" id="L209">        val openIntent = Intent(this, MainActivity::class.java).apply { setPackage(packageName) }</span>
+<span class="nc" id="L210">        val openPi = PendingIntent.getActivity(</span>
+<span class="nc" id="L211">            this, 0, openIntent,</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 23) PendingIntent.FLAG_IMMUTABLE else 0</span>
+        )
+
+<span class="nc" id="L215">        val remoteInput = RemoteInput.Builder(PairingActionReceiver.KEY_TEXT_REPLY)</span>
+<span class="nc" id="L216">            .setLabel(s.pairingCodeLabel)</span>
+<span class="nc" id="L217">            .build()</span>
+
+<span class="nc" id="L219">        val submitIntent = Intent(this, PairingActionReceiver::class.java).apply {</span>
+<span class="nc" id="L220">            action = PairingActionReceiver.ACTION_PAIRING_SUBMIT</span>
+<span class="nc" id="L221">            setPackage(packageName)</span>
+<span class="nc" id="L222">        }</span>
+<span class="nc" id="L223">        val submitPi = PendingIntent.getBroadcast(</span>
+<span class="nc" id="L224">            this, 2, submitIntent,</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_UPDATE_CURRENT</span>
+        )
+
+<span class="nc" id="L228">        val replyAction = NotificationCompat.Action.Builder(</span>
+<span class="nc" id="L229">            R.drawable.ic_stat_notify,</span>
+<span class="nc" id="L230">            s.notifSendCode,</span>
+<span class="nc" id="L231">            submitPi</span>
+<span class="nc" id="L232">        ).addRemoteInput(remoteInput).build()</span>
+
+<span class="nc" id="L234">        val stopIntent = Intent(this, PairingActionReceiver::class.java).apply {</span>
+<span class="nc" id="L235">            action = PairingActionReceiver.ACTION_PAIRING_STOP</span>
+<span class="nc" id="L236">            setPackage(packageName)</span>
+<span class="nc" id="L237">        }</span>
+<span class="nc" id="L238">        val stopPi = PendingIntent.getBroadcast(</span>
+<span class="nc" id="L239">            this, 3, stopIntent,</span>
+<span class="nc bnc" id="L240" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= 23) PendingIntent.FLAG_IMMUTABLE else 0</span>
+        )
+
+<span class="nc" id="L243">        val title = String.format(s.notifReadyTitle, port)</span>
+<span class="nc" id="L244">        val bigText = String.format(s.notifReadyBig, host, port)</span>
+
+<span class="nc" id="L246">        return NotificationCompat.Builder(this, CHANNEL_ID)</span>
+<span class="nc" id="L247">            .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="nc" id="L248">            .setContentTitle(title)</span>
+<span class="nc" id="L249">            .setContentText(s.notifReadyText)</span>
+<span class="nc" id="L250">            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))</span>
+<span class="nc" id="L251">            .setContentIntent(openPi)</span>
+<span class="nc" id="L252">            .setPriority(NotificationCompat.PRIORITY_MAX)</span>
+<span class="nc" id="L253">            .setOngoing(true)</span>
+<span class="nc" id="L254">            .addAction(replyAction)</span>
+<span class="nc" id="L255">            .addAction(0, s.notifCancel, stopPi)</span>
+<span class="nc" id="L256">            .build()</span>
+    }
+
+    private fun startNsdDiscovery() {
+<span class="nc bnc" id="L260" title="All 2 branches missed.">        val manager = getSystemService(Context.NSD_SERVICE) as? NsdManager</span>
+<span class="nc" id="L261">        nsdManager = manager</span>
+<span class="nc bnc" id="L262" title="All 2 branches missed.">        if (manager == null) {</span>
+<span class="nc" id="L263">            AdbManager.debugLog(&quot;[mDNS][PairingService] NSD 服务不可用&quot;)</span>
+<span class="nc" id="L264">            return</span>
+        }
+<span class="nc" id="L266">        pairingDiscovery = NsdDiscoverySession(manager, &quot;_adb-tls-pairing._tcp&quot;, &quot;PairingService&quot;) resolved@{ info -&gt;</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            if (isConnectOnly) return@resolved</span>
+<span class="nc bnc" id="L268" title="All 4 branches missed.">            val host = info.host?.hostAddress ?: return@resolved</span>
+<span class="nc" id="L269">            val port = info.port</span>
+<span class="nc bnc" id="L270" title="All 2 branches missed.">            if (port &lt;= 0) return@resolved</span>
+<span class="nc" id="L271">            discoveredHost = host</span>
+<span class="nc" id="L272">            discoveredPort = port</span>
+<span class="nc" id="L273">            AdbManager.log(String.format(I18n.current.logDiscoveredPort, host, port))</span>
+<span class="nc" id="L274">            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager</span>
+<span class="nc" id="L275">            nm.notify(NOTIFICATION_ID, buildReadyNotification(host, port))</span>
+<span class="nc" id="L276">        }</span>
+<span class="nc" id="L277">        connectDiscovery = NsdDiscoverySession(manager, &quot;_adb-tls-connect._tcp&quot;, &quot;PairingService&quot;) resolved@{ info -&gt;</span>
+<span class="nc bnc" id="L278" title="All 4 branches missed.">            val host = info.host?.hostAddress ?: return@resolved</span>
+<span class="nc" id="L279">            val port = info.port</span>
+<span class="nc bnc" id="L280" title="All 2 branches missed.">            if (port &lt;= 0) return@resolved</span>
+<span class="nc" id="L281">            ConnectPortRegistry.put(host, port)</span>
+<span class="nc" id="L282">            discoveredConnectPort = port</span>
+<span class="nc" id="L283">            AdbManager.discoveredDebugHost.value = host</span>
+<span class="nc" id="L284">            AdbManager.discoveredDebugPort.value = port</span>
+<span class="nc" id="L285">            AdbManager.debugLog(&quot;[mDNS] 自动发现无线调试主端口: $host:$port&quot;)</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            if (isConnectOnly) {</span>
+<span class="nc" id="L287">                AdbManager.connectTcp(this@PairingService, host, port)</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">                connectDiscovery?.close()</span>
+<span class="nc" id="L289">                stopSelf()</span>
+            }
+<span class="nc" id="L291">        }</span>
+<span class="nc bnc" id="L292" title="All 4 branches missed.">        if (!isConnectOnly) pairingDiscovery?.start()</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        connectDiscovery?.start()</span>
+<span class="nc" id="L294">    }</span>
+
+    override fun onDestroy() {
+<span class="nc bnc" id="L297" title="All 2 branches missed.">        pairingDiscovery?.close()</span>
+<span class="nc bnc" id="L298" title="All 2 branches missed.">        connectDiscovery?.close()</span>
+<span class="nc" id="L299">        pairingDiscovery = null</span>
+<span class="nc" id="L300">        connectDiscovery = null</span>
+<span class="nc" id="L301">        try {</span>
+<span class="nc bnc" id="L302" title="All 8 branches missed.">            if (multicastLock?.isHeld == true) multicastLock?.release()</span>
+<span class="nc" id="L303">        } catch (e: Exception) {</span>
+<span class="nc" id="L304">            AdbManager.debugLog(&quot;[mDNS][PairingService] 组播锁释放失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L306">        multicastLock = null</span>
+<span class="nc" id="L307">        nsdManager = null</span>
+<span class="nc" id="L308">        discoveredPort = 0</span>
+<span class="nc" id="L309">        super.onDestroy()</span>
+<span class="nc" id="L310">    }</span>
+
+<span class="nc" id="L312">    override fun onBind(intent: Intent?): IBinder? = null</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,12 @@
+## JVM + Emulator + USB (UsbChannel only)
+
+Commit: 54f1843a2e852adc0e8f8a26397706e7649eda3f
+
+|Metric|Covered|Total|Coverage|
+|---|---:|---:|---:|
+|INSTRUCTION|47051|184634|25.48%|
+|BRANCH|2542|9609|26.45%|
+|LINE|7516|20658|36.38%|
+|COMPLEXITY|2717|10295|26.39%|
+|METHOD|1863|5764|32.32%|
+|CLASS|206|476|43.28%|

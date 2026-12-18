@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsRootPage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsRootPage.kt</span></div><h1>SettingsRootPage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.i18n.Strings
+
+/**
+ * 设置一级主菜单视图：独立负责 5 大入口导航展示
+ */
+@Composable
+internal fun SettingsRootPage(
+    s: Strings,
+    lang: String,
+    onNavigate: (SettingsSubPage) -&gt; Unit,
+<span class="nc" id="L29">) {</span>
+<span class="nc" id="L30">    LazyColumn(</span>
+<span class="nc" id="L31">        modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L32">        contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L33">        verticalArrangement = Arrangement.spacedBy(14.dp)</span>
+<span class="nc bnc" id="L34" title="All 4 branches missed.">    ) {</span>
+<span class="nc" id="L35">        item {</span>
+<span class="nc" id="L36">            Text(</span>
+<span class="nc" id="L37">                text = s.tabSettings,</span>
+<span class="nc" id="L38">                style = MaterialTheme.typography.headlineSmall,</span>
+<span class="nc" id="L39">                fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L40">                modifier = Modifier.padding(bottom = 6.dp)</span>
+            )
+        }
+
+        // 1. 偏好设置
+<span class="nc" id="L45">        item {</span>
+<span class="nc" id="L46">            SettingsNavigationCard(</span>
+<span class="nc" id="L47">                title = s.settingsPrefTitle,</span>
+<span class="nc" id="L48">                desc = s.settingsPrefDesc,</span>
+<span class="nc" id="L49">                icon = Icons.Filled.Palette,</span>
+<span class="nc" id="L50">                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,</span>
+<span class="nc" id="L51">                iconTint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L52">                onClick = { onNavigate(SettingsSubPage.PREFERENCES) }</span>
+            )
+        }
+
+        // 2. 存储管理
+<span class="nc" id="L57">        item {</span>
+<span class="nc" id="L58">            SettingsNavigationCard(</span>
+<span class="nc" id="L59">                title = s.settingsStorageTitle,</span>
+<span class="nc" id="L60">                desc = s.settingsStorageDesc,</span>
+<span class="nc" id="L61">                icon = Icons.Filled.Storage,</span>
+<span class="nc" id="L62">                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,</span>
+<span class="nc" id="L63">                iconTint = MaterialTheme.colorScheme.tertiary,</span>
+<span class="nc" id="L64">                onClick = { onNavigate(SettingsSubPage.STORAGE) }</span>
+            )
+        }
+
+<span class="nc" id="L68">        item {</span>
+<span class="nc" id="L69">            val labels = androidx.compose.runtime.remember(lang) { com.aoooa.adb.ui.i18n.DiagnosticsStrings(lang == &quot;zh&quot;) }</span>
+<span class="nc" id="L70">            SettingsNavigationCard(</span>
+<span class="nc" id="L71">                title = labels.title, desc = labels.subtitle, icon = Icons.Filled.Timeline,</span>
+<span class="nc" id="L72">                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,</span>
+<span class="nc" id="L73">                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,</span>
+<span class="nc" id="L74">                onClick = { onNavigate(SettingsSubPage.DIAGNOSTICS) }</span>
+            )
+        }
+
+        // 3. 备份与恢复
+<span class="nc" id="L79">        item {</span>
+<span class="nc" id="L80">            SettingsNavigationCard(</span>
+<span class="nc" id="L81">                title = s.settingsBackupTitle,</span>
+<span class="nc" id="L82">                desc = s.settingsBackupDesc,</span>
+<span class="nc" id="L83">                icon = Icons.Filled.Backup,</span>
+<span class="nc" id="L84">                iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="nc" id="L85">                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L86">                onClick = { onNavigate(SettingsSubPage.BACKUP_RESTORE) }</span>
+            )
+        }
+
+        // 4. 通用设置
+<span class="nc" id="L91">        item {</span>
+<span class="nc" id="L92">            SettingsNavigationCard(</span>
+<span class="nc" id="L93">                title = s.settingsGeneralTitle,</span>
+<span class="nc" id="L94">                desc = s.settingsGeneralDesc,</span>
+<span class="nc" id="L95">                icon = Icons.Filled.Settings,</span>
+<span class="nc" id="L96">                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,</span>
+<span class="nc" id="L97">                iconTint = MaterialTheme.colorScheme.secondary,</span>
+<span class="nc" id="L98">                onClick = { onNavigate(SettingsSubPage.GENERAL) }</span>
+            )
+        }
+
+        // 5. MCP 设置
+<span class="nc" id="L103">        item {</span>
+<span class="nc" id="L104">            SettingsNavigationCard(</span>
+<span class="nc" id="L105">                title = s.settingsMcpTitle,</span>
+<span class="nc" id="L106">                desc = s.settingsMcpDesc,</span>
+<span class="nc" id="L107">                icon = Icons.Filled.SmartToy,</span>
+<span class="nc" id="L108">                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,</span>
+<span class="nc" id="L109">                iconTint = MaterialTheme.colorScheme.tertiary,</span>
+<span class="nc" id="L110">                onClick = { onNavigate(SettingsSubPage.MCP) }</span>
+            )
+        }
+
+        // 6. 关于应用
+<span class="nc" id="L115">        item {</span>
+<span class="nc" id="L116">            SettingsNavigationCard(</span>
+<span class="nc" id="L117">                title = s.settingsAboutTitle,</span>
+<span class="nc" id="L118">                desc = s.settingsAboutDesc,</span>
+<span class="nc" id="L119">                icon = Icons.Filled.Info,</span>
+<span class="nc" id="L120">                iconContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),</span>
+<span class="nc" id="L121">                iconTint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L122">                onClick = { onNavigate(SettingsSubPage.ABOUT) }</span>
+            )
+        }
+<span class="nc" id="L125">    }</span>
+}
+
+@Composable
+internal fun SettingsNavigationCard(
+    title: String,
+    desc: String,
+    icon: ImageVector,
+    iconContainerColor: Color,
+    iconTint: Color,
+    onClick: () -&gt; Unit,
+<span class="nc" id="L136">) {</span>
+<span class="nc" id="L137">    Card(</span>
+<span class="nc" id="L138">        modifier = Modifier</span>
+<span class="nc" id="L139">            .fillMaxWidth()</span>
+<span class="nc bnc" id="L140" title="All 2 branches missed.">            .clickable { onClick() },</span>
+<span class="nc" id="L141">        shape = RoundedCornerShape(14.dp),</span>
+<span class="nc" id="L142">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="nc" id="L143">    ) {</span>
+<span class="nc" id="L144">        Row(</span>
+<span class="nc" id="L145">            modifier = Modifier</span>
+<span class="nc" id="L146">                .fillMaxWidth()</span>
+<span class="nc" id="L147">                .padding(18.dp),</span>
+<span class="nc" id="L148">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+<span class="nc" id="L150">            Surface(</span>
+<span class="nc" id="L151">                shape = CircleShape,</span>
+<span class="nc" id="L152">                color = iconContainerColor,</span>
+<span class="nc" id="L153">                modifier = Modifier.size(46.dp)</span>
+<span class="nc" id="L154">            ) {</span>
+<span class="nc" id="L155">                Box(contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L156">                    Icon(</span>
+<span class="nc" id="L157">                        icon,</span>
+<span class="nc" id="L158">                        contentDescription = null,</span>
+<span class="nc" id="L159">                        tint = iconTint,</span>
+<span class="nc" id="L160">                        modifier = Modifier.size(24.dp)</span>
+                    )
+<span class="nc" id="L162">                }</span>
+            }
+<span class="nc" id="L164">            Spacer(Modifier.width(16.dp))</span>
+<span class="nc" id="L165">            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L166">                Text(</span>
+<span class="nc" id="L167">                    text = title,</span>
+<span class="nc" id="L168">                    style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L169">                    fontWeight = FontWeight.SemiBold</span>
+                )
+<span class="nc" id="L171">                Spacer(Modifier.height(3.dp))</span>
+<span class="nc" id="L172">                Text(</span>
+<span class="nc" id="L173">                    text = desc,</span>
+<span class="nc" id="L174">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L175">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                )
+<span class="nc" id="L177">            }</span>
+<span class="nc" id="L178">            Icon(</span>
+<span class="nc" id="L179">                Icons.Filled.ChevronRight,</span>
+<span class="nc" id="L180">                contentDescription = null,</span>
+<span class="nc" id="L181">                tint = MaterialTheme.colorScheme.onSurfaceVariant</span>
+            )
+<span class="nc" id="L183">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

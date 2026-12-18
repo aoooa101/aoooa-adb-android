@@ -1,0 +1,1197 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">TerminalScreen.kt</span></div><h1>TerminalScreen.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.TerminalMode
+import com.aoooa.adb.control.ControlSessionManager
+import com.aoooa.adb.control.ControlSessionPhase
+import com.aoooa.adb.log.FilterMode
+import com.aoooa.adb.log.InstalledAppItem
+import com.aoooa.adb.log.LogBufferMode
+import com.aoooa.adb.log.LogKind
+import com.aoooa.adb.log.LogLine
+import com.aoooa.adb.log.LogManager
+import com.aoooa.adb.log.LogSource
+import com.aoooa.adb.log.LogTypeFilter
+import com.aoooa.adb.model.TerminalLine
+import com.aoooa.adb.shizuku.ShizukuManager
+import com.aoooa.adb.ui.control.ControlModeScreen
+import com.aoooa.adb.ui.app.AppManagerScreen
+import com.aoooa.adb.ui.files.FileManagerScreen
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.i18n.completion
+import kotlinx.coroutines.launch
+@Composable
+fun TerminalScreen(
+    s: Strings,
+    lang: String,
+<span class="fc" id="L68">    modifier: Modifier = Modifier</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">) {</span>
+<span class="fc" id="L70">    val connected by AdbManager.connected</span>
+<span class="fc" id="L71">    val isFastboot by AdbManager.isFastbootMode</span>
+<span class="fc" id="L72">    val deviceName by AdbManager.deviceName</span>
+<span class="fc" id="L73">    val context = LocalContext.current</span>
+<span class="pc" id="L74">    var terminalMode by AdbManager.currentTerminalMode</span>
+<span class="pc" id="L75">    var menuExpanded by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L76">    var showSettingsDialog by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L77">    val controlPhase by ControlSessionManager.phase</span>
+
+    // 离开控制模式视图时主动释放本地会话资源
+<span class="fc" id="L80">    LaunchedEffect(terminalMode, controlPhase) {</span>
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        if (terminalMode != TerminalMode.CONTROL &amp;&amp;</span>
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">            (controlPhase == ControlSessionPhase.RUNNING ||</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">                controlPhase == ControlSessionPhase.PREPARING)</span>
+        ) {
+<span class="nc" id="L85">            ControlSessionManager.stop(&quot;leave_tab&quot;)</span>
+        }
+<span class="pc" id="L87">    }</span>
+
+<span class="fc" id="L89">    val shellLines = AdbManager.terminalLines</span>
+
+<span class="pc" id="L91">    var commandInput by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="fc" id="L92">    val commandHistory = remember { mutableStateListOf&lt;String&gt;() }</span>
+<span class="pc" id="L93">    var historyIndex by remember { mutableIntStateOf(-1) }</span>
+<span class="pc" id="L94">    var isExecuting by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L95">    var isCtrlActive by remember { mutableStateOf(false) }</span>
+
+<span class="fc" id="L97">    val listState = rememberLazyListState()</span>
+<span class="fc" id="L98">    val logListState = rememberLazyListState()</span>
+<span class="fc" id="L99">    val focusRequester = remember { FocusRequester() }</span>
+<span class="fc" id="L100">    val coroutineScope = rememberCoroutineScope()</span>
+<span class="pc" id="L101">    var completing by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L102">    var completionChoices by remember { mutableStateOf&lt;List&lt;CompletionCandidate&gt;&gt;(emptyList()) }</span>
+<span class="pc" id="L103">    var completionRequest by remember { mutableStateOf&lt;CompletionRequest?&gt;(null) }</span>
+<span class="pc" id="L104">    var completionInput by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="pc" id="L105">    var completionConnection by remember {</span>
+<span class="fc" id="L106">        mutableStateOf&lt;com.aoooa.adb.adb.AdbConnection?&gt;(null)</span>
+    }
+
+    fun completeInput() {
+<span class="nc bnc" id="L110" title="All 6 branches missed.">        if (completing || !connected || isFastboot) return</span>
+<span class="nc" id="L111">        val original = commandInput</span>
+<span class="nc" id="L112">        val request = TerminalCompletion.parse(original)</span>
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (request == null) {</span>
+<span class="nc" id="L114">            android.widget.Toast.makeText(context, s.completion.unsupported, android.widget.Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L115">            return</span>
+        }
+<span class="nc bnc" id="L117" title="All 6 branches missed.">        val connectionAtStart = AdbManager.connection?.takeIf { it.isAuthenticated } ?: return</span>
+<span class="nc" id="L118">        val workingDir = AdbManager.currentWorkingDir.value</span>
+<span class="nc" id="L119">        completing = true</span>
+<span class="nc" id="L120">        coroutineScope.launch {</span>
+<span class="nc" id="L121">            try {</span>
+<span class="nc" id="L122">                val output = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {</span>
+<span class="nc" id="L123">                    connectionAtStart.shell(TerminalCompletion.query(request, workingDir), logCommand = false)</span>
+                }
+<span class="nc bnc" id="L125" title="All 4 branches missed.">                if (commandInput == original &amp;&amp; AdbManager.connected.value &amp;&amp;</span>
+<span class="nc bnc" id="L126" title="All 4 branches missed.">                    !AdbManager.isFastbootMode.value &amp;&amp; connectionAtStart.isAuthenticated &amp;&amp;</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">                    AdbManager.connection === connectionAtStart) {</span>
+<span class="nc" id="L128">                    val candidates = TerminalCompletion.candidates(request, output)</span>
+<span class="nc bnc" id="L129" title="All 3 branches missed.">                    when (candidates.size) {</span>
+<span class="nc" id="L130">                        0 -&gt; android.widget.Toast.makeText(context, s.completion.empty, android.widget.Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L131">                        1 -&gt; commandInput = TerminalCompletion.apply(request, candidates.single().value, true)</span>
+                        else -&gt; {
+<span class="nc" id="L133">                            val prefix = TerminalCompletion.commonPrefix(candidates)</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">                            if (prefix.length &gt; request.word.length) {</span>
+<span class="nc" id="L135">                                commandInput = TerminalCompletion.apply(request, prefix, false)</span>
+                            }
+<span class="nc" id="L137">                            completionRequest = request</span>
+<span class="nc" id="L138">                            completionConnection = connectionAtStart</span>
+<span class="nc" id="L139">                            completionInput = commandInput</span>
+<span class="nc" id="L140">                            completionChoices = candidates</span>
+                        }
+                    }
+                }
+<span class="nc" id="L144">            } catch (e: kotlinx.coroutines.CancellationException) {</span>
+<span class="nc" id="L145">                throw e</span>
+<span class="nc" id="L146">            } catch (e: Exception) {</span>
+<span class="nc" id="L147">                AdbManager.debugLog(&quot;[Completion] 候选查询异常: ${e.javaClass.simpleName}&quot;)</span>
+<span class="nc" id="L148">                android.widget.Toast.makeText(context, s.completion.failed, android.widget.Toast.LENGTH_SHORT).show()</span>
+            } finally {
+<span class="nc" id="L150">                completing = false</span>
+            }
+<span class="nc" id="L152">        }</span>
+<span class="nc" id="L153">    }</span>
+
+<span class="fc" id="L155">    val isCapturing by LogManager.isCapturing</span>
+<span class="fc" id="L156">    val searchQuery by LogManager.searchQuery</span>
+<span class="fc" id="L157">    val allLogLines = LogManager.logLines</span>
+<span class="fc" id="L158">    val receivedCount by LogManager.receivedCount</span>
+<span class="fc" id="L159">    val filteredDropCount by LogManager.filteredDropCount</span>
+<span class="fc" id="L160">    val ringDropCount by LogManager.ringDropCount</span>
+<span class="fc" id="L161">    val typeFilter by LogManager.typeFilter</span>
+<span class="fc" id="L162">    val enabledLevelsMask by LogManager.enabledLevelsMask</span>
+<span class="fc" id="L163">    val tagInclude by LogManager.tagInclude</span>
+<span class="fc" id="L164">    val tagExclude by LogManager.tagExclude</span>
+<span class="fc" id="L165">    val keywordInclude by LogManager.keywordInclude</span>
+<span class="fc" id="L166">    val keywordExclude by LogManager.keywordExclude</span>
+<span class="fc" id="L167">    val useRegex by LogManager.useRegex</span>
+<span class="fc" id="L168">    val highlightSpecial by LogManager.highlightSpecial</span>
+
+    // 日志实时过滤计算（显示侧完整过滤系统）
+<span class="fc" id="L171">    val filteredLogs by remember(</span>
+<span class="fc" id="L172">        allLogLines.size,</span>
+<span class="fc" id="L173">        searchQuery,</span>
+<span class="fc" id="L174">        typeFilter,</span>
+<span class="fc" id="L175">        enabledLevelsMask,</span>
+<span class="fc" id="L176">        tagInclude,</span>
+<span class="fc" id="L177">        tagExclude,</span>
+<span class="fc" id="L178">        keywordInclude,</span>
+<span class="fc" id="L179">        keywordExclude,</span>
+<span class="fc" id="L180">        useRegex</span>
+    ) {
+<span class="fc" id="L182">        derivedStateOf {</span>
+<span class="fc" id="L183">            allLogLines.filter { LogManager.matchesDisplayFilters(it) }</span>
+<span class="fc" id="L184">        }</span>
+    }
+
+<span class="fc" id="L187">    FollowLatestEffect(</span>
+<span class="fc" id="L188">        state = listState,</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        enabled = terminalMode == TerminalMode.SHELL,</span>
+<span class="fc" id="L190">        itemCount = shellLines.size,</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        contentVersion = shellLines.lastOrNull()?.let { it.id to it.text }</span>
+    )
+<span class="fc" id="L193">    FollowLatestEffect(</span>
+<span class="fc" id="L194">        state = logListState,</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        enabled = terminalMode == TerminalMode.LOG,</span>
+<span class="fc" id="L196">        itemCount = filteredLogs.size,</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        contentVersion = filteredLogs.lastOrNull()?.id</span>
+    )
+
+<span class="fc" id="L200">    val extraSymbols = listOf(&quot;|&quot;, &quot;&amp;&quot;, &quot;$&quot;, &quot;~&quot;, &quot;/&quot;, &quot;-&quot;, &quot;_&quot;, &quot;*&quot;, &quot;=&quot;, &quot;\&quot;&quot;, &quot;'&quot;, &quot;:&quot;, &quot;;&quot;)</span>
+
+    // 初始化终端欢迎文案
+<span class="fc" id="L203">    LaunchedEffect(terminalMode, connected) {</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        if (terminalMode == TerminalMode.SHELL) {</span>
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">            if (connected) {</span>
+<span class="nc bnc" id="L206" title="All 4 branches missed.">                shellLines.removeAll { it.text.startsWith(&quot;[未连接]&quot;) || it.text.startsWith(&quot;[Disconnected]&quot;) }</span>
+<span class="nc bnc" id="L207" title="All 2 branches missed.">                if (shellLines.isEmpty()) {</span>
+<span class="nc" id="L208">                    shellLines.add(TerminalLine(text = s.terminalHint))</span>
+                }
+            } else {
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">                if (shellLines.isEmpty()) {</span>
+<span class="nc" id="L212">                    shellLines.add(TerminalLine(text = &quot;[${s.statusDisconnected}] ${s.terminalNotConnected}&quot;))</span>
+                }
+            }
+        }
+<span class="fc" id="L216">    }</span>
+
+    fun submitCommand(cmdText: String) {
+<span class="nc" id="L219">        val trimmed = cmdText.trim()</span>
+<span class="nc bnc" id="L220" title="All 4 branches missed.">        if (trimmed.isEmpty()) return</span>
+
+<span class="nc bnc" id="L222" title="All 4 branches missed.">        if (commandHistory.isEmpty() || commandHistory.last() != trimmed) {</span>
+<span class="nc" id="L223">            commandHistory.add(trimmed)</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">            if (commandHistory.size &gt; 100) commandHistory.removeAt(0)</span>
+        }
+<span class="nc" id="L226">        historyIndex = -1</span>
+<span class="nc" id="L227">        commandInput = &quot;&quot;</span>
+<span class="nc" id="L228">        isCtrlActive = false</span>
+
+<span class="nc" id="L230">        coroutineScope.launch {</span>
+<span class="nc bnc" id="L231" title="All 4 branches missed.">            if (shellLines.isNotEmpty()) {</span>
+<span class="nc" id="L232">                listState.scrollToItem(shellLines.size - 1)</span>
+            }
+<span class="nc" id="L234">        }</span>
+
+<span class="nc bnc" id="L236" title="All 2 branches missed.">        if (!connected) {</span>
+<span class="nc" id="L237">            shellLines.add(TerminalLine(text = &quot;[${s.statusDisconnected}] ${s.terminalNotConnected}&quot;))</span>
+<span class="nc" id="L238">            return</span>
+        }
+
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        if (isFastboot) {</span>
+<span class="nc" id="L242">            isExecuting = true</span>
+<span class="nc" id="L243">            shellLines.add(TerminalLine(text = &quot;${AdbManager.getShellPrompt()}$trimmed&quot;))</span>
+<span class="nc" id="L244">            AdbManager.execTerminal(trimmed) {</span>
+<span class="nc" id="L245">                isExecuting = false</span>
+<span class="nc" id="L246">                shellLines.add(TerminalLine(text = AdbManager.getShellPrompt()))</span>
+<span class="nc" id="L247">            }</span>
+        } else {
+<span class="nc" id="L249">            AdbManager.sendTerminalInput(trimmed)</span>
+        }
+<span class="nc" id="L251">    }</span>
+
+    fun onExtraKeyClick(key: String) {
+<span class="pc bpc" id="L254" title="7 of 8 branches missed.">        when (key) {</span>
+<span class="nc bnc" id="L255" title="All 2 branches missed.">            &quot;Ctrl&quot; -&gt; isCtrlActive = !isCtrlActive</span>
+            &quot;↑&quot; -&gt; {
+<span class="nc bnc" id="L257" title="All 4 branches missed.">                if (commandHistory.isNotEmpty()) {</span>
+<span class="nc bnc" id="L258" title="All 2 branches missed.">                    if (historyIndex == -1) {</span>
+<span class="nc" id="L259">                        historyIndex = commandHistory.size - 1</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                    } else if (historyIndex &gt; 0) {</span>
+<span class="nc" id="L261">                        historyIndex--</span>
+                    }
+<span class="nc bnc" id="L263" title="All 6 branches missed.">                    commandInput = commandHistory.getOrElse(historyIndex) { &quot;&quot; }</span>
+                }
+            }
+            &quot;↓&quot; -&gt; {
+<span class="nc bnc" id="L267" title="All 6 branches missed.">                if (commandHistory.isNotEmpty() &amp;&amp; historyIndex != -1) {</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">                    if (historyIndex &lt; commandHistory.size - 1) {</span>
+<span class="nc" id="L269">                        historyIndex++</span>
+<span class="nc" id="L270">                        commandInput = commandHistory[historyIndex]</span>
+                    } else {
+<span class="nc" id="L272">                        historyIndex = -1</span>
+<span class="nc" id="L273">                        commandInput = &quot;&quot;</span>
+                    }
+                }
+            }
+            &quot;CLEAR&quot; -&gt; {
+<span class="fc" id="L278">                AdbManager.clearTerminal()</span>
+<span class="fc" id="L279">                isCtrlActive = false</span>
+<span class="pc bpc" id="L280" title="3 of 4 branches missed.">                if (connected &amp;&amp; !isFastboot) {</span>
+<span class="nc" id="L281">                    AdbManager.sendTerminalControl(0x0D.toByte())</span>
+                }
+            }
+            &quot;Enter&quot; -&gt; {
+<span class="nc bnc" id="L285" title="All 4 branches missed.">                if (connected &amp;&amp; !isFastboot) AdbManager.sendTerminalControl(0x0D.toByte())</span>
+<span class="nc" id="L286">                isCtrlActive = false</span>
+            }
+<span class="nc" id="L288">            &quot;Tab&quot; -&gt; completeInput()</span>
+            &quot;Esc&quot; -&gt; {
+<span class="nc bnc" id="L290" title="All 4 branches missed.">                if (connected &amp;&amp; !isFastboot) {</span>
+<span class="nc" id="L291">                    AdbManager.sendTerminalControl(0x1B.toByte())</span>
+                }
+<span class="nc" id="L293">                commandInput = &quot;&quot;</span>
+<span class="nc" id="L294">                historyIndex = -1</span>
+<span class="nc" id="L295">                isCtrlActive = false</span>
+            }
+<span class="nc" id="L297">            else -&gt; commandInput += key</span>
+        }
+<span class="fc" id="L299">    }</span>
+
+    fun onInputTextChange(newText: String) {
+<span class="nc bnc" id="L302" title="All 8 branches missed.">        if (isCtrlActive &amp;&amp; newText.isNotEmpty() &amp;&amp; newText.length &gt; commandInput.length) {</span>
+<span class="nc" id="L303">            val lastChar = newText.last()</span>
+<span class="nc bnc" id="L304" title="All 5 branches missed.">            when (lastChar.lowercaseChar()) {</span>
+                'c' -&gt; {
+<span class="nc" id="L306">                    commandInput = &quot;&quot;</span>
+<span class="nc" id="L307">                    historyIndex = -1</span>
+<span class="nc" id="L308">                    isCtrlActive = false</span>
+<span class="nc bnc" id="L309" title="All 2 branches missed.">                    if (connected) AdbManager.sendTerminalControl(0x03.toByte())</span>
+<span class="nc" id="L310">                    return</span>
+                }
+                'd' -&gt; {
+<span class="nc" id="L313">                    commandInput = &quot;&quot;</span>
+<span class="nc" id="L314">                    historyIndex = -1</span>
+<span class="nc" id="L315">                    isCtrlActive = false</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">                    if (connected) {</span>
+<span class="nc" id="L317">                        shellLines.add(TerminalLine(text = s.logCtrlDDisconnected))</span>
+<span class="nc" id="L318">                        AdbManager.disconnect()</span>
+                    }
+<span class="nc" id="L320">                    return</span>
+                }
+                'l' -&gt; {
+<span class="nc" id="L323">                    commandInput = &quot;&quot;</span>
+<span class="nc" id="L324">                    historyIndex = -1</span>
+<span class="nc" id="L325">                    isCtrlActive = false</span>
+<span class="nc" id="L326">                    AdbManager.clearTerminal()</span>
+<span class="nc bnc" id="L327" title="All 4 branches missed.">                    if (connected &amp;&amp; !isFastboot) AdbManager.sendTerminalControl(0x0C.toByte())</span>
+<span class="nc" id="L328">                    return</span>
+                }
+                'z' -&gt; {
+<span class="nc" id="L331">                    commandInput = &quot;&quot;</span>
+<span class="nc" id="L332">                    historyIndex = -1</span>
+<span class="nc" id="L333">                    isCtrlActive = false</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">                    if (connected) AdbManager.sendTerminalControl(0x1A.toByte())</span>
+<span class="nc" id="L335">                    return</span>
+                }
+            }
+        }
+<span class="nc" id="L339">        commandInput = newText</span>
+<span class="nc" id="L340">    }</span>
+
+<span class="fc" id="L342">    Box(modifier = modifier.fillMaxSize()) {</span>
+<span class="fc" id="L343">        Column(</span>
+<span class="fc" id="L344">            modifier = Modifier</span>
+<span class="fc" id="L345">                .fillMaxSize()</span>
+<span class="fc" id="L346">                .padding(horizontal = 12.dp, vertical = 6.dp)</span>
+        ) {
+            // 顶部状态栏
+<span class="pc" id="L349">            TerminalTopBar(s = s, context = context, terminalMode = terminalMode, menuExpanded = menuExpanded, showSettingsDialog = showSettingsDialog, connected = connected, deviceName = deviceName, isFastboot = isFastboot, filteredLogs = filteredLogs, isCapturing = isCapturing, shellLines = shellLines, onTerminalModeChange = { terminalMode = it }, onMenuExpandedChange = { menuExpanded = it }, onShowSettingsChange = { showSettingsDialog = it }, onExtraKeyClick = ::onExtraKeyClick)</span>
+
+<span class="pc bpc" id="L351" title="5 of 8 branches missed.">            if (terminalMode == TerminalMode.SHELL &amp;&amp; connected &amp;&amp; !isFastboot &amp;&amp; AdbManager.legacyTerminal.value) {</span>
+<span class="pc" id="L352">                Text(s.completion.legacyMode, style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L353">                    color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+            }
+
+            // 日志模式：类型快筛 + 搜索框
+<span class="fc" id="L357">            TerminalLogFilterBar(s = s, terminalMode = terminalMode, typeFilter = typeFilter, useRegex = useRegex, searchQuery = searchQuery)</span>
+
+            // 主视窗
+<span class="fc" id="L360">            TerminalMainViewport(s = s, terminalMode = terminalMode, context = context, filteredLogs = filteredLogs, shellLines = shellLines, listState = listState, logListState = logListState, focusRequester = focusRequester, isCapturing = isCapturing, highlightSpecial = highlightSpecial, receivedCount = receivedCount, filteredDropCount = filteredDropCount, ringDropCount = ringDropCount)</span>
+
+            // 底部控制栏（仅 Shell 模式显示按键辅助栏与命令输入框）
+<span class="fc" id="L363">            TerminalShellInputBar(s = s, terminalMode = terminalMode, connected = connected, isFastboot = isFastboot, commandInput = commandInput, isCtrlActive = isCtrlActive, isExecuting = isExecuting, extraSymbols = extraSymbols, focusRequester = focusRequester, submitCommand = ::submitCommand, onExtraKeyClick = ::onExtraKeyClick, onInputTextChange = ::onInputTextChange)</span>
+<span class="fc" id="L364">        }</span>
+
+        // 日志模式：右下角播放/暂停悬浮按钮 (FAB)
+<span class="fc bfc" id="L367" title="All 2 branches covered.">        if (terminalMode == TerminalMode.LOG) {</span>
+<span class="fc" id="L368">            FloatingActionButton(</span>
+<span class="fc" id="L369">                onClick = {</span>
+<span class="nc bnc" id="L370" title="All 2 branches missed.">                    if (isCapturing) {</span>
+<span class="nc" id="L371">                        LogManager.pauseCapture()</span>
+                    } else {
+<span class="nc" id="L373">                        LogManager.startCapture(context)</span>
+                    }
+<span class="nc" id="L375">                },</span>
+<span class="fc" id="L376">                modifier = Modifier</span>
+<span class="fc" id="L377">                    .align(Alignment.BottomEnd)</span>
+<span class="fc" id="L378">                    .padding(24.dp),</span>
+<span class="fc" id="L379">                shape = CircleShape,</span>
+<span class="pc bpc" id="L380" title="1 of 2 branches missed.">                containerColor = if (isCapturing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,</span>
+<span class="fc" id="L381">                contentColor = Color.White</span>
+<span class="fc" id="L382">            ) {</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">                if (isCapturing) {</span>
+                    // 抓取中：显示两条竖杠（暂停图标）
+<span class="nc" id="L385">                    Icon(Icons.Filled.Pause, contentDescription = s.logPauseCd, modifier = Modifier.size(28.dp))</span>
+<span class="fc" id="L386">                } else {</span>
+                    // 暂停/未抓取：显示三角形向右（播放图标）
+<span class="fc" id="L388">                    Icon(Icons.Filled.PlayArrow, contentDescription = s.logStartCd, modifier = Modifier.size(28.dp))</span>
+                }
+            }
+        }
+<span class="fc" id="L392">    }</span>
+
+<span class="pc bpc" id="L394" title="2 of 4 branches missed.">    if (completionChoices.isNotEmpty()) {</span>
+<span class="nc" id="L395">        AlertDialog(</span>
+<span class="nc" id="L396">            onDismissRequest = { completionChoices = emptyList() },</span>
+<span class="nc" id="L397">            title = { Text(s.completion.choose) },</span>
+<span class="nc" id="L398">            text = {</span>
+<span class="nc" id="L399">                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {</span>
+<span class="nc" id="L400">                    items(completionChoices) { candidate -&gt;</span>
+<span class="nc" id="L401">                        TextButton(onClick = {</span>
+<span class="nc" id="L402">                            val request = completionRequest</span>
+<span class="nc bnc" id="L403" title="All 4 branches missed.">                            if (request != null &amp;&amp; commandInput == completionInput &amp;&amp;</span>
+<span class="nc bnc" id="L404" title="All 4 branches missed.">                                AdbManager.connected.value &amp;&amp; !AdbManager.isFastbootMode.value &amp;&amp;</span>
+<span class="nc bnc" id="L405" title="All 6 branches missed.">                                completionConnection?.isAuthenticated == true &amp;&amp;</span>
+<span class="nc bnc" id="L406" title="All 2 branches missed.">                                AdbManager.connection === completionConnection) {</span>
+<span class="nc" id="L407">                                commandInput = TerminalCompletion.apply(request, candidate.value, true)</span>
+                            }
+<span class="nc" id="L409">                            completionChoices = emptyList()</span>
+<span class="nc" id="L410">                        }) {</span>
+<span class="nc" id="L411">                            Text(candidate.value, fontFamily = FontFamily.Monospace)</span>
+                        }
+<span class="nc" id="L413">                    }</span>
+<span class="nc" id="L414">                }</span>
+            },
+<span class="nc" id="L416">            confirmButton = {</span>
+<span class="nc" id="L417">                TextButton(onClick = { completionChoices = emptyList() }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 右上角齿轮打开的日志配置弹窗
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">    if (showSettingsDialog) {</span>
+<span class="nc" id="L424">        LogSettingsDialog(</span>
+<span class="nc" id="L425">            s = s,</span>
+<span class="nc" id="L426">            context = context,</span>
+<span class="nc" id="L427">            onDismiss = { showSettingsDialog = false }</span>
+        )
+    }
+}
+
+/**
+ * 设置页分支视图：TerminalShellInputBar
+ */
+@Composable
+private fun TerminalShellInputBar(
+    s: Strings,
+    terminalMode: TerminalMode,
+    connected: Boolean,
+    isFastboot: Boolean,
+    commandInput: String,
+    isCtrlActive: Boolean,
+    isExecuting: Boolean,
+    extraSymbols: List&lt;String&gt;,
+    focusRequester: FocusRequester,
+    submitCommand: (String) -&gt; Unit,
+    onExtraKeyClick: (String) -&gt; Unit,
+    onInputTextChange: (String) -&gt; Unit,
+<span class="fc" id="L449">) {</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">    if (terminalMode == TerminalMode.SHELL) {</span>
+<span class="fc" id="L451">        Spacer(Modifier.height(6.dp))</span>
+
+<span class="fc" id="L453">        LazyRow(</span>
+<span class="fc" id="L454">            modifier = Modifier.fillMaxWidth(),</span>
+<span class="fc" id="L455">            horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="fc" id="L456">            verticalAlignment = Alignment.CenterVertically</span>
+<span class="pc bpc" id="L457" title="4 of 8 branches missed.">        ) {</span>
+<span class="fc" id="L458">            item {</span>
+<span class="fc" id="L459">                FilterChip(</span>
+<span class="fc" id="L460">                    selected = isCtrlActive,</span>
+<span class="pc" id="L461">                    onClick = { onExtraKeyClick(&quot;Ctrl&quot;) },</span>
+<span class="fc" id="L462">                    label = { Text(&quot;Ctrl&quot;, fontWeight = FontWeight.Bold, fontSize = 13.sp) },</span>
+<span class="fc" id="L463">                    colors = FilterChipDefaults.filterChipColors(</span>
+<span class="fc" id="L464">                        selectedContainerColor = MaterialTheme.colorScheme.primary,</span>
+<span class="fc" id="L465">                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary</span>
+                    )
+                )
+            }
+<span class="fc" id="L469">            item {</span>
+<span class="fc" id="L470">                AssistChip(</span>
+<span class="pc" id="L471">                    onClick = { onExtraKeyClick(&quot;↑&quot;) },</span>
+<span class="fc" id="L472">                    label = { Text(&quot;↑&quot;, fontWeight = FontWeight.Bold, fontSize = 13.sp) }</span>
+                )
+            }
+<span class="fc" id="L475">            item {</span>
+<span class="fc" id="L476">                AssistChip(</span>
+<span class="pc" id="L477">                    onClick = { onExtraKeyClick(&quot;↓&quot;) },</span>
+<span class="fc" id="L478">                    label = { Text(&quot;↓&quot;, fontWeight = FontWeight.Bold, fontSize = 13.sp) }</span>
+                )
+            }
+<span class="fc" id="L481">            item {</span>
+<span class="fc" id="L482">                AssistChip(</span>
+<span class="pc" id="L483">                    onClick = { onExtraKeyClick(&quot;Enter&quot;) },</span>
+<span class="pc bpc" id="L484" title="3 of 4 branches missed.">                    enabled = connected &amp;&amp; !isFastboot,</span>
+<span class="fc" id="L485">                    label = { Text(s.terminalKeyEnter, fontSize = 12.sp) }</span>
+                )
+            }
+<span class="fc" id="L488">            item {</span>
+<span class="fc" id="L489">                AssistChip(</span>
+<span class="pc" id="L490">                    onClick = { onExtraKeyClick(&quot;Tab&quot;) },</span>
+<span class="fc" id="L491">                    label = { Text(&quot;Tab&quot;, fontSize = 12.sp) }</span>
+                )
+            }
+<span class="fc" id="L494">            item {</span>
+<span class="fc" id="L495">                AssistChip(</span>
+<span class="pc" id="L496">                    onClick = { onExtraKeyClick(&quot;Esc&quot;) },</span>
+<span class="fc" id="L497">                    label = { Text(&quot;Esc&quot;, fontSize = 12.sp) }</span>
+                )
+            }
+<span class="fc" id="L500">            item {</span>
+<span class="fc" id="L501">                AssistChip(</span>
+<span class="pc" id="L502">                    onClick = { onExtraKeyClick(&quot;CLEAR&quot;) },</span>
+<span class="fc" id="L503">                    label = { Text(&quot;CLEAR&quot;, fontSize = 12.sp) }</span>
+                )
+            }
+
+<span class="fc" id="L507">            items(extraSymbols) { sym -&gt;</span>
+<span class="nc" id="L508">                AssistChip(</span>
+<span class="nc" id="L509">                    onClick = { onExtraKeyClick(sym) },</span>
+<span class="nc" id="L510">                    label = { Text(sym, fontWeight = FontWeight.Bold, fontSize = 13.sp) }</span>
+                )
+<span class="nc" id="L512">            }</span>
+<span class="fc" id="L513">        }</span>
+
+<span class="fc" id="L515">        Spacer(Modifier.height(6.dp))</span>
+
+<span class="fc" id="L517">        Row(</span>
+<span class="fc" id="L518">            modifier = Modifier.fillMaxWidth(),</span>
+<span class="fc" id="L519">            verticalAlignment = Alignment.CenterVertically,</span>
+<span class="fc" id="L520">            horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+        ) {
+<span class="fc" id="L522">            OutlinedTextField(</span>
+<span class="fc" id="L523">                value = commandInput,</span>
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">                onValueChange = { onInputTextChange(it) },</span>
+<span class="fc" id="L525">                placeholder = { Text(s.terminalPlaceholder, fontSize = 13.sp) },</span>
+<span class="fc" id="L526">                singleLine = true,</span>
+<span class="fc" id="L527">                modifier = Modifier</span>
+<span class="fc" id="L528">                    .weight(1f)</span>
+<span class="fc" id="L529">                    .focusRequester(focusRequester),</span>
+<span class="fc" id="L530">                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),</span>
+<span class="fc" id="L531">                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),</span>
+<span class="pc bpc" id="L532" title="2 of 4 branches missed.">                keyboardActions = KeyboardActions(onSend = { submitCommand(commandInput) })</span>
+            )
+
+<span class="fc" id="L535">            Button(</span>
+<span class="pc bpc" id="L536" title="2 of 4 branches missed.">                onClick = { submitCommand(commandInput) },</span>
+<span class="pc bpc" id="L537" title="4 of 6 branches missed.">                enabled = commandInput.isNotBlank() &amp;&amp; !isExecuting,</span>
+<span class="fc" id="L538">                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)</span>
+<span class="fc" id="L539">            ) {</span>
+<span class="pc bpc" id="L540" title="1 of 2 branches missed.">                if (isExecuting) {</span>
+<span class="nc" id="L541">                    CircularProgressIndicator(</span>
+<span class="nc" id="L542">                        modifier = Modifier.size(16.dp),</span>
+<span class="nc" id="L543">                        strokeWidth = 2.dp,</span>
+<span class="nc" id="L544">                        color = MaterialTheme.colorScheme.onPrimary</span>
+                    )
+<span class="fc" id="L546">                } else {</span>
+<span class="fc" id="L547">                    Icon(Icons.Filled.Send, contentDescription = s.terminalSend, modifier = Modifier.size(18.dp))</span>
+                }
+            }
+<span class="fc" id="L550">        }</span>
+    }
+}
+
+/**
+ * 设置页分支视图：TerminalMainViewport
+ */
+@Composable
+private fun ColumnScope.TerminalMainViewport(
+    s: Strings,
+    terminalMode: TerminalMode,
+    context: Context,
+    filteredLogs: List&lt;LogLine&gt;,
+    shellLines: List&lt;TerminalLine&gt;,
+    listState: LazyListState,
+    logListState: LazyListState,
+    focusRequester: FocusRequester,
+    isCapturing: Boolean,
+    highlightSpecial: Boolean,
+    receivedCount: Long,
+    filteredDropCount: Long,
+    ringDropCount: Long,
+<span class="fc" id="L572">) {</span>
+<span class="pc bpc" id="L573" title="1 of 2 branches missed.">    if (terminalMode == TerminalMode.CONTROL) {</span>
+<span class="nc" id="L574">        ControlModeScreen(</span>
+<span class="nc" id="L575">            s = s,</span>
+<span class="nc" id="L576">            modifier = Modifier</span>
+<span class="nc" id="L577">                .weight(1f)</span>
+<span class="nc" id="L578">                .fillMaxWidth()</span>
+        )
+<span class="pc bpc" id="L580" title="1 of 2 branches missed.">    } else if (terminalMode == TerminalMode.FILE_MANAGER) {</span>
+<span class="nc" id="L581">        FileManagerScreen(s = s, modifier = Modifier.weight(1f).fillMaxWidth())</span>
+<span class="pc bpc" id="L582" title="1 of 2 branches missed.">    } else if (terminalMode == TerminalMode.APP_MANAGER) {</span>
+<span class="nc" id="L583">        AppManagerScreen(</span>
+<span class="nc" id="L584">            s = s,</span>
+<span class="nc" id="L585">            modifier = Modifier</span>
+<span class="nc" id="L586">                .weight(1f)</span>
+<span class="nc" id="L587">                .fillMaxWidth()</span>
+        )
+<span class="fc" id="L589">    } else {</span>
+<span class="fc" id="L590">    Box(</span>
+<span class="fc" id="L591">        modifier = Modifier</span>
+<span class="fc" id="L592">            .weight(1f)</span>
+<span class="fc" id="L593">            .fillMaxWidth()</span>
+<span class="fc" id="L594">            .clip(RoundedCornerShape(8.dp))</span>
+<span class="fc" id="L595">            .background(Color(0xFF0B0F19))</span>
+<span class="fc" id="L596">            .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(8.dp))</span>
+<span class="fc" id="L597">            .clickable(</span>
+<span class="fc" id="L598">                interactionSource = remember { MutableInteractionSource() },</span>
+<span class="fc" id="L599">                indication = null</span>
+<span class="pc bpc" id="L600" title="1 of 4 branches missed.">            ) {</span>
+                // 输入框仅在 SHELL 模式挂载 focusRequester；日志模式请求焦点会直接崩溃
+<span class="nc bnc" id="L602" title="All 2 branches missed.">                if (terminalMode == TerminalMode.SHELL) {</span>
+<span class="nc" id="L603">                    try {</span>
+<span class="nc" id="L604">                        focusRequester.requestFocus()</span>
+<span class="nc" id="L605">                    } catch (_: IllegalStateException) {</span>
+                    }
+                }
+<span class="nc" id="L608">            }</span>
+<span class="fc" id="L609">            .padding(8.dp)</span>
+    ) {
+<span class="fc bfc" id="L611" title="All 2 branches covered.">        if (terminalMode == TerminalMode.SHELL) {</span>
+            // Shell 终端列表
+<span class="fc" id="L613">            LazyColumn(</span>
+<span class="fc" id="L614">                state = listState,</span>
+<span class="fc" id="L615">                modifier = Modifier.fillMaxSize(),</span>
+<span class="fc" id="L616">                verticalArrangement = Arrangement.spacedBy(2.dp)</span>
+<span class="fc" id="L617">            ) {</span>
+<span class="fc" id="L618">                items(</span>
+<span class="fc" id="L619">                    items = shellLines,</span>
+<span class="fc" id="L620">                    key = { it.id }</span>
+                ) { line -&gt;
+<span class="fc" id="L622">                    Text(</span>
+<span class="fc" id="L623">                        text = parseAnsiText(line.text),</span>
+<span class="fc" id="L624">                        style = MaterialTheme.typography.bodySmall.copy(</span>
+<span class="fc" id="L625">                            fontSize = 13.sp,</span>
+<span class="fc" id="L626">                            lineHeight = 17.sp</span>
+                        ),
+<span class="fc" id="L628">                        fontFamily = FontFamily.Monospace</span>
+                    )
+<span class="fc" id="L630">                }</span>
+<span class="fc" id="L631">            }</span>
+<span class="fc" id="L632">        } else {</span>
+            // 日志列表
+<span class="fc bfc" id="L634" title="All 2 branches covered.">            if (filteredLogs.isEmpty()) {</span>
+<span class="fc" id="L635">                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {</span>
+<span class="fc" id="L636">                    Column(horizontalAlignment = Alignment.CenterHorizontally) {</span>
+<span class="fc" id="L637">                        Text(</span>
+<span class="pc bpc" id="L638" title="1 of 2 branches missed.">                            text = if (isCapturing) s.logEmptyCapturing else s.logEmptyIdle,</span>
+<span class="fc" id="L639">                            color = Color(0xFF64748B),</span>
+<span class="fc" id="L640">                            fontSize = 13.sp,</span>
+<span class="fc" id="L641">                            fontFamily = FontFamily.Monospace</span>
+                        )
+<span class="pc bpc" id="L643" title="5 of 6 branches missed.">                        if (isCapturing &amp;&amp; (receivedCount &gt; 0L || filteredDropCount &gt; 0L)) {</span>
+<span class="nc" id="L644">                            Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L645">                            Text(</span>
+<span class="nc" id="L646">                                text = s.logStatsLine.format(receivedCount, filteredDropCount, ringDropCount),</span>
+<span class="nc" id="L647">                                color = Color(0xFF94A3B8),</span>
+<span class="nc" id="L648">                                fontSize = 11.sp,</span>
+<span class="nc" id="L649">                                fontFamily = FontFamily.Monospace</span>
+                            )
+                        }
+<span class="fc" id="L652">                    }</span>
+<span class="fc" id="L653">                }</span>
+            } else {
+<span class="fc" id="L655">                LazyColumn(</span>
+<span class="fc" id="L656">                    state = logListState,</span>
+<span class="fc" id="L657">                    modifier = Modifier.fillMaxSize(),</span>
+<span class="fc" id="L658">                    verticalArrangement = Arrangement.spacedBy(2.dp)</span>
+<span class="pc bpc" id="L659" title="1 of 2 branches missed.">                ) {</span>
+<span class="fc" id="L660">                    items(</span>
+<span class="fc" id="L661">                        items = filteredLogs,</span>
+<span class="fc" id="L662">                        key = { it.id }</span>
+                    ) { logLine -&gt;
+<span class="fc" id="L664">                        val levelColor = when (logLine.level.uppercase()) {</span>
+<span class="nc" id="L665">                            &quot;E&quot;, &quot;F&quot; -&gt; Color(0xFFF87171) // 红色</span>
+<span class="nc" id="L666">                            &quot;W&quot; -&gt; Color(0xFFFBBF24)      // 黄色</span>
+<span class="nc" id="L667">                            &quot;I&quot; -&gt; Color(0xFF60A5FA)      // 蓝色</span>
+<span class="nc" id="L668">                            &quot;D&quot; -&gt; Color(0xFF38BDF8)      // 青色</span>
+<span class="fc" id="L669">                            else -&gt; Color(0xFFE2E8F0)     // 浅灰</span>
+                        }
+<span class="fc" id="L671">                        val kindColor = when (logLine.kind) {</span>
+<span class="nc" id="L672">                            LogKind.CRASH -&gt; Color(0xFFFF4D6D)</span>
+<span class="nc" id="L673">                            LogKind.STACK -&gt; Color(0xFFFF8FAB)</span>
+<span class="nc" id="L674">                            LogKind.ANR -&gt; Color(0xFFFFB703)</span>
+<span class="nc" id="L675">                            LogKind.ERROR -&gt; Color(0xFFF87171)</span>
+<span class="nc" id="L676">                            LogKind.SYSTEM -&gt; Color(0xFF94A3B8)</span>
+<span class="fc" id="L677">                            LogKind.NORMAL -&gt; levelColor</span>
+                        }
+<span class="fc" id="L679">                        val textColor = if (highlightSpecial &amp;&amp; logLine.kind != LogKind.NORMAL) kindColor else levelColor</span>
+<span class="fc" id="L680">                        val bgColor = when {</span>
+<span class="fc" id="L681">                            !highlightSpecial -&gt; Color.Transparent</span>
+<span class="fc" id="L682">                            logLine.kind == LogKind.CRASH -&gt; Color(0x33FF1744)</span>
+<span class="fc" id="L683">                            logLine.kind == LogKind.STACK -&gt; Color(0x22FF8FAB)</span>
+<span class="fc" id="L684">                            logLine.kind == LogKind.ANR -&gt; Color(0x33FB8C00)</span>
+<span class="fc" id="L685">                            logLine.kind == LogKind.ERROR -&gt; Color(0x18EF5350)</span>
+<span class="fc" id="L686">                            else -&gt; Color.Transparent</span>
+                        }
+<span class="fc" id="L688">                        val prefix = when {</span>
+<span class="fc" id="L689">                            !highlightSpecial -&gt; &quot;&quot;</span>
+<span class="fc" id="L690">                            logLine.kind == LogKind.CRASH -&gt; &quot;💥 &quot;</span>
+<span class="fc" id="L691">                            logLine.kind == LogKind.STACK -&gt; &quot;↳ &quot;</span>
+<span class="fc" id="L692">                            logLine.kind == LogKind.ANR -&gt; &quot;⏱ &quot;</span>
+<span class="fc" id="L693">                            logLine.kind == LogKind.ERROR -&gt; &quot;⚠ &quot;</span>
+<span class="fc" id="L694">                            else -&gt; &quot;&quot;</span>
+                        }
+
+<span class="fc" id="L697">                        Text(</span>
+<span class="fc" id="L698">                            text = prefix + logLine.raw,</span>
+<span class="fc" id="L699">                            style = MaterialTheme.typography.bodySmall.copy(</span>
+<span class="fc" id="L700">                                fontSize = 12.sp,</span>
+<span class="fc" id="L701">                                lineHeight = 16.sp,</span>
+<span class="fc" id="L702">                                color = textColor,</span>
+<span class="fc" id="L703">                                fontWeight = if (logLine.kind == LogKind.CRASH) FontWeight.SemiBold else FontWeight.Normal</span>
+                            ),
+<span class="fc" id="L705">                            fontFamily = FontFamily.Monospace,</span>
+<span class="fc" id="L706">                            modifier = Modifier</span>
+<span class="fc" id="L707">                                .fillMaxWidth()</span>
+<span class="fc" id="L708">                                .background(bgColor, RoundedCornerShape(4.dp))</span>
+<span class="fc" id="L709">                                .padding(horizontal = 4.dp, vertical = 1.dp)</span>
+<span class="fc" id="L710">                                .clickable {</span>
+<span class="nc" id="L711">                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
+<span class="nc" id="L712">                                    cm.setPrimaryClip(ClipData.newPlainText(&quot;Log Line&quot;, logLine.raw))</span>
+<span class="nc" id="L713">                                    AdbManager.log(I18n.current.logCopiedLine)</span>
+<span class="nc" id="L714">                                }</span>
+                        )
+<span class="fc" id="L716">                    }</span>
+<span class="fc" id="L717">                }</span>
+            }
+        }
+<span class="fc" id="L720">    }</span>
+    } // end non-CONTROL main viewport
+}
+
+/**
+ * 设置页分支视图：TerminalLogFilterBar
+ */
+@Composable
+private fun TerminalLogFilterBar(
+    s: Strings,
+    terminalMode: TerminalMode,
+    typeFilter: LogTypeFilter,
+    useRegex: Boolean,
+    searchQuery: String,
+<span class="fc" id="L734">) {</span>
+<span class="fc bfc" id="L735" title="All 2 branches covered.">    if (terminalMode == TerminalMode.LOG) {</span>
+<span class="fc" id="L736">        LazyRow(</span>
+<span class="fc" id="L737">            modifier = Modifier</span>
+<span class="fc" id="L738">                .fillMaxWidth()</span>
+<span class="fc" id="L739">                .padding(bottom = 4.dp),</span>
+<span class="fc" id="L740">            horizontalArrangement = Arrangement.spacedBy(6.dp)</span>
+<span class="pc bpc" id="L741" title="2 of 4 branches missed.">        ) {</span>
+<span class="fc" id="L742">            items(LogTypeFilter.entries.toList(), key = { it.prefValue }) { tf -&gt;</span>
+<span class="fc" id="L743">                FilterChip(</span>
+<span class="fc" id="L744">                    selected = typeFilter == tf,</span>
+<span class="fc" id="L745">                    onClick = {</span>
+<span class="nc" id="L746">                        LogManager.typeFilter.value = tf</span>
+<span class="nc" id="L747">                        LogManager.saveSettings()</span>
+<span class="nc" id="L748">                    },</span>
+<span class="fc" id="L749">                    label = {</span>
+<span class="fc" id="L750">                        Text(</span>
+<span class="fc bfc" id="L751" title="All 5 branches covered.">                            when (tf) {</span>
+<span class="fc" id="L752">                                LogTypeFilter.ALL -&gt; s.logTypeAll</span>
+<span class="fc" id="L753">                                LogTypeFilter.ERRORS -&gt; s.logTypeErrors</span>
+<span class="fc" id="L754">                                LogTypeFilter.CRASH_STACK -&gt; s.logTypeCrashStack</span>
+<span class="fc" id="L755">                                LogTypeFilter.ANR -&gt; s.logTypeAnr</span>
+<span class="fc" id="L756">                                LogTypeFilter.SYSTEM -&gt; s.logTypeSystem</span>
+                            },
+<span class="fc" id="L758">                            fontSize = 11.sp</span>
+                        )
+                    }
+                )
+<span class="fc" id="L762">            }</span>
+<span class="fc" id="L763">            item {</span>
+<span class="nc" id="L764">                FilterChip(</span>
+<span class="nc" id="L765">                    selected = useRegex,</span>
+<span class="nc" id="L766">                    onClick = {</span>
+<span class="nc bnc" id="L767" title="All 2 branches missed.">                        LogManager.useRegex.value = !useRegex</span>
+<span class="nc" id="L768">                        LogManager.saveSettings()</span>
+<span class="nc" id="L769">                    },</span>
+<span class="nc bnc" id="L770" title="All 2 branches missed.">                    label = { Text(if (useRegex) s.logRegexOn else s.logRegex, fontSize = 11.sp) }</span>
+                )
+            }
+<span class="fc" id="L773">            item {</span>
+<span class="nc" id="L774">                AssistChip(</span>
+<span class="nc" id="L775">                    onClick = { LogManager.applyQuickPreset(&quot;crash&quot;) },</span>
+<span class="nc" id="L776">                    label = { Text(s.logPresetCrash, fontSize = 11.sp) }</span>
+                )
+            }
+<span class="fc" id="L779">            item {</span>
+<span class="nc" id="L780">                AssistChip(</span>
+<span class="nc" id="L781">                    onClick = { LogManager.applyQuickPreset(&quot;errors&quot;) },</span>
+<span class="nc" id="L782">                    label = { Text(s.logPresetError, fontSize = 11.sp) }</span>
+                )
+            }
+<span class="fc" id="L785">            item {</span>
+<span class="nc" id="L786">                AssistChip(</span>
+<span class="nc" id="L787">                    onClick = { LogManager.applyQuickPreset(&quot;all&quot;) },</span>
+<span class="nc" id="L788">                    label = { Text(s.logResetFilter, fontSize = 11.sp) }</span>
+                )
+            }
+<span class="fc" id="L791">        }</span>
+<span class="fc" id="L792">        OutlinedTextField(</span>
+<span class="fc" id="L793">            value = searchQuery,</span>
+<span class="pc" id="L794">            onValueChange = { LogManager.searchQuery.value = it },</span>
+<span class="fc" id="L795">            placeholder = {</span>
+<span class="fc" id="L796">                Text(</span>
+<span class="pc bpc" id="L797" title="1 of 2 branches missed.">                    if (useRegex) s.logSearchHintRegex else s.logSearchHint,</span>
+<span class="fc" id="L798">                    fontSize = 12.sp</span>
+                )
+            },
+<span class="fc" id="L801">            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },</span>
+<span class="fc" id="L802">            trailingIcon = {</span>
+<span class="pc bpc" id="L803" title="2 of 4 branches missed.">                if (searchQuery.isNotEmpty()) {</span>
+<span class="nc" id="L804">                    IconButton(onClick = { LogManager.searchQuery.value = &quot;&quot; }) {</span>
+<span class="nc" id="L805">                        Icon(Icons.Filled.Close, contentDescription = s.logClearSearchCd, modifier = Modifier.size(16.dp))</span>
+                    }
+                }
+            },
+<span class="fc" id="L809">            singleLine = true,</span>
+<span class="fc" id="L810">            modifier = Modifier</span>
+<span class="fc" id="L811">                .fillMaxWidth()</span>
+<span class="fc" id="L812">                .padding(bottom = 6.dp),</span>
+<span class="fc" id="L813">            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),</span>
+<span class="fc" id="L814">            shape = RoundedCornerShape(8.dp)</span>
+        )
+    }
+}
+
+/**
+ * 设置页分支视图：TerminalTopBar
+ */
+@Composable
+private fun TerminalTopBar(
+    s: Strings,
+    context: Context,
+    terminalMode: TerminalMode,
+    menuExpanded: Boolean,
+    showSettingsDialog: Boolean,
+    connected: Boolean,
+    deviceName: String,
+    isFastboot: Boolean,
+    filteredLogs: List&lt;LogLine&gt;,
+    isCapturing: Boolean,
+    shellLines: List&lt;TerminalLine&gt;,
+    onTerminalModeChange: (TerminalMode) -&gt; Unit,
+    onMenuExpandedChange: (Boolean) -&gt; Unit,
+    onShowSettingsChange: (Boolean) -&gt; Unit,
+    onExtraKeyClick: (String) -&gt; Unit,
+<span class="fc" id="L839">) {</span>
+<span class="fc" id="L840">    Row(</span>
+<span class="fc" id="L841">        modifier = Modifier</span>
+<span class="fc" id="L842">            .fillMaxWidth()</span>
+<span class="fc" id="L843">            .padding(bottom = 6.dp),</span>
+<span class="fc" id="L844">        horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="fc" id="L845">        verticalAlignment = Alignment.CenterVertically</span>
+    ) {
+<span class="fc" id="L847">        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+            // 左上角汉堡菜单（切换 Shell / 日志）
+<span class="fc" id="L849">            Box {</span>
+<span class="fc" id="L850">                IconButton(</span>
+<span class="pc bpc" id="L851" title="1 of 2 branches missed.">                    onClick = { onMenuExpandedChange(true) },</span>
+<span class="fc" id="L852">                    modifier = Modifier.size(32.dp)</span>
+<span class="fc" id="L853">                ) {</span>
+<span class="fc" id="L854">                    Icon(</span>
+<span class="fc" id="L855">                        Icons.Filled.Menu,</span>
+<span class="fc" id="L856">                        contentDescription = s.terminalSwitchTitle,</span>
+<span class="fc" id="L857">                        tint = MaterialTheme.colorScheme.onSurface,</span>
+<span class="fc" id="L858">                        modifier = Modifier.size(20.dp)</span>
+                    )
+                }
+
+<span class="fc" id="L862">                DropdownMenu(</span>
+<span class="fc" id="L863">                    expanded = menuExpanded,</span>
+<span class="pc bpc" id="L864" title="1 of 2 branches missed.">                    onDismissRequest = { onMenuExpandedChange(false) }</span>
+<span class="fc" id="L865">                ) {</span>
+<span class="nc" id="L866">                    DropdownMenuItem(</span>
+<span class="nc" id="L867">                        text = {</span>
+<span class="nc" id="L868">                            Column {</span>
+<span class="nc" id="L869">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L870">                                    Text(</span>
+<span class="nc" id="L871">                                        text = s.terminalModeShell,</span>
+<span class="nc bnc" id="L872" title="All 2 branches missed.">                                        fontWeight = if (terminalMode == TerminalMode.SHELL) FontWeight.Bold else FontWeight.Normal,</span>
+<span class="nc bnc" id="L873" title="All 2 branches missed.">                                        color = if (terminalMode == TerminalMode.SHELL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                                    )
+<span class="nc bnc" id="L875" title="All 2 branches missed.">                                    if (terminalMode == TerminalMode.SHELL) {</span>
+<span class="nc" id="L876">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L877">                                        Icon(</span>
+<span class="nc" id="L878">                                            Icons.Filled.Check,</span>
+<span class="nc" id="L879">                                            contentDescription = null,</span>
+<span class="nc" id="L880">                                            tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L881">                                            modifier = Modifier.size(16.dp)</span>
+                                        )
+                                    }
+<span class="nc" id="L884">                                }</span>
+<span class="nc" id="L885">                                Text(</span>
+<span class="nc" id="L886">                                    text = s.terminalModeShellDesc,</span>
+<span class="nc" id="L887">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L888">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L890">                            }</span>
+                        },
+<span class="nc" id="L892">                        onClick = {</span>
+<span class="nc" id="L893">                            onTerminalModeChange(TerminalMode.SHELL)</span>
+<span class="nc" id="L894">                            onMenuExpandedChange(false)</span>
+<span class="nc" id="L895">                        },</span>
+<span class="nc" id="L896">                        leadingIcon = {</span>
+<span class="nc" id="L897">                            Icon(</span>
+<span class="nc" id="L898">                                Icons.Filled.Terminal,</span>
+<span class="nc" id="L899">                                contentDescription = null,</span>
+<span class="nc bnc" id="L900" title="All 2 branches missed.">                                tint = if (terminalMode == TerminalMode.SHELL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+                        }
+                    )
+
+<span class="nc" id="L905">                    HorizontalDivider()</span>
+
+<span class="nc" id="L907">                    DropdownMenuItem(</span>
+<span class="nc" id="L908">                        text = {</span>
+<span class="nc" id="L909">                            Column {</span>
+<span class="nc" id="L910">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L911">                                    Text(</span>
+<span class="nc" id="L912">                                        text = s.terminalModeAdb,</span>
+<span class="nc bnc" id="L913" title="All 2 branches missed.">                                        fontWeight = if (terminalMode == TerminalMode.LOG) FontWeight.Bold else FontWeight.Normal,</span>
+<span class="nc bnc" id="L914" title="All 2 branches missed.">                                        color = if (terminalMode == TerminalMode.LOG) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                                    )
+<span class="nc bnc" id="L916" title="All 2 branches missed.">                                    if (terminalMode == TerminalMode.LOG) {</span>
+<span class="nc" id="L917">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L918">                                        Icon(</span>
+<span class="nc" id="L919">                                            Icons.Filled.Check,</span>
+<span class="nc" id="L920">                                            contentDescription = null,</span>
+<span class="nc" id="L921">                                            tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L922">                                            modifier = Modifier.size(16.dp)</span>
+                                        )
+                                    }
+<span class="nc" id="L925">                                }</span>
+<span class="nc" id="L926">                                Text(</span>
+<span class="nc" id="L927">                                    text = s.terminalModeAdbDesc,</span>
+<span class="nc" id="L928">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L929">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L931">                            }</span>
+                        },
+<span class="nc" id="L933">                        onClick = {</span>
+<span class="nc" id="L934">                            onTerminalModeChange(TerminalMode.LOG)</span>
+<span class="nc" id="L935">                            onMenuExpandedChange(false)</span>
+<span class="nc" id="L936">                        },</span>
+<span class="nc" id="L937">                        leadingIcon = {</span>
+<span class="nc" id="L938">                            Icon(</span>
+<span class="nc" id="L939">                                Icons.Filled.Notes,</span>
+<span class="nc" id="L940">                                contentDescription = null,</span>
+<span class="nc bnc" id="L941" title="All 2 branches missed.">                                tint = if (terminalMode == TerminalMode.LOG) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+                        }
+                    )
+
+<span class="nc" id="L946">                    HorizontalDivider()</span>
+
+<span class="nc" id="L948">                    DropdownMenuItem(</span>
+<span class="nc" id="L949">                        text = {</span>
+<span class="nc" id="L950">                            Column {</span>
+<span class="nc" id="L951">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L952">                                    Text(</span>
+<span class="nc" id="L953">                                        text = s.terminalModeControl,</span>
+<span class="nc bnc" id="L954" title="All 2 branches missed.">                                        fontWeight = if (terminalMode == TerminalMode.CONTROL) FontWeight.Bold else FontWeight.Normal,</span>
+<span class="nc bnc" id="L955" title="All 2 branches missed.">                                        color = if (terminalMode == TerminalMode.CONTROL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                                    )
+<span class="nc bnc" id="L957" title="All 2 branches missed.">                                    if (terminalMode == TerminalMode.CONTROL) {</span>
+<span class="nc" id="L958">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L959">                                        Icon(</span>
+<span class="nc" id="L960">                                            Icons.Filled.Check,</span>
+<span class="nc" id="L961">                                            contentDescription = null,</span>
+<span class="nc" id="L962">                                            tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L963">                                            modifier = Modifier.size(16.dp)</span>
+                                        )
+                                    }
+<span class="nc" id="L966">                                }</span>
+<span class="nc" id="L967">                                Text(</span>
+<span class="nc" id="L968">                                    text = s.terminalModeControlDesc,</span>
+<span class="nc" id="L969">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L970">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L972">                            }</span>
+                        },
+<span class="nc" id="L974">                        onClick = {</span>
+<span class="nc" id="L975">                            onTerminalModeChange(TerminalMode.CONTROL)</span>
+<span class="nc" id="L976">                            onMenuExpandedChange(false)</span>
+<span class="nc" id="L977">                        },</span>
+<span class="nc" id="L978">                        leadingIcon = {</span>
+<span class="nc" id="L979">                            Icon(</span>
+<span class="nc" id="L980">                                Icons.Filled.Videocam,</span>
+<span class="nc" id="L981">                                contentDescription = null,</span>
+<span class="nc bnc" id="L982" title="All 2 branches missed.">                                tint = if (terminalMode == TerminalMode.CONTROL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+                        }
+                    )
+
+<span class="nc" id="L987">                    HorizontalDivider()</span>
+
+<span class="nc" id="L989">                    DropdownMenuItem(</span>
+<span class="nc" id="L990">                        text = {</span>
+<span class="nc" id="L991">                            Column {</span>
+<span class="nc" id="L992">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L993">                                    Text(</span>
+<span class="nc" id="L994">                                        text = s.terminalModeAppManager,</span>
+<span class="nc bnc" id="L995" title="All 2 branches missed.">                                        fontWeight = if (terminalMode == TerminalMode.APP_MANAGER) FontWeight.Bold else FontWeight.Normal,</span>
+<span class="nc bnc" id="L996" title="All 2 branches missed.">                                        color = if (terminalMode == TerminalMode.APP_MANAGER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                                    )
+<span class="nc bnc" id="L998" title="All 2 branches missed.">                                    if (terminalMode == TerminalMode.APP_MANAGER) {</span>
+<span class="nc" id="L999">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L1000">                                        Icon(</span>
+<span class="nc" id="L1001">                                            Icons.Filled.Check,</span>
+<span class="nc" id="L1002">                                            contentDescription = null,</span>
+<span class="nc" id="L1003">                                            tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L1004">                                            modifier = Modifier.size(16.dp)</span>
+                                        )
+                                    }
+<span class="nc" id="L1007">                                }</span>
+<span class="nc" id="L1008">                                Text(</span>
+<span class="nc" id="L1009">                                    text = s.terminalModeAppManagerDesc,</span>
+<span class="nc" id="L1010">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L1011">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L1013">                            }</span>
+                        },
+<span class="nc" id="L1015">                        onClick = {</span>
+<span class="nc" id="L1016">                            onTerminalModeChange(TerminalMode.APP_MANAGER)</span>
+<span class="nc" id="L1017">                            onMenuExpandedChange(false)</span>
+<span class="nc" id="L1018">                        },</span>
+<span class="nc" id="L1019">                        leadingIcon = {</span>
+<span class="nc" id="L1020">                            Icon(</span>
+<span class="nc" id="L1021">                                Icons.Filled.Apps,</span>
+<span class="nc" id="L1022">                                contentDescription = null,</span>
+<span class="nc bnc" id="L1023" title="All 2 branches missed.">                                tint = if (terminalMode == TerminalMode.APP_MANAGER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+                        }
+                    )
+<span class="nc" id="L1027">                    HorizontalDivider()</span>
+<span class="nc" id="L1028">                    DropdownMenuItem(</span>
+<span class="nc" id="L1029">                        text = {</span>
+<span class="nc" id="L1030">                            Column {</span>
+<span class="nc" id="L1031">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L1032">                                    Text(</span>
+<span class="nc" id="L1033">                                        text = s.terminalModeFileManager,</span>
+<span class="nc bnc" id="L1034" title="All 2 branches missed.">                                        fontWeight = if (terminalMode == TerminalMode.FILE_MANAGER) FontWeight.Bold else FontWeight.Normal,</span>
+<span class="nc bnc" id="L1035" title="All 2 branches missed.">                                        color = if (terminalMode == TerminalMode.FILE_MANAGER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                                    )
+<span class="nc bnc" id="L1037" title="All 2 branches missed.">                                    if (terminalMode == TerminalMode.FILE_MANAGER) {</span>
+<span class="nc" id="L1038">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L1039">                                        Icon(</span>
+<span class="nc" id="L1040">                                            Icons.Filled.Check,</span>
+<span class="nc" id="L1041">                                            contentDescription = null,</span>
+<span class="nc" id="L1042">                                            tint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L1043">                                            modifier = Modifier.size(16.dp)</span>
+                                        )
+                                    }
+<span class="nc" id="L1046">                                }</span>
+<span class="nc" id="L1047">                                Text(</span>
+<span class="nc" id="L1048">                                    text = s.terminalModeFileManagerDesc,</span>
+<span class="nc" id="L1049">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L1050">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L1052">                            }</span>
+                        },
+<span class="nc" id="L1054">                        onClick = {</span>
+<span class="nc" id="L1055">                            onTerminalModeChange(TerminalMode.FILE_MANAGER)</span>
+<span class="nc" id="L1056">                            onMenuExpandedChange(false)</span>
+<span class="nc" id="L1057">                        },</span>
+<span class="nc" id="L1058">                        leadingIcon = {</span>
+<span class="nc" id="L1059">                            Icon(</span>
+<span class="nc" id="L1060">                                Icons.Filled.Folder,</span>
+<span class="nc" id="L1061">                                contentDescription = null,</span>
+<span class="nc bnc" id="L1062" title="All 2 branches missed.">                                tint = if (terminalMode == TerminalMode.FILE_MANAGER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+                        }
+                    )
+                }
+<span class="fc" id="L1067">            }</span>
+
+<span class="fc" id="L1069">            Spacer(Modifier.width(4.dp))</span>
+
+            // 模式与状态标签
+<span class="fc" id="L1072">            Column {</span>
+<span class="pc bpc" id="L1073" title="3 of 5 branches missed.">                val modeLabel = when (terminalMode) {</span>
+<span class="fc" id="L1074">                    TerminalMode.SHELL -&gt; s.terminalModeShell</span>
+<span class="fc" id="L1075">                    TerminalMode.LOG -&gt; s.terminalModeAdb</span>
+<span class="nc" id="L1076">                    TerminalMode.CONTROL -&gt; s.terminalModeControl</span>
+<span class="nc" id="L1077">                    TerminalMode.APP_MANAGER -&gt; s.terminalModeAppManager</span>
+<span class="nc" id="L1078">                    TerminalMode.FILE_MANAGER -&gt; s.terminalModeFileManager</span>
+                }
+<span class="pc bpc" id="L1080" title="2 of 4 branches missed.">                val statusText = when (terminalMode) {</span>
+                    TerminalMode.SHELL -&gt; {
+<span class="pc bpc" id="L1082" title="3 of 4 branches missed.">                        if (connected) deviceName.ifBlank { s.statusConnected } else s.statusDisconnected</span>
+                    }
+                    TerminalMode.LOG -&gt; {
+<span class="fc" id="L1085">                        when {</span>
+<span class="pc bpc" id="L1086" title="1 of 2 branches missed.">                            isCapturing -&gt; s.logStatusCapturing.format(filteredLogs.size)</span>
+<span class="pc bpc" id="L1087" title="1 of 2 branches missed.">                            ShizukuManager.isAuthorized.value -&gt; s.logStatusShizukuReady</span>
+<span class="pc bpc" id="L1088" title="1 of 2 branches missed.">                            connected -&gt; s.logStatusAdbReady</span>
+<span class="fc" id="L1089">                            else -&gt; s.logStatusReady</span>
+                        }
+                    }
+                    TerminalMode.CONTROL -&gt; {
+<span class="nc" id="L1093">                        when {</span>
+<span class="nc bnc" id="L1094" title="All 2 branches missed.">                            isFastboot -&gt; s.controlStatusFastboot</span>
+<span class="nc bnc" id="L1095" title="All 4 branches missed.">                            connected -&gt; s.controlStatusConnected.format(deviceName.ifBlank { s.statusConnected })</span>
+<span class="nc" id="L1096">                            else -&gt; s.statusDisconnected</span>
+                        }
+                    }
+                    TerminalMode.APP_MANAGER, TerminalMode.FILE_MANAGER -&gt; {
+<span class="nc bnc" id="L1100" title="All 4 branches missed.">                        if (connected) deviceName.ifBlank { s.statusConnected } else s.statusDisconnected</span>
+                    }
+                }
+<span class="pc bpc" id="L1103" title="3 of 5 branches missed.">                val statusColor = when (terminalMode) {</span>
+<span class="fc" id="L1104">                    TerminalMode.SHELL -&gt; {</span>
+<span class="pc bpc" id="L1105" title="1 of 2 branches missed.">                        if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error</span>
+                    }
+<span class="fc" id="L1107">                    TerminalMode.LOG -&gt; {</span>
+<span class="pc bpc" id="L1108" title="1 of 2 branches missed.">                        if (isCapturing) Color(0xFF4ADE80) else MaterialTheme.colorScheme.primary</span>
+                    }
+<span class="nc" id="L1110">                    TerminalMode.CONTROL -&gt; {</span>
+<span class="nc bnc" id="L1111" title="All 4 branches missed.">                        if (connected &amp;&amp; !isFastboot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error</span>
+                    }
+<span class="nc" id="L1113">                    TerminalMode.APP_MANAGER, TerminalMode.FILE_MANAGER -&gt; {</span>
+<span class="nc bnc" id="L1114" title="All 2 branches missed.">                        if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error</span>
+                    }
+                }
+
+<span class="fc" id="L1118">                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L1119">                    Surface(</span>
+<span class="fc" id="L1120">                        shape = RoundedCornerShape(4.dp),</span>
+<span class="fc" id="L1121">                        color = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="fc" id="L1122">                        modifier = Modifier.padding(end = 6.dp)</span>
+<span class="fc" id="L1123">                    ) {</span>
+<span class="fc" id="L1124">                        Text(</span>
+<span class="fc" id="L1125">                            text = modeLabel,</span>
+<span class="fc" id="L1126">                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="fc" id="L1127">                            color = MaterialTheme.colorScheme.primary,</span>
+<span class="fc" id="L1128">                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)</span>
+                        )
+                    }
+<span class="fc" id="L1131">                    Text(</span>
+<span class="fc" id="L1132">                        text = statusText,</span>
+<span class="fc" id="L1133">                        style = MaterialTheme.typography.titleSmall,</span>
+<span class="fc" id="L1134">                        color = statusColor,</span>
+<span class="fc" id="L1135">                        maxLines = 1,</span>
+<span class="fc" id="L1136">                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis</span>
+                    )
+<span class="fc" id="L1138">                }</span>
+<span class="fc" id="L1139">            }</span>
+<span class="fc" id="L1140">        }</span>
+
+<span class="fc" id="L1142">        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc bfc" id="L1143" title="All 2 branches covered.">            if (terminalMode == TerminalMode.LOG) {</span>
+<span class="fc" id="L1144">                IconButton(</span>
+<span class="pc bpc" id="L1145" title="1 of 2 branches missed.">                    onClick = { onShowSettingsChange(true) },</span>
+<span class="fc" id="L1146">                    modifier = Modifier.size(32.dp)</span>
+<span class="fc" id="L1147">                ) {</span>
+<span class="fc" id="L1148">                    Icon(</span>
+<span class="fc" id="L1149">                        Icons.Filled.Settings,</span>
+<span class="fc" id="L1150">                        contentDescription = s.logSettingsCd,</span>
+<span class="fc" id="L1151">                        tint = MaterialTheme.colorScheme.primary,</span>
+<span class="fc" id="L1152">                        modifier = Modifier.size(20.dp)</span>
+                    )
+                }
+            }
+<span class="pc bpc" id="L1156" title="1 of 4 branches missed.">            if (terminalMode == TerminalMode.SHELL || terminalMode == TerminalMode.LOG) {</span>
+<span class="fc bfc" id="L1157" title="All 2 branches covered.">                var actionsExpanded by remember(terminalMode) { mutableStateOf(false) }</span>
+<span class="fc" id="L1158">                Box {</span>
+<span class="fc" id="L1159">                    IconButton(onClick = { actionsExpanded = true }) {</span>
+<span class="fc" id="L1160">                        Icon(Icons.Filled.Menu, contentDescription = s.terminalMoreOptions)</span>
+                    }
+<span class="fc" id="L1162">                    DropdownMenu(</span>
+<span class="fc" id="L1163">                        expanded = actionsExpanded,</span>
+<span class="pc" id="L1164">                        onDismissRequest = { actionsExpanded = false }</span>
+<span class="fc" id="L1165">                    ) {</span>
+<span class="fc" id="L1166">                        DropdownMenuItem(</span>
+<span class="fc" id="L1167">                            text = { Text(s.terminalCopy) },</span>
+<span class="fc" id="L1168">                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },</span>
+<span class="fc" id="L1169">                            onClick = {</span>
+<span class="fc" id="L1170">                                actionsExpanded = false</span>
+<span class="fc bfc" id="L1171" title="All 2 branches covered.">                                val logMode = terminalMode == TerminalMode.LOG</span>
+<span class="fc bfc" id="L1172" title="All 2 branches covered.">                                val output = if (logMode) filteredLogs.joinToString(&quot;\n&quot;) { it.raw }</span>
+<span class="fc" id="L1173">                                    else shellLines.joinToString(&quot;\n&quot;) { it.text }</span>
+<span class="pc bpc" id="L1174" title="2 of 4 branches missed.">                                if (output.isNotBlank()) {</span>
+<span class="fc" id="L1175">                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
+<span class="fc bfc" id="L1176" title="All 2 branches covered.">                                    val label = if (logMode) &quot;aoooa-adb logs&quot; else &quot;aoooa-adb terminal&quot;</span>
+<span class="fc" id="L1177">                                    cm.setPrimaryClip(ClipData.newPlainText(label, output))</span>
+<span class="fc" id="L1178">                                    AdbManager.log(s.copyLog + &quot; ✓&quot;)</span>
+                                }
+<span class="fc" id="L1180">                            }</span>
+                        )
+<span class="fc" id="L1182">                        DropdownMenuItem(</span>
+<span class="fc bfc" id="L1183" title="All 2 branches covered.">                            text = { Text(if (terminalMode == TerminalMode.LOG) s.clear else s.terminalClear) },</span>
+<span class="fc" id="L1184">                            leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },</span>
+<span class="fc" id="L1185">                            onClick = {</span>
+<span class="fc" id="L1186">                                actionsExpanded = false</span>
+<span class="fc bfc" id="L1187" title="All 2 branches covered.">                                if (terminalMode == TerminalMode.LOG) LogManager.clearLogs()</span>
+<span class="fc" id="L1188">                                else onExtraKeyClick(&quot;CLEAR&quot;)</span>
+<span class="fc" id="L1189">                            }</span>
+                        )
+                    }
+<span class="fc" id="L1192">                }</span>
+            }
+<span class="fc" id="L1194">        }</span>
+<span class="fc" id="L1195">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

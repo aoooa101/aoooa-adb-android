@@ -1,0 +1,1029 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbManager.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb</a> &gt; <span class="el_source">AdbManager.kt</span></div><h1>AdbManager.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb
+
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import com.aoooa.adb.adb.AdbConnection
+import com.aoooa.adb.adb.disableTcpip
+import com.aoooa.adb.adb.enableTcpip
+import com.aoooa.adb.adb.pushFile
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.app.ApkExporter
+import com.aoooa.adb.bridge.Channel
+import com.aoooa.adb.bridge.TcpChannel
+import com.aoooa.adb.bridge.UsbChannel
+import com.aoooa.adb.model.TerminalLine
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.logWirelessConnectionTimeout
+import com.aoooa.adb.util.RamInfo
+import com.aoooa.adb.util.SizeFormat
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * 控制台终端模式：
+ * SHELL: 设备远程交互式 Shell 终端
+ * LOG: 实时日志查看与筛选
+ */
+enum class TerminalMode {
+<span class="fc" id="L36">    SHELL, LOG, CONTROL, APP_MANAGER, FILE_MANAGER</span>
+}
+
+/**
+ * ADB 连接管理器。
+ * 管理传输层（USB/TCP）+ AdbConnection 协议层 + Compose 状态。
+ * 界面终端仅显示核心状态日志与命令返回，所有底层技术细节全量记录于本地文件日志。
+ */
+object AdbManager {
+
+<span class="fc" id="L46">    private val mainHandler = Handler(Looper.getMainLooper())</span>
+
+    /** 连接状态 */
+<span class="fc" id="L49">    val connected = mutableStateOf(false)</span>
+<span class="fc" id="L50">    val isFastbootMode = mutableStateOf(false)</span>
+<span class="fc" id="L51">    val deviceName = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L52">    val model = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L53">    val os = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L54">    val battery = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L55">    val selinux = mutableStateOf(&quot;&quot;)</span>
+
+    /** 5555 无线调试开启状态 */
+<span class="pc" id="L58">    val isTcpip5555Enabled = mutableStateOf(false)</span>
+
+    /** 动态捕获到的已配对无线调试主端口（Android 11+ _adb-tls-connect） */
+<span class="pc" id="L61">    val discoveredDebugHost = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L62">    val discoveredDebugPort = mutableStateOf(0)</span>
+
+    /** 终端基础日志（供用户界面查看，支持多语言国际化） */
+<span class="fc" id="L65">    val logs = mutableStateListOf&lt;String&gt;()</span>
+
+    /** 交互式控制台全局输出流缓冲区 */
+<span class="fc" id="L68">    val terminalLines = mutableStateListOf&lt;TerminalLine&gt;()</span>
+<span class="pc" id="L69">    val isInteractiveActive = mutableStateOf(false)</span>
+<span class="pc" id="L70">    val legacyTerminal = mutableStateOf(false)</span>
+
+    private fun observeTerminalMode(conn: AdbConnection) {
+<span class="nc" id="L73">        conn.onProtocolError = {</span>
+<span class="nc" id="L74">            mainHandler.post {</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">                if (connection === conn) disconnect()</span>
+<span class="nc" id="L76">            }</span>
+<span class="nc" id="L77">        }</span>
+<span class="nc" id="L78">        conn.onInteractiveModeChanged = { legacy -&gt;</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            if (connection === conn) {</span>
+<span class="nc" id="L80">                legacyTerminal.value = legacy == true</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                if (legacy == null) isInteractiveActive.value = false</span>
+            }
+<span class="nc" id="L83">        }</span>
+<span class="nc" id="L84">    }</span>
+
+    /** 控制台当前终端模式（SHELL 终端 / LOG 日志） */
+<span class="fc" id="L87">    val currentTerminalMode = mutableStateOf(TerminalMode.SHELL)</span>
+
+    @Volatile
+    private var hasPendingLine = false
+
+<span class="fc" id="L92">    private val terminalStream = com.aoooa.adb.adb.protocol.TerminalStreamProcessor { path -&gt;</span>
+<span class="nc" id="L93">        val generation = connectGeneration.get()</span>
+<span class="nc" id="L94">        mainHandler.post {</span>
+<span class="nc bnc" id="L95" title="All 4 branches missed.">            if (connectGeneration.get() == generation &amp;&amp; isInteractiveActive.value) {</span>
+<span class="nc" id="L96">                currentWorkingDir.value = path</span>
+            }
+<span class="nc" id="L98">        }</span>
+<span class="nc" id="L99">    }</span>
+
+    @Volatile
+    private var channel: Channel? = null
+    @Volatile
+<span class="fc" id="L104">    var connection: AdbConnection? = null</span>
+        private set
+    @Volatile
+    private var fastbootClient: com.aoooa.adb.fastboot.FastbootClient? = null
+    @Volatile
+    private var currentUsbDevice: UsbDevice? = null
+    @Volatile
+    private var isConnecting = false
+
+    /** 连接流程代际号：发起连接或执行断开时递增，用于作废在途的握手流程。 */
+<span class="fc" id="L114">    private val connectGeneration = AtomicInteger(0)</span>
+
+    /** 界面终端日志保留的最大行数。 */
+    private const val UI_LOG_MAX_LINES = 300
+    /** 终端输出保留的最大行数。 */
+    private const val TERMINAL_MAX_LINES = 3000
+    /** 列表裁剪时，超过该溢出量改用整体重建，避免逐条移除造成大量复制。 */
+    private const val TRIM_REBUILD_THRESHOLD = 32
+    private const val LOG_TAG = &quot;aoooa-adb&quot;
+
+    /** 电池电量解析（预编译，避免每次连接重复构造正则）。 */
+<span class="fc" id="L125">    private val BATTERY_LEVEL_PATTERN = Regex(&quot;level:\\s*(\\d+)&quot;)</span>
+
+    /** 连接资源释放线程：底层端点注销属于阻塞操作，不在主线程执行。 */
+<span class="fc" id="L128">    private val releaseExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -&gt;</span>
+<span class="nc" id="L129">        Thread(r, &quot;adb-release&quot;).apply { isDaemon = true }</span>
+    }
+
+    private var appContext: Context? = null
+<span class="pc" id="L133">    private val apkInstaller = com.aoooa.adb.app.RemoteApkInstaller({ connection }, ::log, ::debugLog)</span>
+<span class="fc" id="L134">    private val fileLogger = com.aoooa.adb.log.AppFileLogger(::debugLog, ::appendUiLog, ::timeStamp)</span>
+    fun initFileLog(context: Context) {
+<span class="fc" id="L136">        appContext = context.applicationContext</span>
+<span class="fc" id="L137">        fileLogger.initFileLog(context.applicationContext)</span>
+<span class="fc" id="L138">    }</span>
+
+    /** 日志时间戳格式器：SimpleDateFormat 非线程安全且构造昂贵，按线程缓存复用。 */
+<span class="fc" id="L141">    private val logTimeFormat = object : ThreadLocal&lt;SimpleDateFormat&gt;() {</span>
+<span class="fc" id="L142">        override fun initialValue() = SimpleDateFormat(&quot;HH:mm:ss&quot;, Locale.getDefault())</span>
+    }
+
+    /** 取当前时间的日志时间戳（线程安全复用格式器，避免每行新建）。 */
+<span class="fc" id="L146">    private fun timeStamp(): String = logTimeFormat.get()!!.format(Date())</span>
+
+    /** 写入用户界面终端基础日志（同时归档至文件日志） */
+    fun log(msg: String) {
+<span class="fc" id="L150">        val line = &quot;[${timeStamp()}] $msg&quot;</span>
+<span class="fc" id="L151">        appendUiLog(line)</span>
+<span class="fc" id="L152">        fileLog(line)</span>
+<span class="fc" id="L153">    }</span>
+
+    /** 写入底层技术调试日志（仅记录于文件日志，保持界面终端清爽） */
+    fun debugLog(msg: String) {
+<span class="fc" id="L157">        fileLog(&quot;[${timeStamp()}] $msg&quot;)</span>
+<span class="fc" id="L158">    }</span>
+
+    /**
+     * 追加一行到界面终端日志。
+     * SnapshotStateList 必须在主线程修改，否则 LogPanel 遍历时会触发 ConcurrentModificationException。
+     */
+    private fun appendUiLog(line: String) {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        if (Looper.myLooper() == Looper.getMainLooper()) {</span>
+<span class="fc" id="L166">            appendUiLogInternal(line)</span>
+        } else {
+<span class="nc" id="L168">            mainHandler.post { appendUiLogInternal(line) }</span>
+        }
+<span class="fc" id="L170">    }</span>
+
+    private fun appendUiLogInternal(line: String) {
+<span class="fc" id="L173">        logs.add(line)</span>
+        // 一次性裁剪到上限：逐条 removeAt(0) 会产生多次快照失效，整体重建只触发一次刷新
+<span class="fc" id="L175">        trimLogList(logs, UI_LOG_MAX_LINES)</span>
+<span class="fc" id="L176">    }</span>
+
+    /**
+     * 将快照列表裁剪到指定上限，保留最近的条目。
+     *
+     * 溢出少量时逐条移除（元素少、复制成本低），溢出较多时整体重建，
+     * 避免大量溢出时出现 O(n²) 复制与逐条快照失效。
+     */
+    private fun &lt;T&gt; trimLogList(list: androidx.compose.runtime.snapshots.SnapshotStateList&lt;T&gt;, limit: Int) {
+<span class="fc" id="L185">        val overflow = list.size - limit</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (overflow &lt;= 0) return</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        if (overflow &gt; TRIM_REBUILD_THRESHOLD) {</span>
+<span class="nc" id="L188">            val kept = list.takeLast(limit)</span>
+<span class="nc" id="L189">            list.clear()</span>
+<span class="nc" id="L190">            list.addAll(kept)</span>
+        } else {
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            repeat(overflow) { list.removeAt(0) }</span>
+        }
+<span class="nc" id="L194">    }</span>
+
+<span class="fc" id="L196">    private fun fileLog(line: String) = fileLogger.fileLog(line)</span>
+<span class="nc" id="L197">    fun getLogFile(): File? = fileLogger.getLogFile()</span>
+<span class="nc" id="L198">    internal fun deleteHistoricalLog(file: File): Boolean = fileLogger.deleteHistoricalLog(file)</span>
+
+    /** 用 USB 设备建立连接（在后台线程执行），防重入 */
+    fun connectUsb(context: Context, device: UsbDevice) {
+<span class="nc" id="L202">        val generation = synchronized(this) {</span>
+<span class="nc bnc" id="L203" title="All 4 branches missed.">            if (connected.value || isConnecting) return</span>
+<span class="nc" id="L204">            isConnecting = true</span>
+<span class="nc" id="L205">            connectGeneration.incrementAndGet()</span>
+        }
+<span class="nc" id="L207">        Thread {</span>
+<span class="nc" id="L208">            var connHolder: AdbConnection? = null</span>
+            // 底层 USB 端点通信日志改走 debugLog，避免刷屏界面
+<span class="nc" id="L210">            val ch = UsbChannel(</span>
+<span class="nc bnc" id="L211" title="All 2 branches missed.">                onData = { data -&gt; connHolder?.onData(data) },</span>
+<span class="nc" id="L212">                onStatus = { msg -&gt; debugLog(msg) }</span>
+            )
+<span class="nc" id="L214">            val conn = AdbConnection(</span>
+<span class="nc" id="L215">                channel = ch,</span>
+<span class="nc" id="L216">                context = context,</span>
+<span class="nc" id="L217">                onLog = { msg -&gt; log(msg) },</span>
+<span class="nc" id="L218">                onDebugLog = { msg -&gt; debugLog(msg) }</span>
+            )
+<span class="nc" id="L220">            observeTerminalMode(conn)</span>
+<span class="nc" id="L221">            connHolder = conn</span>
+            // 握手前登记信道与连接：disconnect() 才能在握手期间关闭底层端点
+<span class="nc" id="L223">            channel = ch</span>
+<span class="nc" id="L224">            connection = conn</span>
+
+<span class="nc" id="L226">            try {</span>
+                // 线程启动前已被断开：直接回收，避免登记残留
+<span class="nc bnc" id="L228" title="All 2 branches missed.">                if (connectGeneration.get() != generation) {</span>
+<span class="nc" id="L229">                    debugLog(&quot;USB 连接流程在启动前已被作废&quot;)</span>
+<span class="nc" id="L230">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L231">                    return@Thread</span>
+                }
+<span class="nc" id="L233">                val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager</span>
+<span class="nc" id="L234">                log(I18n.current.logConnectingUsb)</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">                if (!ch.connect(usbManager, device)) {</span>
+<span class="nc" id="L236">                    log(I18n.current.logUsbFailed)</span>
+<span class="nc" id="L237">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L238">                    return@Thread</span>
+                }
+
+<span class="nc" id="L241">                log(I18n.current.logAuthStart)</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">                if (!conn.connect()) {</span>
+<span class="nc" id="L243">                    log(I18n.current.logAuthFailed)</span>
+<span class="nc" id="L244">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L245">                    return@Thread</span>
+                }
+
+                // 握手期间可能已执行断开或发起新连接，此时不得提交连接成功状态
+<span class="nc" id="L249">                val committed = synchronized(this) {</span>
+<span class="nc bnc" id="L250" title="All 4 branches missed.">                    if (connectGeneration.get() != generation || !conn.isAuthenticated) {</span>
+<span class="nc" id="L251">                        false</span>
+                    } else {
+<span class="nc" id="L253">                        connected.value = true</span>
+<span class="nc" id="L254">                        true</span>
+<span class="nc" id="L255">                    }</span>
+                }
+<span class="nc bnc" id="L257" title="All 2 branches missed.">                if (!committed) {</span>
+<span class="nc" id="L258">                    debugLog(&quot;USB 连接流程已作废（握手期间执行了断开或新连接）&quot;)</span>
+<span class="nc" id="L259">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L260">                    return@Thread</span>
+                }
+
+<span class="nc" id="L263">                currentUsbDevice = device</span>
+<span class="nc bnc" id="L264" title="All 2 branches missed.">                deviceName.value = device.productName ?: device.deviceName</span>
+<span class="nc" id="L265">                loadDeviceInfo(conn)</span>
+<span class="nc" id="L266">                log(I18n.current.logConnected)</span>
+<span class="nc" id="L267">                ensureInteractiveShell()</span>
+<span class="nc" id="L268">            } catch (e: Exception) {</span>
+<span class="nc" id="L269">                log(&quot;${I18n.current.logUsbFailed}: ${e.message}&quot;)</span>
+<span class="nc" id="L270">                debugLog(&quot;USB 连接异常栈: ${e.stackTraceToString()}&quot;)</span>
+<span class="nc" id="L271">                releaseConnectionResources(ch, conn)</span>
+            } finally {
+<span class="nc" id="L273">                synchronized(this) {</span>
+<span class="nc" id="L274">                    isConnecting = false</span>
+<span class="nc" id="L275">                }</span>
+            }
+<span class="nc" id="L277">        }.start()</span>
+<span class="nc" id="L278">    }</span>
+
+    /** 清除全局登记，仅当全局引用仍指向本次流程创建的对象时才置空。 */
+    private fun releaseRegistration(ch: Channel?, conn: AdbConnection?) {
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        if (channel === ch) channel = null</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">        if (connection === conn) connection = null</span>
+<span class="nc" id="L284">    }</span>
+
+    /** 释放一次连接流程占用的连接对象与信道，释放异常写入调试日志。 */
+    private fun releaseConnectionResources(ch: Channel?, conn: AdbConnection?) {
+<span class="nc" id="L288">        releaseRegistration(ch, conn)</span>
+<span class="nc" id="L289">        try {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">            conn?.disconnect()</span>
+<span class="nc" id="L291">        } catch (e: Exception) {</span>
+<span class="nc" id="L292">            debugLog(&quot;连接释放异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L294">        try {</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">            ch?.close()</span>
+<span class="nc" id="L296">        } catch (e: Exception) {</span>
+<span class="nc" id="L297">            debugLog(&quot;信道关闭异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L299">    }</span>
+
+<span class="pc" id="L301">    internal val tcpHistory = com.aoooa.adb.adb.TcpSessionHistory()</span>
+
+    /** 用 TCP 建立无线连接（在后台线程执行），防重入：同一时刻只允许一个连接流程 */
+<span class="nc" id="L304">    fun connectTcp(context: Context? = null, host: String, port: Int) {</span>
+<span class="nc bnc" id="L305" title="All 2 branches missed.">        val actualContext = context ?: appContext</span>
+<span class="nc bnc" id="L306" title="All 2 branches missed.">        if (actualContext == null) {</span>
+<span class="nc" id="L307">            log(I18n.current.logConnectNoContext)</span>
+<span class="nc" id="L308">            return</span>
+        }
+<span class="nc" id="L310">        val generation = synchronized(this) {</span>
+<span class="nc bnc" id="L311" title="All 4 branches missed.">            if (connected.value || isConnecting) return</span>
+<span class="nc" id="L312">            isConnecting = true</span>
+<span class="nc" id="L313">            connectGeneration.incrementAndGet()</span>
+        }
+<span class="nc" id="L315">        Thread {</span>
+<span class="nc" id="L316">            var connHolder: AdbConnection? = null</span>
+<span class="nc" id="L317">            val ch = TcpChannel(</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">                onData = { data -&gt; connHolder?.onData(data) },</span>
+<span class="nc" id="L319">                onStatus = { msg -&gt; debugLog(msg) },</span>
+                onDisconnected = { reason -&gt;
+<span class="nc" id="L321">                    debugLog(&quot;TCP 通道断开: $reason&quot;)</span>
+<span class="nc" id="L322">                    mainHandler.post {</span>
+<span class="nc bnc" id="L323" title="All 2 branches missed.">                        if (connected.value) disconnect()</span>
+<span class="nc" id="L324">                    }</span>
+<span class="nc" id="L325">                }</span>
+            )
+<span class="nc" id="L327">            val conn = AdbConnection(</span>
+<span class="nc" id="L328">                channel = ch,</span>
+<span class="nc" id="L329">                context = actualContext,</span>
+<span class="nc" id="L330">                onLog = { msg -&gt; log(msg) },</span>
+<span class="nc" id="L331">                onDebugLog = { msg -&gt; debugLog(msg) }</span>
+            )
+<span class="nc" id="L333">            observeTerminalMode(conn)</span>
+<span class="nc" id="L334">            connHolder = conn</span>
+            // 握手前登记信道与连接：disconnect() 才能在握手期间关闭底层套接字
+<span class="nc" id="L336">            channel = ch</span>
+<span class="nc" id="L337">            connection = conn</span>
+
+<span class="nc" id="L339">            try {</span>
+                // 线程启动前已被断开：直接回收，避免登记残留
+<span class="nc bnc" id="L341" title="All 2 branches missed.">                if (connectGeneration.get() != generation) {</span>
+<span class="nc" id="L342">                    debugLog(&quot;TCP 连接流程在启动前已被作废&quot;)</span>
+<span class="nc" id="L343">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L344">                    return@Thread</span>
+                }
+<span class="nc" id="L346">                log(String.format(I18n.current.logConnectingTcp, host, port))</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">                if (!ch.connect(host, port)) {</span>
+<span class="nc" id="L348">                    log(I18n.current.logTcpFailed)</span>
+<span class="nc" id="L349">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L350">                    return@Thread</span>
+                }
+
+<span class="nc" id="L353">                log(I18n.current.logAuthStart)</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">                if (!conn.connect()) {</span>
+<span class="nc" id="L355">                    log(I18n.current.logAuthFailed)</span>
+<span class="nc" id="L356">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L357">                    return@Thread</span>
+                }
+
+                // 握手期间可能已执行断开或发起新连接，此时不得提交连接成功状态
+<span class="nc" id="L361">                val committed = synchronized(this) {</span>
+<span class="nc bnc" id="L362" title="All 4 branches missed.">                    if (connectGeneration.get() != generation || !conn.isAuthenticated) {</span>
+<span class="nc" id="L363">                        false</span>
+                    } else {
+<span class="nc" id="L365">                        connected.value = true</span>
+<span class="nc" id="L366">                        tcpHistory.record(com.aoooa.adb.adb.TcpEndpoint(host, port))</span>
+                        // 无线会话与 USB 设备无关，清空记录避免拔出旧设备时误判断开
+<span class="nc" id="L368">                        currentUsbDevice = null</span>
+<span class="nc" id="L369">                        true</span>
+<span class="nc" id="L370">                    }</span>
+                }
+<span class="nc bnc" id="L372" title="All 2 branches missed.">                if (!committed) {</span>
+<span class="nc" id="L373">                    debugLog(&quot;TCP 连接流程已作废（握手期间执行了断开或新连接）&quot;)</span>
+<span class="nc" id="L374">                    releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L375">                    return@Thread</span>
+                }
+
+<span class="nc" id="L378">                deviceName.value = &quot;$host:$port&quot;</span>
+<span class="nc" id="L379">                loadDeviceInfo(conn)</span>
+<span class="nc" id="L380">                log(I18n.current.logConnected)</span>
+<span class="nc" id="L381">                ensureInteractiveShell()</span>
+<span class="nc" id="L382">            } catch (e: java.net.SocketTimeoutException) {</span>
+<span class="nc" id="L383">                log(I18n.current.logWirelessConnectionTimeout)</span>
+<span class="nc" id="L384">                debugLog(&quot;TCP 连接超时: ${e.message}&quot;)</span>
+<span class="nc" id="L385">                releaseConnectionResources(ch, conn)</span>
+<span class="nc" id="L386">            } catch (e: Exception) {</span>
+<span class="nc" id="L387">                log(&quot;${I18n.current.logTcpFailed}: ${e.message}&quot;)</span>
+<span class="nc" id="L388">                debugLog(&quot;TCP 连接异常栈: ${e.stackTraceToString()}&quot;)</span>
+<span class="nc" id="L389">                releaseConnectionResources(ch, conn)</span>
+            } finally {
+<span class="nc" id="L391">                synchronized(this) {</span>
+<span class="nc" id="L392">                    isConnecting = false</span>
+<span class="nc" id="L393">                }</span>
+            }
+<span class="nc" id="L395">        }.start()</span>
+<span class="nc" id="L396">    }</span>
+
+
+    /** 用 USB 设备建立 Fastboot 连接（在后台线程执行），防重入 */
+    fun connectFastboot(context: Context, device: UsbDevice) {
+<span class="nc" id="L401">        val generation = synchronized(this) {</span>
+<span class="nc bnc" id="L402" title="All 4 branches missed.">            if (connected.value || isConnecting) return</span>
+<span class="nc" id="L403">            isConnecting = true</span>
+<span class="nc" id="L404">            connectGeneration.incrementAndGet()</span>
+        }
+<span class="nc" id="L406">        Thread {</span>
+<span class="nc" id="L407">            val client = com.aoooa.adb.fastboot.FastbootClient(</span>
+<span class="nc" id="L408">                onLog = { msg -&gt; log(msg) },</span>
+<span class="nc" id="L409">                onDebugLog = { msg -&gt; debugLog(msg) }</span>
+            )
+<span class="nc" id="L411">            try {</span>
+<span class="nc" id="L412">                val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager</span>
+<span class="nc" id="L413">                log(I18n.current.wiredHint)</span>
+<span class="nc bnc" id="L414" title="All 4 branches missed.">                if (!client.connect(usbManager, device) || !client.verifyProtocol()) {</span>
+<span class="nc" id="L415">                    log(I18n.current.logFastbootFailed)</span>
+<span class="nc" id="L416">                    try {</span>
+<span class="nc" id="L417">                        client.disconnect()</span>
+<span class="nc" id="L418">                    } catch (e: Exception) {</span>
+<span class="nc" id="L419">                        debugLog(&quot;Fastboot 连接释放异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                    }
+<span class="nc" id="L421">                    return@Thread</span>
+                }
+                // 握手期间可能已执行断开或发起新连接，此时不得提交连接成功状态
+<span class="nc" id="L424">                val committed = synchronized(this) {</span>
+<span class="nc bnc" id="L425" title="All 2 branches missed.">                    if (connectGeneration.get() != generation) {</span>
+<span class="nc" id="L426">                        false</span>
+                    } else {
+<span class="nc" id="L428">                        fastbootClient = client</span>
+<span class="nc" id="L429">                        isFastbootMode.value = true</span>
+<span class="nc" id="L430">                        connected.value = true</span>
+<span class="nc" id="L431">                        currentUsbDevice = device</span>
+<span class="nc" id="L432">                        true</span>
+<span class="nc" id="L433">                    }</span>
+                }
+<span class="nc bnc" id="L435" title="All 2 branches missed.">                if (!committed) {</span>
+<span class="nc" id="L436">                    debugLog(&quot;Fastboot 连接流程已作废（握手期间执行了断开或新连接）&quot;)</span>
+<span class="nc" id="L437">                    try {</span>
+<span class="nc" id="L438">                        client.disconnect()</span>
+<span class="nc" id="L439">                    } catch (e: Exception) {</span>
+<span class="nc" id="L440">                        debugLog(&quot;Fastboot 连接释放异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                    }
+<span class="nc" id="L442">                    return@Thread</span>
+                }
+<span class="nc bnc" id="L444" title="All 2 branches missed.">                val devProd = device.productName ?: device.deviceName</span>
+<span class="nc" id="L445">                deviceName.value = &quot;Fastboot: $devProd&quot;</span>
+<span class="nc" id="L446">                model.value = &quot;Fastboot Device&quot;</span>
+<span class="nc" id="L447">                os.value = &quot;Bootloader Mode&quot;</span>
+<span class="nc" id="L448">                log(I18n.current.fastbootConnected)</span>
+
+                // 自动抓取 Fastboot 基础信息
+<span class="nc" id="L451">                val product = client.execute(&quot;getvar:product&quot;)</span>
+<span class="nc" id="L452">                val unlocked = client.execute(&quot;getvar:unlocked&quot;)</span>
+<span class="nc bnc" id="L453" title="All 4 branches missed.">                if (product.isNotBlank()) debugLog(&quot;Product: $product&quot;)</span>
+<span class="nc bnc" id="L454" title="All 4 branches missed.">                if (unlocked.isNotBlank()) debugLog(&quot;Unlocked: $unlocked&quot;)</span>
+<span class="nc" id="L455">            } catch (e: Exception) {</span>
+<span class="nc" id="L456">                log(String.format(I18n.current.logFastbootError, e.message))</span>
+<span class="nc" id="L457">                debugLog(&quot;Fastboot 连接异常栈: ${e.stackTraceToString()}&quot;)</span>
+            } finally {
+<span class="nc" id="L459">                synchronized(this) {</span>
+<span class="nc" id="L460">                    isConnecting = false</span>
+<span class="nc" id="L461">                }</span>
+            }
+<span class="nc" id="L463">        }.start()</span>
+<span class="nc" id="L464">    }</span>
+
+    /** 开启 5555 无线调试（adbd 重启，连接会断开） */
+    fun enableTcpip() {
+<span class="nc" id="L468">        Thread {</span>
+<span class="nc bnc" id="L469" title="All 2 branches missed.">            val result = connection?.enableTcpip(5555)</span>
+<span class="nc bnc" id="L470" title="All 6 branches missed.">            if (!result.isNullOrBlank()) log(result)</span>
+<span class="nc" id="L471">            log(I18n.current.logTcpipRestarting)</span>
+<span class="nc" id="L472">            Thread.sleep(300)</span>
+<span class="nc" id="L473">            disconnect()</span>
+<span class="nc" id="L474">        }.start()</span>
+<span class="nc" id="L475">    }</span>
+
+    /** 关闭无线调试端口 */
+    fun disableTcpip() {
+<span class="nc" id="L479">        Thread {</span>
+<span class="nc bnc" id="L480" title="All 2 branches missed.">            val result = connection?.disableTcpip()</span>
+<span class="nc bnc" id="L481" title="All 6 branches missed.">            if (!result.isNullOrBlank()) log(result)</span>
+<span class="nc" id="L482">            log(I18n.current.logTcpipRestarting)</span>
+<span class="nc" id="L483">            Thread.sleep(300)</span>
+<span class="nc" id="L484">            disconnect()</span>
+<span class="nc" id="L485">        }.start()</span>
+<span class="nc" id="L486">    }</span>
+
+    /** 开启或关闭 5555 无线调试（通过 tcpip:5555 / usb: 协议服务） */
+    fun setTcpip5555(enable: Boolean) {
+<span class="nc" id="L490">        val conn = connection</span>
+<span class="nc bnc" id="L491" title="All 2 branches missed.">        if (conn == null) {</span>
+<span class="nc" id="L492">            log(I18n.current.logNoDeviceFor5555)</span>
+<span class="nc" id="L493">            return</span>
+        }
+<span class="nc" id="L495">        Thread {</span>
+<span class="nc" id="L496">            try {</span>
+<span class="nc bnc" id="L497" title="All 2 branches missed.">                if (enable) {</span>
+<span class="nc" id="L498">                    log(I18n.current.logTcpip5555Enabling)</span>
+<span class="nc" id="L499">                    val result = conn.enableTcpip(5555)</span>
+<span class="nc bnc" id="L500" title="All 4 branches missed.">                    if (result.isNotBlank()) log(result)</span>
+<span class="nc" id="L501">                    log(I18n.current.logTcpipRestarting)</span>
+<span class="nc" id="L502">                    isTcpip5555Enabled.value = true</span>
+<span class="nc" id="L503">                    Thread.sleep(300)</span>
+<span class="nc" id="L504">                    disconnect()</span>
+                } else {
+<span class="nc" id="L506">                    log(I18n.current.logTcpip5555Disabling)</span>
+<span class="nc" id="L507">                    val result = conn.disableTcpip()</span>
+<span class="nc bnc" id="L508" title="All 4 branches missed.">                    if (result.isNotBlank()) log(result)</span>
+<span class="nc" id="L509">                    log(I18n.current.logTcpipRestarting)</span>
+<span class="nc" id="L510">                    isTcpip5555Enabled.value = false</span>
+<span class="nc" id="L511">                    Thread.sleep(300)</span>
+<span class="nc" id="L512">                    disconnect()</span>
+                }
+<span class="nc" id="L514">            } catch (e: Exception) {</span>
+<span class="nc" id="L515">                log(String.format(I18n.current.logTcpip5555Error, e.message))</span>
+<span class="nc" id="L516">                debugLog(&quot;切换 5555 异常栈: ${e.stackTraceToString()}&quot;)</span>
+            }
+<span class="nc" id="L518">        }.start()</span>
+<span class="nc" id="L519">    }</span>
+
+    fun pair(host: String, port: Int, code: String) {
+<span class="nc" id="L522">        log(String.format(I18n.current.logPairingStart, host, port))</span>
+<span class="nc bnc" id="L523" title="All 4 branches missed.">        if (port &lt;= 0 || code.length != 6) {</span>
+<span class="nc" id="L524">            log(I18n.current.logPairingFailed)</span>
+<span class="nc" id="L525">            return</span>
+        }
+<span class="nc" id="L527">        val ctx = appContext</span>
+<span class="nc bnc" id="L528" title="All 2 branches missed.">        if (ctx != null) {</span>
+<span class="nc" id="L529">            com.aoooa.adb.pairing.AdbPairing.pair(ctx, host, port, code) {}</span>
+        }
+<span class="nc" id="L531">    }</span>
+
+    /**
+     * 读取设备基础信息并刷新界面状态。
+     *
+     * 全部属性合并到一次 shell 调用中读取：每次 conn.shell 都是一次完整的
+     * ADB 流建立与等待退出，串行 7 次会显著拖慢连接完成时间。
+     */
+    private fun loadDeviceInfo(conn: AdbConnection) {
+<span class="nc" id="L540">        val out = conn.shell(</span>
+<span class="nc" id="L541">            &quot;getprop ro.product.manufacturer; getprop ro.product.model; &quot; +</span>
+                &quot;getprop ro.build.version.release; getprop ro.build.version.sdk; &quot; +
+                &quot;getenforce; getprop service.adb.tcp.port; dumpsys battery | grep level | head -1&quot;
+        )
+<span class="nc" id="L545">        val lines = out.split(&quot;\n&quot;)</span>
+<span class="nc bnc" id="L546" title="All 4 branches missed.">        val manufacturer = lines.getOrNull(0)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L547" title="All 4 branches missed.">        val modelName = lines.getOrNull(1)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L548" title="All 4 branches missed.">        val release = lines.getOrNull(2)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L549" title="All 4 branches missed.">        val sdk = lines.getOrNull(3)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L550" title="All 4 branches missed.">        val sel = lines.getOrNull(4)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L551" title="All 4 branches missed.">        val tcpPort = lines.getOrNull(5)?.trim().orEmpty()</span>
+<span class="nc bnc" id="L552" title="All 4 branches missed.">        val bat = lines.getOrNull(6)?.trim().orEmpty()</span>
+
+<span class="nc bnc" id="L554" title="All 4 branches missed.">        isTcpip5555Enabled.value = (tcpPort.toIntOrNull() ?: -1) &gt; 0</span>
+<span class="nc" id="L555">        model.value = &quot;$manufacturer $modelName&quot;.trim()</span>
+<span class="nc bnc" id="L556" title="All 4 branches missed.">        os.value = if (release.isNotBlank()) &quot;Android $release (API $sdk)&quot; else &quot;&quot;</span>
+<span class="nc" id="L557">        selinux.value = sel</span>
+<span class="nc bnc" id="L558" title="All 8 branches missed.">        battery.value = BATTERY_LEVEL_PATTERN.find(bat)?.groupValues?.get(1)?.let { &quot;$it%&quot; } ?: &quot;&quot;</span>
+<span class="nc" id="L559">    }</span>
+
+    fun exec(cmd: String) {
+<span class="nc bnc" id="L562" title="All 2 branches missed.">        if (cmd.isBlank()) return</span>
+<span class="nc bnc" id="L563" title="All 2 branches missed.">        if (isFastbootMode.value) {</span>
+<span class="nc bnc" id="L564" title="All 2 branches missed.">            val fb = fastbootClient ?: return</span>
+<span class="nc" id="L565">            log(&quot;&gt; $cmd&quot;)</span>
+<span class="nc" id="L566">            Thread {</span>
+<span class="nc" id="L567">                val result = fb.execute(cmd)</span>
+<span class="nc bnc" id="L568" title="All 4 branches missed.">                if (result.isNotBlank()) log(result)</span>
+<span class="nc" id="L569">                else log(I18n.current.logNoOutput)</span>
+<span class="nc" id="L570">            }.start()</span>
+<span class="nc" id="L571">            return</span>
+        }
+<span class="nc bnc" id="L573" title="All 2 branches missed.">        val conn = connection ?: return</span>
+<span class="nc" id="L574">        Thread {</span>
+<span class="nc" id="L575">            val result = conn.shell(cmd)</span>
+<span class="nc bnc" id="L576" title="All 4 branches missed.">            if (result.isNotBlank()) log(result)</span>
+<span class="nc" id="L577">            else log(I18n.current.logNoOutput)</span>
+<span class="nc" id="L578">        }.start()</span>
+<span class="nc" id="L579">    }</span>
+
+    /** 同步执行命令并捕获返回结果（支持 ADB 与 Fastboot 双模式） */
+    fun execCapture(cmd: String): String {
+<span class="nc bnc" id="L583" title="All 2 branches missed.">        if (cmd.isBlank()) return &quot;&quot;</span>
+<span class="nc bnc" id="L584" title="All 2 branches missed.">        if (isFastbootMode.value) {</span>
+<span class="nc bnc" id="L585" title="All 2 branches missed.">            val fb = fastbootClient ?: return I18n.current.statusDisconnected</span>
+<span class="nc" id="L586">            return fb.execute(cmd)</span>
+        }
+<span class="nc bnc" id="L588" title="All 2 branches missed.">        val conn = connection ?: return &quot;&quot;</span>
+<span class="nc" id="L589">        return conn.shell(cmd)</span>
+    }
+
+    /** 推送文件到设备目标目录 (ADB Push) */
+    fun pushFile(context: Context, uri: android.net.Uri, fileName: String, targetDir: String) {
+<span class="nc" id="L594">        val conn = connection</span>
+<span class="nc bnc" id="L595" title="All 2 branches missed.">        if (conn == null) {</span>
+<span class="nc" id="L596">            log(I18n.current.logNeedAdbDevice)</span>
+<span class="nc" id="L597">            return</span>
+        }
+<span class="nc" id="L599">        Thread {</span>
+<span class="nc" id="L600">            log(String.format(I18n.current.logPushPreparing, fileName, targetDir))</span>
+<span class="nc" id="L601">            var lastPct = -1</span>
+<span class="nc" id="L602">            val ok = conn.pushFile(context, uri, fileName, targetDir) { pct, sent, total -&gt;</span>
+<span class="nc" id="L603">                val intPct = (pct * 100).toInt()</span>
+<span class="nc bnc" id="L604" title="All 4 branches missed.">                if (intPct % 20 == 0 &amp;&amp; intPct != lastPct) {</span>
+<span class="nc" id="L605">                    lastPct = intPct</span>
+<span class="nc" id="L606">                    log(String.format(I18n.current.logPushProgress, intPct, sent / 1024, total / 1024))</span>
+                }
+<span class="nc" id="L608">            }</span>
+<span class="nc bnc" id="L609" title="All 2 branches missed.">            if (ok) {</span>
+<span class="nc" id="L610">                log(String.format(I18n.current.logPushSuccess, &quot;$targetDir/$fileName&quot;))</span>
+            } else {
+<span class="nc" id="L612">                log(I18n.current.logPushFailed)</span>
+            }
+<span class="nc" id="L614">        }.start()</span>
+<span class="nc" id="L615">    }</span>
+
+<span class="nc" id="L617">    fun installApk(context: Context, uri: android.net.Uri, fileName: String, useCompatibleMode: Boolean = false) =</span>
+<span class="nc" id="L618">        apkInstaller.installApk(context, uri, fileName, useCompatibleMode)</span>
+
+    /** Fastboot 刷入单分区镜像 (Fastboot Flash) */
+    fun flashPartition(context: Context, uri: android.net.Uri, fileName: String, partition: String) {
+<span class="nc" id="L622">        val fb = fastbootClient</span>
+<span class="nc bnc" id="L623" title="All 4 branches missed.">        if (fb == null || !isFastbootMode.value) {</span>
+<span class="nc" id="L624">            log(I18n.current.logNeedFastbootDevice)</span>
+<span class="nc" id="L625">            return</span>
+        }
+<span class="nc" id="L627">        Thread {</span>
+<span class="nc" id="L628">            log(String.format(I18n.current.logFlashPreparing, fileName, partition))</span>
+<span class="nc" id="L629">            var lastPct = -1</span>
+<span class="nc" id="L630">            val result = fb.flashPartitionImage(context, uri, partition) { pct -&gt;</span>
+<span class="nc" id="L631">                val intPct = (pct * 100).toInt()</span>
+<span class="nc bnc" id="L632" title="All 4 branches missed.">                if (intPct % 25 == 0 &amp;&amp; intPct != lastPct) {</span>
+<span class="nc" id="L633">                    lastPct = intPct</span>
+<span class="nc" id="L634">                    log(String.format(I18n.current.logFlashProgress, intPct))</span>
+                }
+<span class="nc" id="L636">            }</span>
+<span class="nc" id="L637">            log(result)</span>
+<span class="nc" id="L638">        }.start()</span>
+<span class="nc" id="L639">    }</span>
+
+    /** 交互式 Shell 提示符报告的工作目录；空值表示尚未同步。 */
+<span class="pc" id="L642">    val currentWorkingDir = mutableStateOf(&quot;&quot;)</span>
+
+    /** 获取当前设备的标准 Shell 提示符（如 shell@OPPO:/ $ 或 root@OPPO:/sdcard #） */
+    fun getShellPrompt(): String {
+<span class="nc bnc" id="L646" title="All 2 branches missed.">        val dev = deviceName.value.ifBlank { &quot;android&quot; }</span>
+<span class="nc bnc" id="L647" title="All 4 branches missed.">        val isRoot = selinux.value.equals(&quot;Permissive&quot;, ignoreCase = true) || model.value.contains(&quot;root&quot;, ignoreCase = true)</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">        val user = if (isRoot) &quot;root&quot; else &quot;shell&quot;</span>
+<span class="nc bnc" id="L649" title="All 2 branches missed.">        val symbol = if (isRoot) &quot;#&quot; else &quot;$&quot;</span>
+<span class="nc bnc" id="L650" title="All 2 branches missed.">        val path = currentWorkingDir.value.ifBlank { &quot;/&quot; }</span>
+<span class="nc" id="L651">        return &quot;$user@$dev:$path $symbol &quot;</span>
+    }
+
+    /**
+     * 向终端发送用户输入的整行命令（自动补齐回车换行），自适应 ADB 交互 PTY / Fastboot 单次模式
+     */
+    fun sendTerminalInput(cmd: String) {
+<span class="nc" id="L658">        val trimmed = cmd.trim()</span>
+<span class="nc bnc" id="L659" title="All 2 branches missed.">        if (isFastbootMode.value) {</span>
+<span class="nc" id="L660">            execTerminal(trimmed)</span>
+<span class="nc" id="L661">            return</span>
+        }
+<span class="nc" id="L663">        val conn = connection</span>
+<span class="nc bnc" id="L664" title="All 4 branches missed.">        if (conn == null || !conn.isAuthenticated) {</span>
+<span class="nc" id="L665">            mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }</span>
+<span class="nc" id="L666">            return</span>
+        }
+<span class="nc" id="L668">        Thread {</span>
+<span class="nc" id="L669">            ensureInteractiveShell()</span>
+<span class="nc" id="L670">            currentWorkingDir.value = &quot;&quot;</span>
+            // 发送命令文本 + \n (Linux 标准换行执行)，确保触发远程 Shell 换行回显与命令输出分行
+<span class="nc" id="L672">            conn.writeInteractiveInput((cmd + &quot;\n&quot;).toByteArray(Charsets.UTF_8))</span>
+<span class="nc" id="L673">        }.start()</span>
+<span class="nc" id="L674">    }</span>
+
+    /**
+     * 向终端发送原生控制字节（如 0x03=Ctrl+C, 0x04=EOF/Ctrl+D, 0x1A=Ctrl+Z, 0x09=Tab, 0x1B=Esc）
+     */
+    fun sendTerminalControl(byte: Byte) {
+<span class="nc bnc" id="L680" title="All 2 branches missed.">        if (isFastbootMode.value) return</span>
+<span class="nc bnc" id="L681" title="All 2 branches missed.">        val conn = connection ?: return</span>
+<span class="nc" id="L682">        Thread {</span>
+<span class="nc" id="L683">            ensureInteractiveShell()</span>
+<span class="nc" id="L684">            conn.writeInteractiveInput(byteArrayOf(byte))</span>
+<span class="nc" id="L685">        }.start()</span>
+<span class="nc" id="L686">    }</span>
+
+    /**
+     * 向终端发送 ANSI 序列（如方向键: ↑=\u001B[A, ↓=\u001B[B, →=\u001B[C, ←=\u001B[D）
+     */
+    fun sendTerminalAnsi(seq: String) {
+<span class="nc bnc" id="L692" title="All 2 branches missed.">        if (isFastbootMode.value) return</span>
+<span class="nc bnc" id="L693" title="All 2 branches missed.">        val conn = connection ?: return</span>
+<span class="nc" id="L694">        Thread {</span>
+<span class="nc" id="L695">            ensureInteractiveShell()</span>
+<span class="nc" id="L696">            conn.writeInteractiveInput(seq.toByteArray(Charsets.UTF_8))</span>
+<span class="nc" id="L697">        }.start()</span>
+<span class="nc" id="L698">    }</span>
+
+    /** 执行终端命令并维护 cd 路径上下文，将输出追加至控制台缓冲区 */
+<span class="nc" id="L701">    fun execTerminal(cmd: String, onDone: () -&gt; Unit = {}) {</span>
+<span class="nc" id="L702">        val trimmed = cmd.trim()</span>
+<span class="nc bnc" id="L703" title="All 4 branches missed.">        if (trimmed.isEmpty()) {</span>
+<span class="nc" id="L704">            onDone()</span>
+<span class="nc" id="L705">            return</span>
+        }
+
+<span class="nc" id="L708">        Thread {</span>
+<span class="nc" id="L709">            try {</span>
+<span class="nc bnc" id="L710" title="All 2 branches missed.">                val curDir = currentWorkingDir.value.ifBlank { &quot;/&quot; }</span>
+<span class="nc" id="L711">                debugLog(&quot;[Terminal Exec] 开始执行命令: '$trimmed' (当前路径: '$curDir', Fastboot: ${isFastbootMode.value})&quot;)</span>
+
+<span class="nc bnc" id="L713" title="All 2 branches missed.">                if (isFastbootMode.value) {</span>
+<span class="nc" id="L714">                    val fb = fastbootClient</span>
+<span class="nc bnc" id="L715" title="All 2 branches missed.">                    if (fb != null) {</span>
+<span class="nc" id="L716">                        val out = fb.execute(trimmed)</span>
+<span class="nc" id="L717">                        debugLog(&quot;[Terminal Fastboot Out] 返回: $out&quot;)</span>
+<span class="nc bnc" id="L718" title="All 4 branches missed.">                        if (out.isNotBlank()) {</span>
+<span class="nc" id="L719">                            mainHandler.post {</span>
+<span class="nc" id="L720">                                out.split(&quot;\n&quot;).forEach { line -&gt; terminalLines.add(TerminalLine(text = line)) }</span>
+<span class="nc" id="L721">                            }</span>
+                        }
+                    } else {
+<span class="nc" id="L724">                        mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termFastbootNotReady)) }</span>
+<span class="nc" id="L725">                        debugLog(&quot;[Terminal Error] Fastboot 未就绪&quot;)</span>
+                    }
+                } else {
+<span class="nc" id="L728">                    val conn = connection</span>
+<span class="nc bnc" id="L729" title="All 4 branches missed.">                    if (conn != null &amp;&amp; conn.isAuthenticated) {</span>
+<span class="nc bnc" id="L730" title="All 4 branches missed.">                        val isCdCmd = trimmed == &quot;cd&quot; || trimmed.startsWith(&quot;cd &quot;)</span>
+
+<span class="nc bnc" id="L732" title="All 2 branches missed.">                        if (isCdCmd) {</span>
+                            // 执行 cd 并即时捕获手机系统真实的 pwd 绝对路径
+<span class="nc" id="L734">                            val cdExec = &quot;cd $curDir &amp;&amp; $trimmed &amp;&amp; pwd&quot;</span>
+<span class="nc" id="L735">                            debugLog(&quot;[Terminal CD] 下发探测指令: '$cdExec'&quot;)</span>
+<span class="nc" id="L736">                            val out = conn.shell(cdExec).trim()</span>
+<span class="nc" id="L737">                            debugLog(&quot;[Terminal CD Out] 探测返回: '$out'&quot;)</span>
+<span class="nc bnc" id="L738" title="All 4 branches missed.">                            if (out.isNotBlank()) {</span>
+<span class="nc" id="L739">                                val lines = out.split(&quot;\n&quot;)</span>
+<span class="nc" id="L740">                                val newPwd = lines.last().trim()</span>
+<span class="nc bnc" id="L741" title="All 2 branches missed.">                                if (newPwd.startsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L742">                                    currentWorkingDir.value = newPwd</span>
+<span class="nc" id="L743">                                    debugLog(&quot;[Terminal CD] 路径成功更新为: '$newPwd'&quot;)</span>
+<span class="nc bnc" id="L744" title="All 2 branches missed.">                                    if (lines.size &gt; 1) {</span>
+<span class="nc" id="L745">                                        mainHandler.post {</span>
+<span class="nc" id="L746">                                            lines.dropLast(1).forEach { line -&gt; terminalLines.add(TerminalLine(text = line)) }</span>
+<span class="nc" id="L747">                                        }</span>
+                                    }
+                                } else {
+                                    // cd 报错（如目录不存在）
+<span class="nc" id="L751">                                    mainHandler.post {</span>
+<span class="nc" id="L752">                                        lines.forEach { line -&gt; terminalLines.add(TerminalLine(text = line)) }</span>
+<span class="nc" id="L753">                                    }</span>
+                                }
+                            }
+                        } else {
+                            // 携带当前工作路径上下文执行命令
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                            val wrapCmd = if (curDir == &quot;/&quot;) trimmed else &quot;cd $curDir &amp;&amp; $trimmed&quot;</span>
+<span class="nc" id="L759">                            debugLog(&quot;[Terminal Shell] 下发命令: '$wrapCmd'&quot;)</span>
+<span class="nc" id="L760">                            val out = conn.shell(wrapCmd)</span>
+<span class="nc" id="L761">                            debugLog(&quot;[Terminal Shell Out] 返回长度: ${out.length} 字符&quot;)</span>
+<span class="nc bnc" id="L762" title="All 4 branches missed.">                            if (out.isNotBlank()) {</span>
+<span class="nc" id="L763">                                mainHandler.post {</span>
+<span class="nc" id="L764">                                    out.split(&quot;\n&quot;).forEach { line -&gt; terminalLines.add(TerminalLine(text = line)) }</span>
+<span class="nc" id="L765">                                }</span>
+                            }
+                        }
+                    } else {
+<span class="nc" id="L769">                        mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }</span>
+<span class="nc bnc" id="L770" title="All 4 branches missed.">                        debugLog(&quot;[Terminal Error] 设备未连接或未授权 (conn=${conn != null}, auth=${conn?.isAuthenticated})&quot;)</span>
+                    }
+                }
+<span class="nc" id="L773">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L774" title="All 2 branches missed.">                mainHandler.post { terminalLines.add(TerminalLine(text = String.format(I18n.current.termExecError, e.message ?: &quot;&quot;))) }</span>
+<span class="nc" id="L775">                debugLog(&quot;[Terminal Exception] 异常栈: ${e.stackTraceToString()}&quot;)</span>
+            } finally {
+<span class="nc" id="L777">                mainHandler.post {</span>
+                    // 一次性裁剪到上限：避免逐条移除导致多次快照失效
+<span class="nc" id="L779">                    trimLogList(terminalLines, TERMINAL_MAX_LINES)</span>
+<span class="nc" id="L780">                    onDone()</span>
+<span class="nc" id="L781">                }</span>
+            }
+<span class="nc" id="L783">        }.start()</span>
+<span class="nc" id="L784">    }</span>
+
+    /**
+     * 将 PTY 返回的原始文本流拼合渲染到控制台缓冲区，
+     * 处理分包粘联与行状态更新。
+     */
+    fun appendTerminalContent(rawText: String) {
+<span class="nc" id="L791">        val (completed, pending) = terminalStream.process(rawText)</span>
+<span class="nc" id="L792">        mainHandler.post {</span>
+<span class="nc" id="L793">            synchronized(this) {</span>
+<span class="nc bnc" id="L794" title="All 6 branches missed.">                if (hasPendingLine &amp;&amp; terminalLines.isNotEmpty()) {</span>
+<span class="nc" id="L795">                    terminalLines.removeAt(terminalLines.size - 1)</span>
+<span class="nc" id="L796">                    hasPendingLine = false</span>
+                }
+<span class="nc bnc" id="L798" title="All 2 branches missed.">                for (line in completed) {</span>
+<span class="nc" id="L799">                    terminalLines.add(TerminalLine(text = line))</span>
+                }
+<span class="nc bnc" id="L801" title="All 4 branches missed.">                if (pending.isNotEmpty()) {</span>
+<span class="nc" id="L802">                    terminalLines.add(TerminalLine(text = pending))</span>
+<span class="nc" id="L803">                    hasPendingLine = true</span>
+                }
+                // 一次性裁剪到上限：避免逐条移除导致多次快照失效
+<span class="nc" id="L806">                trimLogList(terminalLines, TERMINAL_MAX_LINES)</span>
+<span class="nc" id="L807">            }</span>
+<span class="nc" id="L808">        }</span>
+<span class="nc" id="L809">    }</span>
+
+    /** 保持交互式 PTY 终端长连接，在切换标签页时维持会话 */
+    fun ensureInteractiveShell() {
+<span class="nc bnc" id="L813" title="All 2 branches missed.">        val conn = connection ?: return</span>
+<span class="nc bnc" id="L814" title="All 6 branches missed.">        if (isFastbootMode.value || isInteractiveActive.value || !conn.isAuthenticated) return</span>
+        
+<span class="nc" id="L816">        currentWorkingDir.value = &quot;&quot;</span>
+<span class="nc" id="L817">        isInteractiveActive.value = true</span>
+<span class="nc" id="L818">        val initialization = com.aoooa.adb.adb.protocol.TerminalDirectoryProtocol.initialization</span>
+<span class="nc" id="L819">        val gate = com.aoooa.adb.adb.protocol.TerminalInitializationGate(diagnose = ::debugLog)</span>
+<span class="nc" id="L820">        mainHandler.postDelayed({</span>
+<span class="nc bnc" id="L821" title="All 4 branches missed.">            if (connection === conn &amp;&amp; isInteractiveActive.value) {</span>
+<span class="nc" id="L822">                val visible = gate.accept(&quot;&quot;)</span>
+<span class="nc bnc" id="L823" title="All 4 branches missed.">                if (visible.isNotEmpty()) appendTerminalContent(visible)</span>
+            }
+<span class="nc" id="L825">        }, 5100L)</span>
+<span class="nc" id="L826">        debugLog(&quot;[PTY] 初始化输入: $initialization&quot;)</span>
+<span class="nc" id="L827">        conn.openInteractiveShell(initialization) { rawText -&gt;</span>
+<span class="nc bnc" id="L828" title="All 6 branches missed.">            if (connection === conn &amp;&amp; rawText.isNotEmpty()) {</span>
+<span class="nc" id="L829">                val visible = gate.accept(rawText)</span>
+<span class="nc bnc" id="L830" title="All 4 branches missed.">                if (visible.isNotEmpty()) appendTerminalContent(visible)</span>
+            }
+<span class="nc" id="L832">        }</span>
+<span class="nc" id="L833">    }</span>
+
+    /** 清空控制台输出 */
+    fun clearTerminal() {
+<span class="fc" id="L837">        terminalStream.clear()</span>
+<span class="fc" id="L838">        terminalLines.clear()</span>
+<span class="fc" id="L839">        hasPendingLine = false</span>
+<span class="fc" id="L840">    }</span>
+
+    /** 开启交互式终端会话 */
+    fun openInteractiveShell(onOutput: (String) -&gt; Unit): Boolean {
+<span class="nc bnc" id="L844" title="All 2 branches missed.">        val conn = connection ?: return false</span>
+<span class="nc" id="L845">        return conn.openInteractiveShell(onOutput = onOutput)</span>
+    }
+
+    /** 向交互式终端发送文本（自动 UTF-8 编码） */
+    fun sendInteractiveInput(text: String): Boolean {
+<span class="nc bnc" id="L850" title="All 2 branches missed.">        val conn = connection ?: return false</span>
+<span class="nc" id="L851">        return conn.writeInteractiveInput(text.toByteArray(Charsets.UTF_8))</span>
+    }
+
+    /** 向交互式终端发送原生控制字节（如 0x03 Ctrl+C, 0x09 Tab 等） */
+    fun sendInteractiveBytes(bytes: ByteArray): Boolean {
+<span class="nc bnc" id="L856" title="All 2 branches missed.">        val conn = connection ?: return false</span>
+<span class="nc" id="L857">        return conn.writeInteractiveInput(bytes)</span>
+    }
+
+    /** 关闭交互式终端会话 */
+    fun closeInteractiveShell() {
+<span class="pc bpc" id="L862" title="1 of 2 branches missed.">        connection?.closeInteractiveShell()</span>
+<span class="fc" id="L863">        legacyTerminal.value = false</span>
+<span class="fc" id="L864">        isInteractiveActive.value = false</span>
+<span class="fc" id="L865">        currentWorkingDir.value = &quot;&quot;</span>
+<span class="fc" id="L866">        hasPendingLine = false</span>
+<span class="fc" id="L867">    }</span>
+
+    fun disconnect() {
+        // 递增代际：作废在途的握手流程，避免其握手成功后重新提交已连接状态
+<span class="fc" id="L871">        val hadSession = synchronized(this) {</span>
+<span class="fc" id="L872">            connectGeneration.incrementAndGet()</span>
+<span class="pc bpc" id="L873" title="4 of 8 branches missed.">            connected.value || connection != null || channel != null || fastbootClient != null</span>
+        }
+<span class="fc" id="L875">        com.aoooa.adb.log.LogManager.pauseCapture()</span>
+        // 断开 ADB 前尽量收掉控制模式会话（best-effort，不阻塞）
+<span class="fc" id="L877">        try {</span>
+<span class="fc" id="L878">            val phase = com.aoooa.adb.control.ControlSessionManager.phase.value</span>
+<span class="pc bpc" id="L879" title="1 of 2 branches missed.">            if (phase == com.aoooa.adb.control.ControlSessionPhase.RUNNING ||</span>
+<span class="pc bpc" id="L880" title="1 of 2 branches missed.">                phase == com.aoooa.adb.control.ControlSessionPhase.PREPARING</span>
+            ) {
+<span class="nc" id="L882">                val controlSession = com.aoooa.adb.control.ControlSessionManager.captureSession()</span>
+<span class="nc" id="L883">                Thread {</span>
+<span class="nc" id="L884">                    try {</span>
+<span class="nc" id="L885">                        kotlinx.coroutines.runBlocking {</span>
+<span class="nc" id="L886">                            com.aoooa.adb.control.ControlSessionManager.stop(&quot;adb_disconnect&quot;, controlSession)</span>
+<span class="nc" id="L887">                        }</span>
+<span class="nc" id="L888">                    } catch (e: Exception) {</span>
+<span class="nc" id="L889">                        debugLog(&quot;控制模式会话停止异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                    }
+<span class="nc" id="L891">                }.start()</span>
+            }
+<span class="nc" id="L893">        } catch (e: Exception) {</span>
+<span class="nc" id="L894">            debugLog(&quot;控制模式会话状态读取异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L896">        try {</span>
+<span class="fc" id="L897">            closeInteractiveShell()</span>
+<span class="nc" id="L898">        } catch (e: Exception) {</span>
+<span class="nc" id="L899">            debugLog(&quot;交互式终端注销异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L901">        terminalStream.clear()</span>
+<span class="fc" id="L902">        terminalLines.clear()</span>
+<span class="fc" id="L903">        hasPendingLine = false</span>
+        // 抓取引用后立即复位全局状态：底层端点注销属于阻塞操作，交由后台线程执行
+<span class="fc" id="L905">        val connToRelease = connection</span>
+<span class="fc" id="L906">        val channelToRelease = channel</span>
+<span class="fc" id="L907">        val fastbootToRelease = fastbootClient</span>
+<span class="fc" id="L908">        connection = null</span>
+<span class="fc" id="L909">        channel = null</span>
+<span class="fc" id="L910">        fastbootClient = null</span>
+<span class="fc" id="L911">        connected.value = false</span>
+<span class="fc" id="L912">        isFastbootMode.value = false</span>
+<span class="fc" id="L913">        isTcpip5555Enabled.value = false</span>
+<span class="fc" id="L914">        deviceName.value = &quot;&quot;</span>
+<span class="fc" id="L915">        model.value = &quot;&quot;</span>
+<span class="fc" id="L916">        os.value = &quot;&quot;</span>
+<span class="fc" id="L917">        battery.value = &quot;&quot;</span>
+<span class="fc" id="L918">        selinux.value = &quot;&quot;</span>
+<span class="fc" id="L919">        currentUsbDevice = null</span>
+        // 无活动会话时重复调用不重复输出断开日志
+<span class="pc bpc" id="L921" title="1 of 2 branches missed.">        if (hadSession) log(I18n.current.logDisconnected)</span>
+<span class="pc bpc" id="L922" title="3 of 6 branches missed.">        if (connToRelease != null || channelToRelease != null || fastbootToRelease != null) {</span>
+<span class="nc" id="L923">            releaseExecutor.execute {</span>
+<span class="nc" id="L924">                try {</span>
+<span class="nc bnc" id="L925" title="All 2 branches missed.">                    connToRelease?.disconnect()</span>
+<span class="nc" id="L926">                } catch (e: Exception) {</span>
+<span class="nc" id="L927">                    debugLog(&quot;连接注销异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+<span class="nc" id="L929">                try {</span>
+<span class="nc bnc" id="L930" title="All 2 branches missed.">                    channelToRelease?.close()</span>
+<span class="nc" id="L931">                } catch (e: Exception) {</span>
+<span class="nc" id="L932">                    debugLog(&quot;信道注销异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+<span class="nc" id="L934">                try {</span>
+<span class="nc bnc" id="L935" title="All 2 branches missed.">                    fastbootToRelease?.disconnect()</span>
+<span class="nc" id="L936">                } catch (e: Exception) {</span>
+<span class="nc" id="L937">                    debugLog(&quot;Fastboot 注销异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                }
+<span class="nc" id="L939">            }</span>
+        }
+<span class="fc" id="L941">    }</span>
+
+    /**
+     * USB 设备拔出通知处理。
+     * 仅当拔出设备的 deviceId 与当前记录的 USB 设备一致时重置连接状态；
+     * deviceId 缺失或无法匹配时不做处理，避免误断其他通道的会话。
+     */
+    fun onUsbDeviceDetached(device: UsbDevice?) {
+<span class="nc bnc" id="L949" title="All 2 branches missed.">        if (device == null) {</span>
+<span class="nc" id="L950">            debugLog(&quot;USB 拔出广播未携带设备信息，忽略&quot;)</span>
+<span class="nc" id="L951">            return</span>
+        }
+<span class="nc" id="L953">        mainHandler.post {</span>
+<span class="nc bnc" id="L954" title="All 2 branches missed.">            val current = currentUsbDevice ?: return@post</span>
+<span class="nc bnc" id="L955" title="All 2 branches missed.">            if (device.deviceId != current.deviceId) return@post</span>
+<span class="nc bnc" id="L956" title="All 4 branches missed.">            if (connected.value || fastbootClient != null) {</span>
+<span class="nc" id="L957">                debugLog(&quot;当前 USB 设备已拔出，重置连接状态&quot;)</span>
+<span class="nc" id="L958">                disconnect()</span>
+            }
+<span class="nc" id="L960">        }</span>
+<span class="nc" id="L961">    }</span>
+
+    /** 获取本地日志目录总占用大小（字节） */
+<span class="nc" id="L964">    fun getLogDirectorySize(context: Context): Long = SizeFormat.logDirectorySize(context)</span>
+
+    /** 格式化文件大小展示 */
+<span class="nc" id="L967">    fun formatFileSize(bytes: Long): String = SizeFormat.fileSize(bytes)</span>
+
+    fun clearLocalLogs(context: Context) {
+<span class="nc" id="L970">        logs.clear()</span>
+<span class="nc" id="L971">        fileLogger.clearLocalLogs(context)</span>
+<span class="nc" id="L972">    }</span>
+
+    /**
+     * 读取被控端当前物理运存信息：返回 Pair(已用字节, 总字节)
+     * 使用 cat /proc/meminfo 解析 MemTotal 与 MemAvailable
+     */
+    fun getRamUsage(): Pair&lt;Long, Long&gt;? {
+<span class="nc bnc" id="L979" title="All 2 branches missed.">        val conn = connection ?: return null</span>
+<span class="nc bnc" id="L980" title="All 2 branches missed.">        if (!conn.isAuthenticated) return null</span>
+<span class="nc" id="L981">        return try {</span>
+<span class="nc" id="L982">            RamInfo.parseMemInfo(conn.shell(&quot;cat /proc/meminfo&quot;))</span>
+<span class="nc" id="L983">        } catch (e: Exception) {</span>
+<span class="nc" id="L984">            debugLog(&quot;读取运存信息失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L985">            null</span>
+        }
+    }
+
+    /** 格式化 RAM 运存字节展示 (仅显示已用大小，如 &quot;4.2 GB&quot;) */
+<span class="nc" id="L990">    fun formatRamSize(bytes: Long): String = SizeFormat.ramSize(bytes)</span>
+
+<span class="nc" id="L992">    fun installApkDefault(context: Context, uri: android.net.Uri, fileName: String, autoDelete: Boolean = true,</span>
+        onProgress: (Float, String) -&gt; Unit, onResult: (Boolean, String) -&gt; Unit
+<span class="nc" id="L994">    ) = apkInstaller.installApkDefault(context, uri, fileName, autoDelete, onProgress, onResult)</span>
+
+<span class="nc" id="L996">    fun installApkDefault(file: File, fileName: String, autoDelete: Boolean = true,</span>
+        onProgress: (Float, String) -&gt; Unit, onResult: (Boolean, String) -&gt; Unit
+<span class="nc" id="L998">    ) = apkInstaller.installApkDefault(file, fileName, autoDelete, onProgress, onResult)</span>
+
+    /**
+     * 通过 ADB Sync 协议从被控端提取指定应用 APK 并保存至本地已授权的 SAF 目录
+     */
+    fun extractAppApk(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onProgress: (percent: Float) -&gt; Unit,
+        onResult: (success: Boolean, savedName: String, message: String) -&gt; Unit
+    ) {
+<span class="nc" id="L1010">        ApkExporter.extract(connection, context, packageName, appLabel, onProgress, onResult)</span>
+<span class="nc" id="L1011">    }</span>
+
+    @Deprecated(&quot;Use extractAppApk instead&quot;, ReplaceWith(&quot;extractAppApk(context, packageName, appLabel, onProgress, onResult)&quot;))
+    fun downloadAppApk(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onProgress: (percent: Float) -&gt; Unit,
+        onResult: (success: Boolean, savedName: String, message: String) -&gt; Unit
+<span class="nc" id="L1020">    ) = extractAppApk(context, packageName, appLabel, onProgress, onResult)</span>
+
+    /**
+     * 恢复已被卸载的系统预装应用
+     */
+    fun restoreUninstalledApp(packageName: String, onResult: (Boolean, String) -&gt; Unit) {
+<span class="nc" id="L1026">        ApkExporter.restore(connection, packageName, onResult)</span>
+<span class="nc" id="L1027">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

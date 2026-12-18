@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CompletionStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">CompletionStrings.kt</span></div><h1>CompletionStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+/** 终端补全结果与不支持输入的提示文案。 */
+<span class="fc" id="L4">internal data class CompletionStrings(</span>
+<span class="pc" id="L5">    val unsupported: String,</span>
+<span class="pc" id="L6">    val empty: String,</span>
+<span class="pc" id="L7">    val failed: String,</span>
+<span class="pc" id="L8">    val choose: String,</span>
+<span class="pc" id="L9">    val legacyMode: String</span>
+)
+
+internal object CompletionI18n {
+<span class="fc" id="L13">    val zh = CompletionStrings(</span>
+<span class="fc" id="L14">        unsupported = &quot;暂不补全包含变量或复杂运算符的输入&quot;,</span>
+<span class="fc" id="L15">        empty = &quot;没有找到补全候选&quot;,</span>
+<span class="fc" id="L16">        failed = &quot;补全查询失败&quot;,</span>
+<span class="fc" id="L17">        choose = &quot;选择补全候选&quot;,</span>
+<span class="fc" id="L18">        legacyMode = &quot;传统 Shell：输出合并，不单独报告退出码，不同步窗口大小。&quot;</span>
+    )
+<span class="fc" id="L20">    val en = CompletionStrings(</span>
+<span class="fc" id="L21">        unsupported = &quot;Completion does not expand variables or shell operators&quot;,</span>
+<span class="fc" id="L22">        empty = &quot;No completion candidates found&quot;,</span>
+<span class="fc" id="L23">        failed = &quot;Completion lookup failed&quot;,</span>
+<span class="fc" id="L24">        choose = &quot;Choose completion&quot;,</span>
+<span class="fc" id="L25">        legacyMode = &quot;Legacy shell: merged output, no separate exit status or window resizing.&quot;</span>
+    )
+}
+
+internal val Strings.completion: CompletionStrings
+<span class="fc bfc" id="L30" title="All 2 branches covered.">    get() = if (this === I18n.zh) CompletionI18n.zh else CompletionI18n.en</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProxyStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">ProxyStrings.kt</span></div><h1>ProxyStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+/** ADB 代理页面的类型化文案，通过主语言实例选择对应语言。 */
+<span class="fc" id="L4">internal data class ProxyStrings(</span>
+<span class="pc" id="L5">    val title: String,</span>
+<span class="pc" id="L6">    val enable: String,</span>
+<span class="pc" id="L7">    val description: String,</span>
+<span class="pc" id="L8">    val allowLan: String,</span>
+<span class="pc" id="L9">    val lanDescription: String,</span>
+<span class="pc" id="L10">    val warningTitle: String,</span>
+<span class="pc" id="L11">    val warningMessage: String,</span>
+<span class="pc" id="L12">    val confirmLan: String,</span>
+<span class="pc" id="L13">    val cancel: String,</span>
+<span class="pc" id="L14">    val back: String,</span>
+<span class="pc" id="L15">    val port: String,</span>
+<span class="pc" id="L16">    val portHint: String,</span>
+<span class="pc" id="L17">    val savePort: String,</span>
+<span class="pc" id="L18">    val starting: String,</span>
+<span class="fc" id="L19">    val listening: String,</span>
+<span class="fc" id="L20">    val error: String,</span>
+<span class="pc" id="L21">    val stopped: String,</span>
+<span class="pc" id="L22">    val retry: String,</span>
+<span class="pc" id="L23">    val limitations: String</span>
+)
+
+internal object ProxyI18n {
+<span class="fc" id="L27">    val zh = ProxyStrings(</span>
+<span class="fc" id="L28">        title = &quot;ADB 代理&quot;,</span>
+<span class="fc" id="L29">        enable = &quot;启用 ADB 代理&quot;,</span>
+<span class="fc" id="L30">        description = &quot;代理和局域网访问默认关闭。本机其他有网络权限的应用也可能访问代理。关闭代理不会断开应用的设备连接。&quot;,</span>
+<span class="fc" id="L31">        allowLan = &quot;允许局域网访问&quot;,</span>
+<span class="fc" id="L32">        lanDescription = &quot;开启后监听所有 IPv4 网卡。其他设备应使用本机局域网 IP 和端口连接，而不是 0.0.0.0。切换范围会断开现有代理客户端。&quot;,</span>
+<span class="fc" id="L33">        warningTitle = &quot;开启局域网 ADB 代理？&quot;,</span>
+<span class="fc" id="L34">        warningMessage = &quot;能够访问本机代理端口的设备，可能执行命令、安装应用和读写已连接设备的文件。此代理不提供额外身份验证或代理链路加密。仅在你信任且能够控制的网络中开启，勿在公共、共享或访客网络中使用，使用后及时关闭。此选项会保存，下次启用代理时继续生效。&quot;,</span>
+<span class="fc" id="L35">        confirmLan = &quot;我了解风险，开启&quot;,</span>
+<span class="fc" id="L36">        cancel = &quot;取消&quot;,</span>
+<span class="fc" id="L37">        back = &quot;返回&quot;,</span>
+<span class="fc" id="L38">        port = &quot;监听端口&quot;,</span>
+<span class="fc" id="L39">        portHint = &quot;1024–65535 · 默认 5037&quot;,</span>
+<span class="fc" id="L40">        savePort = &quot;保存端口（已启用时重启代理）&quot;,</span>
+<span class="fc" id="L41">        starting = &quot;正在启动&quot;,</span>
+<span class="fc" id="L42">        listening = &quot;正在监听 %s:%d&quot;,</span>
+<span class="fc" id="L43">        error = &quot;启动或运行失败：%s&quot;,</span>
+<span class="fc" id="L44">        stopped = &quot;未启动&quot;,</span>
+<span class="fc" id="L45">        retry = &quot;重新启动&quot;,</span>
+<span class="fc" id="L46">        limitations = &quot;仅支持部分 ADB 服务，不是完整的官方 ADB Server。退出应用后服务不保证后台运行。修改端口或关闭代理会断开现有代理客户端。&quot;</span>
+    )
+<span class="fc" id="L48">    val en = ProxyStrings(</span>
+<span class="fc" id="L49">        title = &quot;ADB proxy&quot;,</span>
+<span class="fc" id="L50">        enable = &quot;Enable ADB proxy&quot;,</span>
+<span class="fc" id="L51">        description = &quot;Proxy and LAN access are off by default. Other local apps with network permission may access the proxy. Stopping it does not disconnect the app's device connection.&quot;,</span>
+<span class="fc" id="L52">        allowLan = &quot;Allow LAN access&quot;,</span>
+<span class="fc" id="L53">        lanDescription = &quot;LAN mode listens on all IPv4 interfaces. Connect using this device's LAN IP and port, not 0.0.0.0. Changing scope disconnects proxy clients.&quot;,</span>
+<span class="fc" id="L54">        warningTitle = &quot;Enable LAN ADB proxy?&quot;,</span>
+<span class="fc" id="L55">        warningMessage = &quot;Devices able to reach this port may execute commands, install apps and access files on the connected device. The proxy provides no additional authentication or link encryption. Enable only on a trusted network you control, never on public, shared or guest networks. Disable after use. This option is saved and applies when the proxy is enabled again.&quot;,</span>
+<span class="fc" id="L56">        confirmLan = &quot;Understand and enable&quot;,</span>
+<span class="fc" id="L57">        cancel = &quot;Cancel&quot;,</span>
+<span class="fc" id="L58">        back = &quot;Back&quot;,</span>
+<span class="fc" id="L59">        port = &quot;Listening port&quot;,</span>
+<span class="fc" id="L60">        portHint = &quot;1024–65535 · Default 5037&quot;,</span>
+<span class="fc" id="L61">        savePort = &quot;Save port (restart if enabled)&quot;,</span>
+<span class="fc" id="L62">        starting = &quot;Starting&quot;,</span>
+<span class="fc" id="L63">        listening = &quot;Listening %s:%d&quot;,</span>
+<span class="fc" id="L64">        error = &quot;Proxy error: %s&quot;,</span>
+<span class="fc" id="L65">        stopped = &quot;Stopped&quot;,</span>
+<span class="fc" id="L66">        retry = &quot;Retry&quot;,</span>
+<span class="fc" id="L67">        limitations = &quot;Supports a subset of ADB services, not a full official ADB server. Background operation after leaving the app is not guaranteed. Changing the port or stopping the proxy disconnects proxy clients.&quot;</span>
+    )
+}
+
+/** 使用调用方传入的语言实例，不在页面重复读取持久化语言配置。 */
+internal val Strings.proxy: ProxyStrings
+<span class="fc bfc" id="L73" title="All 2 branches covered.">    get() = if (this === I18n.zh) ProxyI18n.zh else ProxyI18n.en</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

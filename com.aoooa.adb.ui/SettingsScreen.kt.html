@@ -1,0 +1,854 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">SettingsScreen.kt</span></div><h1>SettingsScreen.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.R
+import com.aoooa.adb.adb.AdbCrypto
+import com.aoooa.adb.ui.settings.*
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.theme.ThemeMode
+import com.aoooa.adb.ui.theme.AoooaAdbTheme
+import com.aoooa.adb.util.UpdateChecker
+import com.aoooa.adb.util.UpdateInfo
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+internal fun SettingsScreen(
+    s: Strings,
+    lang: String,
+    themeMode: ThemeMode,
+<span class="nc bnc" id="L65" title="All 2 branches missed.">    primaryColorLong: Long = 0xFF2563EBL,</span>
+    onThemeChange: (ThemeMode) -&gt; Unit,
+<span class="nc bnc" id="L67" title="All 2 branches missed.">    onPrimaryColorChange: (Long) -&gt; Unit = {},</span>
+    onLangChange: (String) -&gt; Unit,
+<span class="nc bnc" id="L69" title="All 2 branches missed.">    onShowUpdateDialog: (UpdateInfo) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L70" title="All 2 branches missed.">    onManualCheckUpdate: () -&gt; Unit = {},</span>
+<span class="nc" id="L71">    modifier: Modifier = Modifier,</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L73">    val context = LocalContext.current</span>
+<span class="nc" id="L74">    var currentSubPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SettingsSubPage.ROOT) }</span>
+
+    // 系统手势/物理返回键监听：多级页面逐级返回
+<span class="nc bnc" id="L77" title="All 2 branches missed.">    BackHandler(enabled = currentSubPage != SettingsSubPage.ROOT) {</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">        currentSubPage = when (currentSubPage) {</span>
+<span class="nc" id="L79">            SettingsSubPage.MCP_RULES, SettingsSubPage.MCP_CONFIG -&gt; SettingsSubPage.MCP</span>
+<span class="nc" id="L80">            else -&gt; SettingsSubPage.ROOT</span>
+        }
+<span class="nc" id="L82">    }</span>
+
+<span class="nc" id="L84">    var showResetConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L85">    var showCleanLogConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L86">    var showClearAllDataConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L87">    var showCustomColorDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L88">    var showExportKeyConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L89">    var showImportKeyConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L90">    var pendingImportKeyJson by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L91">    var showImportConfigConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L92">    var pendingImportConfigJson by remember { mutableStateOf(&quot;&quot;) }</span>
+
+<span class="nc" id="L94">    var logSizeText by remember { mutableStateOf(AdbManager.formatFileSize(AdbManager.getLogDirectorySize(context))) }</span>
+
+    fun refreshLogSize() {
+<span class="nc" id="L97">        logSizeText = AdbManager.formatFileSize(AdbManager.getLogDirectorySize(context))</span>
+<span class="nc" id="L98">    }</span>
+
+    // JSON 备份导出 Launcher
+<span class="nc" id="L101">    val exportBackupLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L102">        contract = ActivityResultContracts.CreateDocument(&quot;application/json&quot;)</span>
+<span class="nc" id="L103">    ) { uri: Uri? -&gt;</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L105">            try {</span>
+<span class="nc" id="L106">                val backupObj = JSONObject().apply {</span>
+<span class="nc" id="L107">                    put(&quot;version&quot;, 1)</span>
+<span class="nc" id="L108">                    put(&quot;appName&quot;, &quot;aoooa-adb&quot;)</span>
+<span class="nc" id="L109">                    put(&quot;exportTime&quot;, SimpleDateFormat(&quot;yyyy-MM-dd'T'HH:mm:ss&quot;, Locale.getDefault()).format(Date()))</span>
+<span class="nc" id="L110">                    put(&quot;preferences&quot;, JSONObject().apply {</span>
+<span class="nc" id="L111">                        put(&quot;themeMode&quot;, Prefs.themeMode)</span>
+<span class="nc" id="L112">                        put(&quot;themePrimaryColor&quot;, Prefs.themePrimaryColor)</span>
+<span class="nc" id="L113">                        put(&quot;lang&quot;, Prefs.lang)</span>
+<span class="nc" id="L114">                        put(&quot;lanScanAction&quot;, Prefs.lanScanAction)</span>
+<span class="nc" id="L115">                    })</span>
+<span class="nc" id="L116">                    val customCats = JSONArray()</span>
+<span class="nc" id="L117">                    Prefs.loadCustomCategories().forEach { customCats.put(it) }</span>
+<span class="nc" id="L118">                    put(&quot;customCategories&quot;, customCats)</span>
+
+<span class="nc" id="L120">                    val cmdsArray = JSONArray()</span>
+<span class="nc" id="L121">                    Prefs.loadCommands().forEach { cmd -&gt;</span>
+<span class="nc" id="L122">                        cmdsArray.put(JSONObject().apply {</span>
+<span class="nc" id="L123">                            put(&quot;id&quot;, cmd.id)</span>
+<span class="nc" id="L124">                            put(&quot;nameZh&quot;, cmd.nameZh)</span>
+<span class="nc" id="L125">                            put(&quot;nameEn&quot;, cmd.nameEn)</span>
+<span class="nc" id="L126">                            put(&quot;command&quot;, cmd.command)</span>
+<span class="nc" id="L127">                            put(&quot;category&quot;, cmd.category)</span>
+<span class="nc" id="L128">                            put(&quot;isBuiltin&quot;, cmd.isBuiltin)</span>
+<span class="nc" id="L129">                        })</span>
+<span class="nc" id="L130">                    }</span>
+<span class="nc" id="L131">                    put(&quot;commands&quot;, cmdsArray)</span>
+
+                    // 导出 MCP 自定义拦截规则与鉴权配置
+<span class="nc" id="L134">                    val mcpRulesArray = JSONArray()</span>
+<span class="nc" id="L135">                    com.aoooa.adb.mcp.McpRuleEngine.loadRules().forEach { rule -&gt;</span>
+<span class="nc" id="L136">                        mcpRulesArray.put(JSONObject().apply {</span>
+<span class="nc" id="L137">                            put(&quot;id&quot;, rule.id)</span>
+<span class="nc" id="L138">                            put(&quot;type&quot;, rule.type.name)</span>
+<span class="nc" id="L139">                            put(&quot;pattern&quot;, rule.pattern)</span>
+<span class="nc" id="L140">                            put(&quot;description&quot;, rule.description)</span>
+<span class="nc" id="L141">                        })</span>
+<span class="nc" id="L142">                    }</span>
+<span class="nc" id="L143">                    put(&quot;mcpRules&quot;, mcpRulesArray)</span>
+<span class="nc" id="L144">                    put(&quot;mcpAuthEnabled&quot;, Prefs.mcpAuthEnabled)</span>
+<span class="nc" id="L145">                    put(&quot;mcpAuthToken&quot;, Prefs.mcpAuthToken)</span>
+<span class="nc" id="L146">                    put(&quot;mcpPort&quot;, Prefs.mcpPort)</span>
+<span class="nc" id="L147">                }</span>
+
+<span class="nc bnc" id="L149" title="All 2 branches missed.">                context.contentResolver.openOutputStream(uri)?.use { os -&gt;</span>
+<span class="nc" id="L150">                    os.write(backupObj.toString(2).toByteArray(Charsets.UTF_8))</span>
+<span class="nc" id="L151">                }</span>
+<span class="nc" id="L152">                Toast.makeText(context, s.backupExportSuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L153">                AdbManager.log(s.backupExportSuccess + &quot; ✓&quot;)</span>
+<span class="nc" id="L154">            } catch (e: Exception) {</span>
+<span class="nc" id="L155">                Toast.makeText(context, String.format(I18n.current.toastBackupExportFailed, e.message), Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L156">                AdbManager.log(String.format(I18n.current.logBackupExportFailed, e.message))</span>
+            }
+        }
+<span class="nc" id="L159">    }</span>
+
+    // JSON 备份恢复 Launcher
+<span class="nc" id="L162">    val importBackupLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L163">        contract = ActivityResultContracts.OpenDocument()</span>
+<span class="nc" id="L164">    ) { uri: Uri? -&gt;</span>
+<span class="nc bnc" id="L165" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L166">            try {</span>
+<span class="nc bnc" id="L167" title="All 4 branches missed.">                val jsonStr = context.contentResolver.openInputStream(uri)?.use { isStream -&gt;</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                    isStream.bufferedReader().use { it.readText() }</span>
+<span class="nc" id="L169">                } ?: &quot;&quot;</span>
+
+<span class="nc" id="L171">                val obj = JSONObject(jsonStr)</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">                if (!obj.has(&quot;commands&quot;)) {</span>
+<span class="nc" id="L173">                    Toast.makeText(context, s.backupFormatError, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L174">                    AdbManager.log(s.backupFormatError)</span>
+<span class="nc" id="L175">                    return@rememberLauncherForActivityResult</span>
+                }
+<span class="nc" id="L177">                pendingImportConfigJson = jsonStr</span>
+<span class="nc" id="L178">                showImportConfigConfirm = true</span>
+<span class="nc" id="L179">            } catch (e: Exception) {</span>
+<span class="nc" id="L180">                Toast.makeText(context, String.format(I18n.current.toastBackupParseFailed, e.message), Toast.LENGTH_LONG).show()</span>
+            }
+        }
+<span class="nc" id="L183">    }</span>
+
+    // ADB 密钥导出 Launcher
+<span class="nc" id="L186">    val exportKeyLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L187">        contract = ActivityResultContracts.CreateDocument(&quot;application/json&quot;)</span>
+<span class="nc" id="L188">    ) { uri: Uri? -&gt;</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L190">            try {</span>
+<span class="nc" id="L191">                val jsonStr = AdbCrypto().exportKeyPairJson(context)</span>
+<span class="nc bnc" id="L192" title="All 6 branches missed.">                if (jsonStr.isNullOrBlank()) {</span>
+<span class="nc" id="L193">                    Toast.makeText(context, I18n.current.toastKeyFileNotFound, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L194">                    return@rememberLauncherForActivityResult</span>
+                }
+<span class="nc bnc" id="L196" title="All 2 branches missed.">                context.contentResolver.openOutputStream(uri)?.use { os -&gt;</span>
+<span class="nc" id="L197">                    os.write(jsonStr.toByteArray(Charsets.UTF_8))</span>
+<span class="nc" id="L198">                }</span>
+<span class="nc" id="L199">                Toast.makeText(context, I18n.current.toastKeyExported, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L200">                AdbManager.log(I18n.current.logKeyExported)</span>
+<span class="nc" id="L201">            } catch (e: Exception) {</span>
+<span class="nc" id="L202">                Toast.makeText(context, String.format(I18n.current.toastKeyExportFailed, e.message), Toast.LENGTH_LONG).show()</span>
+            }
+        }
+<span class="nc" id="L205">    }</span>
+
+    // ADB 密钥导入 Launcher
+<span class="nc" id="L208">    val importKeyLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L209">        contract = ActivityResultContracts.OpenDocument()</span>
+<span class="nc" id="L210">    ) { uri: Uri? -&gt;</span>
+<span class="nc bnc" id="L211" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L212">            try {</span>
+<span class="nc bnc" id="L213" title="All 4 branches missed.">                val jsonStr = context.contentResolver.openInputStream(uri)?.use { isStream -&gt;</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">                    isStream.bufferedReader().use { it.readText() }</span>
+<span class="nc" id="L215">                } ?: &quot;&quot;</span>
+<span class="nc" id="L216">                val obj = JSONObject(jsonStr)</span>
+<span class="nc bnc" id="L217" title="All 4 branches missed.">                if (!obj.has(&quot;privateKey&quot;) || !obj.has(&quot;publicKey&quot;)) {</span>
+<span class="nc" id="L218">                    Toast.makeText(context, s.backupImportKeyFailed, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L219">                    return@rememberLauncherForActivityResult</span>
+                }
+<span class="nc" id="L221">                pendingImportKeyJson = jsonStr</span>
+<span class="nc" id="L222">                showImportKeyConfirm = true</span>
+<span class="nc" id="L223">            } catch (e: Exception) {</span>
+<span class="nc" id="L224">                Toast.makeText(context, String.format(I18n.current.toastKeyParseFailed, e.message), Toast.LENGTH_LONG).show()</span>
+            }
+        }
+<span class="nc" id="L227">    }</span>
+
+<span class="nc" id="L229">    val installedVersion = remember(context) { com.aoooa.adb.util.AppVersionInfo.read(context) }</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">    val currentAppVersion = installedVersion.name ?: &quot;—&quot;</span>
+
+    // 烟花粒子列表与状态
+<span class="nc" id="L233">    val fireworkParticles = remember { mutableStateListOf&lt;FireworkParticle&gt;() }</span>
+
+<span class="nc" id="L235">    LaunchedEffect(fireworkParticles.size) {</span>
+<span class="nc bnc" id="L236" title="All 4 branches missed.">        if (fireworkParticles.isNotEmpty()) {</span>
+<span class="nc bnc" id="L237" title="All 4 branches missed.">            while (fireworkParticles.isNotEmpty()) {</span>
+<span class="nc" id="L238">                kotlinx.coroutines.delay(16)</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">                for (p in fireworkParticles) {</span>
+<span class="nc" id="L240">                    p.x += p.vx</span>
+<span class="nc" id="L241">                    p.y += p.vy</span>
+<span class="nc" id="L242">                    p.vy += 0.35f</span>
+<span class="nc" id="L243">                    p.vx *= 0.98f</span>
+<span class="nc" id="L244">                    p.alpha -= 0.018f</span>
+                }
+<span class="nc bnc" id="L246" title="All 2 branches missed.">                fireworkParticles.removeAll { it.alpha &lt;= 0f }</span>
+            }
+        }
+<span class="nc" id="L249">    }</span>
+
+    fun triggerFireworks(centerX: Float, centerY: Float) {
+<span class="nc" id="L252">        val colors = listOf(</span>
+<span class="nc" id="L253">            Color(0xFFFF3366), Color(0xFFFF9933), Color(0xFFFFEE33),</span>
+<span class="nc" id="L254">            Color(0xFF33CC66), Color(0xFF3399FF), Color(0xFF9933FF),</span>
+<span class="nc" id="L255">            Color(0xFFFF33CC), Color(0xFF00FFCC)</span>
+        )
+<span class="nc bnc" id="L257" title="All 2 branches missed.">        for (i in 0 until 80) {</span>
+<span class="nc" id="L258">            val angle = Random.nextFloat() * 2f * Math.PI.toFloat()</span>
+<span class="nc" id="L259">            val speed = Random.nextFloat() * 14f + 3f</span>
+<span class="nc" id="L260">            fireworkParticles.add(</span>
+<span class="nc" id="L261">                FireworkParticle(</span>
+<span class="nc" id="L262">                    x = centerX,</span>
+<span class="nc" id="L263">                    y = centerY,</span>
+<span class="nc" id="L264">                    vx = kotlin.math.cos(angle) * speed,</span>
+<span class="nc" id="L265">                    vy = kotlin.math.sin(angle) * speed,</span>
+<span class="nc" id="L266">                    color = colors[Random.nextInt(colors.size)],</span>
+<span class="nc" id="L267">                    size = Random.nextFloat() * 8f + 6f</span>
+                )
+            )
+        }
+<span class="nc" id="L271">    }</span>
+
+<span class="nc" id="L273">    Box(modifier = modifier.fillMaxSize()) {</span>
+<span class="nc bnc" id="L274" title="All 11 branches missed.">        when (currentSubPage) {</span>
+<span class="nc" id="L275">            SettingsSubPage.ROOT -&gt; SettingsRootPage(s = s, lang = lang, onNavigate = { currentSubPage = it })</span>
+<span class="nc" id="L276">            SettingsSubPage.DIAGNOSTICS -&gt; com.aoooa.adb.ui.settings.SettingsDiagnosticsPage(lang) { currentSubPage = SettingsSubPage.ROOT }</span>
+<span class="nc" id="L277">            SettingsSubPage.PREFERENCES -&gt; SettingsPreferencesPage(</span>
+<span class="nc" id="L278">                s = s, lang = lang, themeMode = themeMode, primaryColorLong = primaryColorLong,</span>
+<span class="nc" id="L279">                onThemeChange = onThemeChange, onPrimaryColorChange = onPrimaryColorChange,</span>
+<span class="nc" id="L280">                onLangChange = onLangChange, onNavigate = { currentSubPage = it },</span>
+<span class="nc" id="L281">                onShowCustomColor = { showCustomColorDialog = it }</span>
+            )
+<span class="nc" id="L283">            SettingsSubPage.STORAGE -&gt; SettingsStoragePage(</span>
+<span class="nc" id="L284">                s = s, context = context, logSizeText = logSizeText,</span>
+<span class="nc" id="L285">                onNavigate = { currentSubPage = it },</span>
+<span class="nc" id="L286">                onShowCleanLog = { showCleanLogConfirm = it },</span>
+<span class="nc" id="L287">                onShowClearAllData = { showClearAllDataConfirm = it },</span>
+<span class="nc" id="L288">                onRefreshStorage = { refreshLogSize() }</span>
+            )
+<span class="nc" id="L290">            SettingsSubPage.BACKUP_RESTORE -&gt; SettingsBackupRestorePage(</span>
+<span class="nc" id="L291">                s = s,</span>
+<span class="nc" id="L292">                exportBackupLauncher = exportBackupLauncher,</span>
+<span class="nc" id="L293">                importBackupLauncher = importBackupLauncher,</span>
+<span class="nc" id="L294">                onExportKey = { showExportKeyConfirm = true },</span>
+<span class="nc" id="L295">                onImportKey = { importKeyLauncher.launch(arrayOf(&quot;application/json&quot;, &quot;text/*&quot;)) },</span>
+<span class="nc" id="L296">                onNavigate = { currentSubPage = it }</span>
+            )
+<span class="nc" id="L298">            SettingsSubPage.GENERAL -&gt; SettingsGeneralPage(</span>
+<span class="nc" id="L299">                s = s, onNavigate = { currentSubPage = it },</span>
+<span class="nc" id="L300">                onShowReset = { showResetConfirm = it }</span>
+            )
+<span class="nc" id="L302">            SettingsSubPage.MCP -&gt; SettingsMcpPage(</span>
+<span class="nc" id="L303">                s = s, onNavigate = { currentSubPage = it }</span>
+            )
+<span class="nc" id="L305">            SettingsSubPage.MCP_RULES -&gt; SettingsMcpRulesPage(</span>
+<span class="nc" id="L306">                s = s, onNavigate = { currentSubPage = it }</span>
+            )
+<span class="nc" id="L308">            SettingsSubPage.MCP_CONFIG -&gt; SettingsMcpConfigPage(</span>
+<span class="nc" id="L309">                s = s, onNavigate = { currentSubPage = it }</span>
+            )
+<span class="nc" id="L311">            SettingsSubPage.ABOUT -&gt; SettingsAboutPage(</span>
+<span class="nc" id="L312">                s = s, context = context, currentAppVersion = currentAppVersion,</span>
+<span class="nc" id="L313">                currentVersionCode = installedVersion.code,</span>
+<span class="nc" id="L314">                onTriggerFireworks = ::triggerFireworks,</span>
+<span class="nc" id="L315">                onShowUpdateDialog = onShowUpdateDialog,</span>
+<span class="nc" id="L316">                onNavigate = { currentSubPage = it }</span>
+            )
+        }
+
+        // 烟花粒子覆盖绘制层
+<span class="nc bnc" id="L321" title="All 4 branches missed.">        if (fireworkParticles.isNotEmpty()) {</span>
+<span class="nc" id="L322">            Canvas(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L323">                fireworkParticles.forEach { p -&gt;</span>
+<span class="nc" id="L324">                    drawCircle(</span>
+<span class="nc" id="L325">                        color = p.color.copy(alpha = p.alpha.coerceIn(0f, 1f)),</span>
+<span class="nc" id="L326">                        radius = p.size,</span>
+<span class="nc" id="L327">                        center = Offset(p.x, p.y)</span>
+                    )
+<span class="nc" id="L329">                }</span>
+<span class="nc" id="L330">            }</span>
+        }
+<span class="nc" id="L332">    }</span>
+
+    // 自定义颜色取色弹窗
+<span class="nc bnc" id="L335" title="All 2 branches missed.">    if (showCustomColorDialog) {</span>
+<span class="nc" id="L336">        var rVal by remember { mutableFloatStateOf(Color(primaryColorLong).red * 255f) }</span>
+<span class="nc" id="L337">        var gVal by remember { mutableFloatStateOf(Color(primaryColorLong).green * 255f) }</span>
+<span class="nc" id="L338">        var bVal by remember { mutableFloatStateOf(Color(primaryColorLong).blue * 255f) }</span>
+<span class="nc" id="L339">        val previewColor = Color(rVal.toInt(), gVal.toInt(), bVal.toInt())</span>
+
+<span class="nc" id="L341">        AlertDialog(</span>
+<span class="nc" id="L342">            onDismissRequest = { showCustomColorDialog = false },</span>
+<span class="nc" id="L343">            title = { Text(s.colorCustomDialogTitle) },</span>
+<span class="nc" id="L344">            text = {</span>
+<span class="nc" id="L345">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L346">                    Box(</span>
+<span class="nc" id="L347">                        modifier = Modifier</span>
+<span class="nc" id="L348">                            .fillMaxWidth()</span>
+<span class="nc" id="L349">                            .height(50.dp)</span>
+<span class="nc" id="L350">                            .clip(RoundedCornerShape(10.dp))</span>
+<span class="nc" id="L351">                            .background(previewColor)</span>
+                    )
+<span class="nc" id="L353">                    Text(String.format(I18n.current.colorRedLabel, rVal.toInt()), fontSize = 12.sp)</span>
+<span class="nc" id="L354">                    Slider(</span>
+<span class="nc" id="L355">                        value = rVal,</span>
+<span class="nc" id="L356">                        onValueChange = { rVal = it },</span>
+<span class="nc" id="L357">                        valueRange = 0f..255f</span>
+                    )
+<span class="nc" id="L359">                    Text(String.format(I18n.current.colorGreenLabel, gVal.toInt()), fontSize = 12.sp)</span>
+<span class="nc" id="L360">                    Slider(</span>
+<span class="nc" id="L361">                        value = gVal,</span>
+<span class="nc" id="L362">                        onValueChange = { gVal = it },</span>
+<span class="nc" id="L363">                        valueRange = 0f..255f</span>
+                    )
+<span class="nc" id="L365">                    Text(String.format(I18n.current.colorBlueLabel, bVal.toInt()), fontSize = 12.sp)</span>
+<span class="nc" id="L366">                    Slider(</span>
+<span class="nc" id="L367">                        value = bVal,</span>
+<span class="nc" id="L368">                        onValueChange = { bVal = it },</span>
+<span class="nc" id="L369">                        valueRange = 0f..255f</span>
+                    )
+<span class="nc" id="L371">                }</span>
+            },
+<span class="nc" id="L373">            confirmButton = {</span>
+<span class="nc" id="L374">                Button(onClick = {</span>
+<span class="nc" id="L375">                    val finalLong = (0xFFL shl 24) or (rVal.toLong() shl 16) or (gVal.toLong() shl 8) or bVal.toLong()</span>
+<span class="nc" id="L376">                    onPrimaryColorChange(finalLong)</span>
+<span class="nc" id="L377">                    showCustomColorDialog = false</span>
+<span class="nc" id="L378">                }) {</span>
+<span class="nc" id="L379">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L382">            dismissButton = {</span>
+<span class="nc" id="L383">                OutlinedButton(onClick = { showCustomColorDialog = false }) {</span>
+<span class="nc" id="L384">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 清理日志二次确认弹窗
+<span class="nc bnc" id="L391" title="All 2 branches missed.">    if (showCleanLogConfirm) {</span>
+<span class="nc" id="L392">        AlertDialog(</span>
+<span class="nc" id="L393">            onDismissRequest = { showCleanLogConfirm = false },</span>
+<span class="nc" id="L394">            title = { Text(s.logCleanBtn) },</span>
+<span class="nc" id="L395">            text = { Text(s.logCleanSectionDesc) },</span>
+<span class="nc" id="L396">            confirmButton = {</span>
+<span class="nc" id="L397">                Button(</span>
+<span class="nc" id="L398">                    onClick = {</span>
+<span class="nc" id="L399">                        AdbManager.clearLocalLogs(context)</span>
+<span class="nc" id="L400">                        showCleanLogConfirm = false</span>
+<span class="nc" id="L401">                        refreshLogSize()</span>
+<span class="nc" id="L402">                        Toast.makeText(context, s.logCleanSuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L403">                        AdbManager.log(s.logCleanSuccess + &quot; ✓&quot;)</span>
+<span class="nc" id="L404">                    }</span>
+<span class="nc" id="L405">                ) {</span>
+<span class="nc" id="L406">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L409">            dismissButton = {</span>
+<span class="nc" id="L410">                OutlinedButton(onClick = { showCleanLogConfirm = false }) {</span>
+<span class="nc" id="L411">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 恢复出厂设置二次确认弹窗
+<span class="nc bnc" id="L418" title="All 2 branches missed.">    if (showResetConfirm) {</span>
+<span class="nc" id="L419">        AlertDialog(</span>
+<span class="nc" id="L420">            onDismissRequest = { showResetConfirm = false },</span>
+<span class="nc" id="L421">            title = { Text(s.cmdRestoreDefault) },</span>
+<span class="nc" id="L422">            text = { Text(s.cmdRestoreDefaultConfirm) },</span>
+<span class="nc" id="L423">            confirmButton = {</span>
+<span class="nc" id="L424">                Button(</span>
+<span class="nc" id="L425">                    onClick = {</span>
+<span class="nc" id="L426">                        Prefs.resetDefaultCommands()</span>
+<span class="nc" id="L427">                        showResetConfirm = false</span>
+<span class="nc" id="L428">                        Toast.makeText(context, s.cmdRestoreDefault, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L429">                        AdbManager.log(s.cmdRestoreDefault + &quot; ✓&quot;)</span>
+<span class="nc" id="L430">                    }</span>
+<span class="nc" id="L431">                ) {</span>
+<span class="nc" id="L432">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L435">            dismissButton = {</span>
+<span class="nc" id="L436">                OutlinedButton(onClick = { showResetConfirm = false }) {</span>
+<span class="nc" id="L437">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 清除应用全部数据高危二次确认弹窗（红色警告）
+<span class="nc bnc" id="L444" title="All 2 branches missed.">    if (showClearAllDataConfirm) {</span>
+<span class="nc" id="L445">        AlertDialog(</span>
+<span class="nc" id="L446">            onDismissRequest = { showClearAllDataConfirm = false },</span>
+<span class="nc" id="L447">            title = { Text(s.storageClearAllDataBtn, color = MaterialTheme.colorScheme.error) },</span>
+<span class="nc" id="L448">            text = { ScrollableDialogText(s.storageClearAllDataWarning) },</span>
+<span class="nc" id="L449">            confirmButton = {</span>
+<span class="nc" id="L450">                Button(</span>
+<span class="nc" id="L451">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),</span>
+<span class="nc" id="L452">                    onClick = {</span>
+<span class="nc" id="L453">                        showClearAllDataConfirm = false</span>
+<span class="nc" id="L454">                        try {</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">                            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager</span>
+<span class="nc bnc" id="L456" title="All 2 branches missed.">                            am?.clearApplicationUserData()</span>
+<span class="nc" id="L457">                        } catch (e: Exception) {</span>
+<span class="nc" id="L458">                            Toast.makeText(context, String.format(I18n.current.toastClearFailed, e.message), Toast.LENGTH_LONG).show()</span>
+                        }
+<span class="nc" id="L460">                    }</span>
+<span class="nc" id="L461">                ) {</span>
+<span class="nc" id="L462">                    Text(s.storageClearAllDataConfirmBtn)</span>
+                }
+            },
+<span class="nc" id="L465">            dismissButton = {</span>
+<span class="nc" id="L466">                OutlinedButton(onClick = { showClearAllDataConfirm = false }) {</span>
+<span class="nc" id="L467">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 导出 ADB 密钥安全二次确认弹窗
+<span class="nc bnc" id="L474" title="All 2 branches missed.">    if (showExportKeyConfirm) {</span>
+<span class="nc" id="L475">        AlertDialog(</span>
+<span class="nc" id="L476">            onDismissRequest = { showExportKeyConfirm = false },</span>
+<span class="nc" id="L477">            title = { Text(s.backupExportKeyConfirmTitle) },</span>
+<span class="nc" id="L478">            text = { Text(s.backupExportKeyConfirmMsg) },</span>
+<span class="nc" id="L479">            confirmButton = {</span>
+<span class="nc" id="L480">                Button(</span>
+<span class="nc" id="L481">                    onClick = {</span>
+<span class="nc" id="L482">                        showExportKeyConfirm = false</span>
+<span class="nc" id="L483">                        val ts = SimpleDateFormat(&quot;yyyyMMdd_HHmm&quot;, Locale.getDefault()).format(Date())</span>
+<span class="nc" id="L484">                        exportKeyLauncher.launch(&quot;aoooa_adbkey_$ts.json&quot;)</span>
+<span class="nc" id="L485">                    }</span>
+<span class="nc" id="L486">                ) {</span>
+<span class="nc" id="L487">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L490">            dismissButton = {</span>
+<span class="nc" id="L491">                OutlinedButton(onClick = { showExportKeyConfirm = false }) {</span>
+<span class="nc" id="L492">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 导入 ADB 密钥覆盖二次确认弹窗
+<span class="nc bnc" id="L499" title="All 2 branches missed.">    if (showImportKeyConfirm) {</span>
+<span class="nc" id="L500">        AlertDialog(</span>
+<span class="nc" id="L501">            onDismissRequest = { showImportKeyConfirm = false },</span>
+<span class="nc" id="L502">            title = { Text(s.backupImportKeyConfirmTitle) },</span>
+<span class="nc" id="L503">            text = { Text(s.backupImportKeyConfirmMsg) },</span>
+<span class="nc" id="L504">            confirmButton = {</span>
+<span class="nc" id="L505">                Button(</span>
+<span class="nc" id="L506">                    onClick = {</span>
+<span class="nc" id="L507">                        showImportKeyConfirm = false</span>
+<span class="nc" id="L508">                        val success = AdbCrypto().importKeyPairJson(context, pendingImportKeyJson)</span>
+<span class="nc bnc" id="L509" title="All 2 branches missed.">                        if (success) {</span>
+<span class="nc" id="L510">                            Toast.makeText(context, s.backupImportKeySuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L511">                            AdbManager.log(s.backupImportKeySuccess + &quot; ✓&quot;)</span>
+                        } else {
+<span class="nc" id="L513">                            Toast.makeText(context, s.backupImportKeyFailed, Toast.LENGTH_LONG).show()</span>
+                        }
+<span class="nc" id="L515">                    }</span>
+<span class="nc" id="L516">                ) {</span>
+<span class="nc" id="L517">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L520">            dismissButton = {</span>
+<span class="nc" id="L521">                OutlinedButton(onClick = { showImportKeyConfirm = false }) {</span>
+<span class="nc" id="L522">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 导入配置覆盖二次确认弹窗
+<span class="nc bnc" id="L529" title="All 2 branches missed.">    if (showImportConfigConfirm) {</span>
+<span class="nc" id="L530">        AlertDialog(</span>
+<span class="nc" id="L531">            onDismissRequest = { showImportConfigConfirm = false },</span>
+<span class="nc" id="L532">            title = { Text(s.importBackupBtn) },</span>
+<span class="nc" id="L533">            text = { Text(s.backupImportConfigConfirmMsg) },</span>
+<span class="nc" id="L534">            confirmButton = {</span>
+<span class="nc" id="L535">                Button(</span>
+<span class="nc" id="L536">                    onClick = {</span>
+<span class="nc" id="L537">                        showImportConfigConfirm = false</span>
+<span class="nc" id="L538">                        try {</span>
+<span class="nc" id="L539">                            val obj = JSONObject(pendingImportConfigJson)</span>
+<span class="nc bnc" id="L540" title="All 2 branches missed.">                            if (obj.has(&quot;preferences&quot;)) {</span>
+<span class="nc" id="L541">                                val prefObj = obj.getJSONObject(&quot;preferences&quot;)</span>
+<span class="nc bnc" id="L542" title="All 2 branches missed.">                                if (prefObj.has(&quot;themeMode&quot;)) {</span>
+<span class="nc" id="L543">                                    val tm = ThemeMode.fromId(prefObj.getInt(&quot;themeMode&quot;))</span>
+<span class="nc" id="L544">                                    onThemeChange(tm)</span>
+                                }
+<span class="nc bnc" id="L546" title="All 2 branches missed.">                                if (prefObj.has(&quot;themePrimaryColor&quot;)) {</span>
+<span class="nc" id="L547">                                    val col = prefObj.getLong(&quot;themePrimaryColor&quot;)</span>
+<span class="nc" id="L548">                                    onPrimaryColorChange(col)</span>
+                                }
+<span class="nc bnc" id="L550" title="All 2 branches missed.">                                if (prefObj.has(&quot;lang&quot;)) {</span>
+<span class="nc" id="L551">                                    val l = prefObj.getString(&quot;lang&quot;)</span>
+<span class="nc" id="L552">                                    onLangChange(l)</span>
+                                }
+<span class="nc bnc" id="L554" title="All 2 branches missed.">                                if (prefObj.has(&quot;lanScanAction&quot;)) {</span>
+<span class="nc" id="L555">                                    Prefs.lanScanAction = prefObj.getInt(&quot;lanScanAction&quot;)</span>
+                                }
+                            }
+<span class="nc bnc" id="L558" title="All 2 branches missed.">                            if (obj.has(&quot;customCategories&quot;)) {</span>
+<span class="nc" id="L559">                                val catArr = obj.getJSONArray(&quot;customCategories&quot;)</span>
+<span class="nc" id="L560">                                val cats = mutableListOf&lt;String&gt;()</span>
+<span class="nc bnc" id="L561" title="All 2 branches missed.">                                for (i in 0 until catArr.length()) {</span>
+<span class="nc" id="L562">                                    cats.add(catArr.getString(i))</span>
+                                }
+<span class="nc" id="L564">                                Prefs.saveCustomCategories(cats)</span>
+                            }
+<span class="nc bnc" id="L566" title="All 2 branches missed.">                            if (obj.has(&quot;commands&quot;)) {</span>
+<span class="nc" id="L567">                                val cmdsArr = obj.getJSONArray(&quot;commands&quot;)</span>
+<span class="nc" id="L568">                                val cmds = mutableListOf&lt;com.aoooa.adb.model.CommandItem&gt;()</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">                                for (i in 0 until cmdsArr.length()) {</span>
+<span class="nc" id="L570">                                    val cObj = cmdsArr.getJSONObject(i)</span>
+<span class="nc" id="L571">                                    cmds.add(</span>
+<span class="nc" id="L572">                                        com.aoooa.adb.model.CommandItem(</span>
+<span class="nc" id="L573">                                            id = cObj.optString(&quot;id&quot;, java.util.UUID.randomUUID().toString()),</span>
+<span class="nc" id="L574">                                            nameZh = cObj.optString(&quot;nameZh&quot;, &quot;&quot;),</span>
+<span class="nc" id="L575">                                            nameEn = cObj.optString(&quot;nameEn&quot;, &quot;&quot;),</span>
+<span class="nc" id="L576">                                            command = cObj.optString(&quot;command&quot;, &quot;&quot;),</span>
+<span class="nc" id="L577">                                            category = cObj.optString(&quot;category&quot;, &quot;custom&quot;),</span>
+<span class="nc" id="L578">                                            isBuiltin = cObj.optBoolean(&quot;isBuiltin&quot;, false)</span>
+                                        )
+                                    )
+                                }
+<span class="nc" id="L582">                                Prefs.saveCommands(cmds)</span>
+                            }
+<span class="nc bnc" id="L584" title="All 2 branches missed.">                            if (obj.has(&quot;mcpRules&quot;)) {</span>
+<span class="nc" id="L585">                                val rulesArr = obj.getJSONArray(&quot;mcpRules&quot;)</span>
+<span class="nc" id="L586">                                val rulesList = mutableListOf&lt;com.aoooa.adb.mcp.McpRule&gt;()</span>
+<span class="nc bnc" id="L587" title="All 2 branches missed.">                                for (i in 0 until rulesArr.length()) {</span>
+<span class="nc" id="L588">                                    val rObj = rulesArr.getJSONObject(i)</span>
+<span class="nc" id="L589">                                    val typeStr = rObj.optString(&quot;type&quot;, com.aoooa.adb.mcp.McpRuleType.VERB.name)</span>
+<span class="nc bnc" id="L590" title="All 2 branches missed.">                                    val rType = runCatching { com.aoooa.adb.mcp.McpRuleType.valueOf(typeStr) }.getOrDefault(com.aoooa.adb.mcp.McpRuleType.VERB)</span>
+<span class="nc" id="L591">                                    rulesList.add(</span>
+<span class="nc" id="L592">                                        com.aoooa.adb.mcp.McpRule(</span>
+<span class="nc" id="L593">                                            id = rObj.optString(&quot;id&quot;, java.util.UUID.randomUUID().toString()),</span>
+<span class="nc" id="L594">                                            type = rType,</span>
+<span class="nc" id="L595">                                            pattern = rObj.optString(&quot;pattern&quot;, &quot;&quot;),</span>
+<span class="nc" id="L596">                                            description = rObj.optString(&quot;description&quot;, &quot;&quot;)</span>
+                                        )
+                                    )
+                                }
+<span class="nc" id="L600">                                com.aoooa.adb.mcp.McpRuleEngine.saveRules(rulesList)</span>
+                            }
+<span class="nc bnc" id="L602" title="All 2 branches missed.">                            if (obj.has(&quot;mcpAuthEnabled&quot;)) {</span>
+<span class="nc" id="L603">                                Prefs.mcpAuthEnabled = obj.getBoolean(&quot;mcpAuthEnabled&quot;)</span>
+                            }
+<span class="nc bnc" id="L605" title="All 2 branches missed.">                            if (obj.has(&quot;mcpAuthToken&quot;)) {</span>
+<span class="nc" id="L606">                                val tok = obj.getString(&quot;mcpAuthToken&quot;)</span>
+<span class="nc bnc" id="L607" title="All 4 branches missed.">                                if (tok.isNotBlank()) {</span>
+<span class="nc" id="L608">                                    Prefs.mcpAuthToken = tok</span>
+                                }
+                            }
+<span class="nc bnc" id="L611" title="All 2 branches missed.">                            if (obj.has(&quot;mcpPort&quot;)) {</span>
+<span class="nc" id="L612">                                val p = obj.getInt(&quot;mcpPort&quot;)</span>
+<span class="nc bnc" id="L613" title="All 6 branches missed.">                                if (p in 1024..65535) {</span>
+<span class="nc" id="L614">                                    Prefs.mcpPort = p</span>
+                                }
+                            }
+<span class="nc" id="L617">                            Toast.makeText(context, s.backupImportSuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L618">                            AdbManager.log(s.backupImportSuccess + &quot; ✓&quot;)</span>
+<span class="nc" id="L619">                        } catch (e: Exception) {</span>
+<span class="nc" id="L620">                            Toast.makeText(context, String.format(I18n.current.toastImportConfigFailed, e.message), Toast.LENGTH_LONG).show()</span>
+                        }
+<span class="nc" id="L622">                    }</span>
+<span class="nc" id="L623">                ) {</span>
+<span class="nc" id="L624">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L627">            dismissButton = {</span>
+<span class="nc" id="L628">                OutlinedButton(onClick = { showImportConfigConfirm = false }) {</span>
+<span class="nc" id="L629">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+}
+
+/**
+ * 设置页分支视图：SettingsAboutPage
+ */
+@Composable
+internal fun SettingsAboutPage(
+    s: Strings,
+    context: Context,
+    currentAppVersion: String,
+    currentVersionCode: Long?,
+    onTriggerFireworks: (Float, Float) -&gt; Unit,
+<span class="nc" id="L646">    onShowUpdateDialog: (UpdateInfo) -&gt; Unit = {},</span>
+    onNavigate: (SettingsSubPage) -&gt; Unit,
+<span class="nc bnc" id="L648" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L649">    var iconOffsetX by remember { mutableFloatStateOf(0f) }</span>
+<span class="nc" id="L650">    var iconOffsetY by remember { mutableFloatStateOf(0f) }</span>
+<span class="nc" id="L651">    var checkingStatus by remember { mutableStateOf&lt;String?&gt;(null) }</span>
+<span class="nc" id="L652">    var remoteVerDisplay by remember { mutableStateOf(UpdateChecker.latestRemoteVersion) }</span>
+
+<span class="nc" id="L654">    Column(modifier = Modifier.fillMaxSize()) {</span>
+        // 顶部返回导航栏
+<span class="nc" id="L656">        Row(</span>
+<span class="nc" id="L657">            modifier = Modifier</span>
+<span class="nc" id="L658">                .fillMaxWidth()</span>
+<span class="nc" id="L659">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L660">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+<span class="nc bnc" id="L662" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
+<span class="nc" id="L663">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+            }
+<span class="nc" id="L665">            Text(</span>
+<span class="nc" id="L666">                text = s.settingsAbout,</span>
+<span class="nc" id="L667">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L668">                fontWeight = FontWeight.Bold</span>
+            )
+<span class="nc" id="L670">        }</span>
+
+<span class="nc" id="L672">        Box(</span>
+<span class="nc" id="L673">            modifier = Modifier</span>
+<span class="nc" id="L674">                .fillMaxSize()</span>
+<span class="nc" id="L675">                .padding(24.dp),</span>
+<span class="nc" id="L676">            contentAlignment = Alignment.Center</span>
+        ) {
+<span class="nc" id="L678">            Column(</span>
+<span class="nc" id="L679">                horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L680">                verticalArrangement = Arrangement.Center,</span>
+<span class="nc" id="L681">                modifier = Modifier.fillMaxWidth()</span>
+            ) {
+                // 1. App 图标（彩蛋一：支持屏幕任意拖动）
+<span class="nc" id="L684">                Box(</span>
+<span class="nc" id="L685">                    modifier = Modifier</span>
+<span class="nc" id="L686">                        .offset { IntOffset(iconOffsetX.roundToInt(), iconOffsetY.roundToInt()) }</span>
+<span class="nc bnc" id="L687" title="All 3 branches missed.">                        .pointerInput(Unit) {</span>
+<span class="nc bnc" id="L688" title="All 2 branches missed.">                            detectDragGestures { change, dragAmount -&gt;</span>
+<span class="nc" id="L689">                                change.consume()</span>
+<span class="nc" id="L690">                                iconOffsetX += dragAmount.x</span>
+<span class="nc" id="L691">                                iconOffsetY += dragAmount.y</span>
+<span class="nc" id="L692">                            }</span>
+<span class="nc" id="L693">                        }</span>
+                ) {
+<span class="nc" id="L695">                    Card(</span>
+<span class="nc" id="L696">                        shape = RoundedCornerShape(22.dp),</span>
+<span class="nc" id="L697">                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)</span>
+<span class="nc" id="L698">                    ) {</span>
+<span class="nc" id="L699">                        Image(</span>
+<span class="nc" id="L700">                            painter = painterResource(R.drawable.ic_launcher),</span>
+<span class="nc" id="L701">                            contentDescription = &quot;App Icon&quot;,</span>
+<span class="nc" id="L702">                            modifier = Modifier</span>
+<span class="nc" id="L703">                                .size(92.dp)</span>
+<span class="nc" id="L704">                                .clip(RoundedCornerShape(22.dp))</span>
+                        )
+                    }
+<span class="nc" id="L707">                }</span>
+
+<span class="nc" id="L709">                Spacer(Modifier.height(18.dp))</span>
+
+                // 2. 应用名称（彩蛋二：长按名称绽放烟花）
+<span class="nc" id="L712">                Box(</span>
+<span class="nc bnc" id="L713" title="All 5 branches missed.">                    modifier = Modifier.pointerInput(Unit) {</span>
+<span class="nc bnc" id="L714" title="All 2 branches missed.">                        detectTapGestures(</span>
+                            onLongPress = { offset -&gt;
+<span class="nc" id="L716">                                onTriggerFireworks(offset.x + 300f, offset.y + 450f)</span>
+<span class="nc" id="L717">                            }</span>
+                        )
+<span class="nc" id="L719">                    }</span>
+                ) {
+<span class="nc" id="L721">                    Text(</span>
+<span class="nc" id="L722">                        text = s.appName,</span>
+<span class="nc" id="L723">                        style = MaterialTheme.typography.headlineMedium,</span>
+<span class="nc" id="L724">                        fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L725">                        color = MaterialTheme.colorScheme.onSurface</span>
+                    )
+<span class="nc" id="L727">                }</span>
+
+<span class="nc" id="L729">                Spacer(Modifier.height(14.dp))</span>
+
+                // 3. 当前版本号
+<span class="nc" id="L732">                Surface(</span>
+<span class="nc" id="L733">                    shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L734">                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)</span>
+<span class="nc" id="L735">                ) {</span>
+<span class="nc" id="L736">                    Text(</span>
+<span class="nc bnc" id="L737" title="All 4 branches missed.">                        text = &quot;${s.aboutCurrentVersion}: v$currentAppVersion (${currentVersionCode?.toString() ?: &quot;—&quot;})&quot;,</span>
+<span class="nc" id="L738">                        style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L739">                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)</span>
+                    )
+                }
+
+<span class="nc" id="L743">                Spacer(Modifier.height(8.dp))</span>
+
+                // 4. 检测到的远端版本
+<span class="nc bnc" id="L746" title="All 4 branches missed.">                val displayRemote = remoteVerDisplay?.let { &quot;v$it&quot; } ?: s.aboutStatusNotChecked</span>
+<span class="nc" id="L747">                Text(</span>
+<span class="nc" id="L748">                    text = &quot;${s.aboutRemoteVersion}: $displayRemote&quot;,</span>
+<span class="nc" id="L749">                    style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L750">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                )
+
+<span class="nc" id="L753">                Spacer(Modifier.height(8.dp))</span>
+
+                // 5. 是否为最新版状态展示
+<span class="nc" id="L756">                val statusText = when {</span>
+<span class="nc bnc" id="L757" title="All 2 branches missed.">                    checkingStatus != null -&gt; checkingStatus!!</span>
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                    remoteVerDisplay == null -&gt; s.aboutStatusNotChecked</span>
+<span class="nc bnc" id="L759" title="All 2 branches missed.">                    remoteVerDisplay == currentAppVersion -&gt; s.aboutStatusLatest</span>
+<span class="nc" id="L760">                    else -&gt; s.aboutStatusNewVersion</span>
+                }
+
+<span class="nc" id="L763">                Surface(</span>
+<span class="nc" id="L764">                    shape = RoundedCornerShape(12.dp),</span>
+<span class="nc bnc" id="L765" title="All 2 branches missed.">                    color = if (statusText == s.aboutStatusLatest) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer</span>
+<span class="nc" id="L766">                ) {</span>
+<span class="nc" id="L767">                    Text(</span>
+<span class="nc bnc" id="L768" title="All 2 branches missed.">                        text = statusText + if (statusText == s.aboutStatusLatest) &quot; ✓&quot; else &quot;&quot;,</span>
+<span class="nc" id="L769">                        style = MaterialTheme.typography.labelMedium,</span>
+<span class="nc" id="L770">                        fontWeight = FontWeight.Bold,</span>
+<span class="nc bnc" id="L771" title="All 2 branches missed.">                        color = if (statusText == s.aboutStatusLatest) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,</span>
+<span class="nc" id="L772">                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)</span>
+                    )
+                }
+
+<span class="nc" id="L776">                Spacer(Modifier.height(28.dp))</span>
+
+                // 6. 最下方居中：检查更新大按钮
+<span class="nc" id="L779">                Button(</span>
+<span class="nc bnc" id="L780" title="All 4 branches missed.">                    onClick = {</span>
+<span class="nc" id="L781">                        checkingStatus = s.aboutStatusChecking</span>
+<span class="nc" id="L782">                        UpdateChecker.checkUpdate(context, currentAppVersion) { info, latest, err -&gt;</span>
+<span class="nc bnc" id="L783" title="All 2 branches missed.">                            if (info != null) {</span>
+<span class="nc" id="L784">                                remoteVerDisplay = info.versionName</span>
+<span class="nc" id="L785">                                checkingStatus = s.aboutStatusNewVersion</span>
+<span class="nc" id="L786">                                onShowUpdateDialog(info)</span>
+<span class="nc bnc" id="L787" title="All 2 branches missed.">                            } else if (latest) {</span>
+<span class="nc bnc" id="L788" title="All 2 branches missed.">                                remoteVerDisplay = UpdateChecker.latestRemoteVersion ?: currentAppVersion</span>
+<span class="nc" id="L789">                                checkingStatus = s.aboutStatusLatest</span>
+                            } else {
+<span class="nc bnc" id="L791" title="All 2 branches missed.">                                checkingStatus = err ?: I18n.current.statusCheckError</span>
+                            }
+<span class="nc" id="L793">                        }</span>
+<span class="nc" id="L794">                    },</span>
+<span class="nc" id="L795">                    modifier = Modifier</span>
+<span class="nc" id="L796">                        .fillMaxWidth(0.68f)</span>
+<span class="nc" id="L797">                        .height(46.dp),</span>
+<span class="nc" id="L798">                    shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L799">                ) {</span>
+<span class="nc" id="L800">                    Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L801">                    Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L802">                    Text(s.checkUpdate, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)</span>
+                }
+
+<span class="nc" id="L805">                Spacer(Modifier.height(12.dp))</span>
+
+                // 7. 前往 GitHub 仓库
+<span class="nc" id="L808">                OutlinedButton(</span>
+<span class="nc" id="L809">                    onClick = {</span>
+<span class="nc" id="L810">                        try {</span>
+<span class="nc" id="L811">                            val intent = android.content.Intent(</span>
+<span class="nc" id="L812">                                android.content.Intent.ACTION_VIEW,</span>
+<span class="nc" id="L813">                                android.net.Uri.parse(&quot;https://github.com/aoooa101/aoooa-adb-android&quot;)</span>
+                            )
+<span class="nc" id="L815">                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L816">                            context.startActivity(intent)</span>
+<span class="nc" id="L817">                        } catch (e: Exception) {</span>
+<span class="nc" id="L818">                            AdbManager.log(String.format(I18n.current.logOpenLinkFailed, e.message))</span>
+                        }
+<span class="nc" id="L820">                    },</span>
+<span class="nc" id="L821">                    modifier = Modifier.fillMaxWidth(0.68f),</span>
+<span class="nc" id="L822">                    shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L823">                ) {</span>
+<span class="nc" id="L824">                    Text(s.aboutGoToRepo, fontSize = 13.sp)</span>
+                }
+
+<span class="nc" id="L827">                Spacer(Modifier.height(12.dp))</span>
+
+<span class="nc" id="L829">                OutlinedButton(</span>
+<span class="nc" id="L830">                    onClick = {</span>
+<span class="nc" id="L831">                        try {</span>
+<span class="nc bnc" id="L832" title="All 2 branches missed.">                            val helpFile = if (Prefs.lang == &quot;zh&quot;) &quot;help.md&quot; else &quot;help_en.md&quot;</span>
+<span class="nc" id="L833">                            val intent = android.content.Intent(</span>
+<span class="nc" id="L834">                                android.content.Intent.ACTION_VIEW,</span>
+<span class="nc" id="L835">                                android.net.Uri.parse(&quot;https://github.com/aoooa101/aoooa-adb-android/blob/main/docs/$helpFile&quot;)</span>
+                            )
+<span class="nc" id="L837">                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L838">                            context.startActivity(intent)</span>
+<span class="nc" id="L839">                        } catch (e: Exception) {</span>
+<span class="nc" id="L840">                            AdbManager.log(String.format(I18n.current.logOpenLinkFailed, e.message))</span>
+                        }
+<span class="nc" id="L842">                    },</span>
+<span class="nc" id="L843">                    modifier = Modifier.fillMaxWidth(0.68f),</span>
+<span class="nc" id="L844">                    shape = RoundedCornerShape(12.dp)</span>
+<span class="nc" id="L845">                ) {</span>
+<span class="nc" id="L846">                    Text(s.aboutHelpDocs, fontSize = 13.sp)</span>
+                }
+<span class="nc" id="L848">            }</span>
+<span class="nc" id="L849">        }</span>
+<span class="nc" id="L850">    }</span>
+}
+
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

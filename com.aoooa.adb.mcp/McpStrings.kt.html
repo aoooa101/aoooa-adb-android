@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpStrings.kt</span></div><h1>McpStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import com.aoooa.adb.Prefs
+
+/**
+ * MCP (Model Context Protocol) 独立多语言文案管理：
+ * 1. 负责工具描述、参数说明、错误提示与规则模式的国际化展示；
+ * 2. 动态读取当前应用语言设置 (Prefs.appLanguage)；
+ * 3. 独立于 UI 界面文案系统，维持模块解耦与单一职责。
+ */
+object McpStrings {
+
+    private val isEn: Boolean
+<span class="fc bfc" id="L14" title="All 2 branches covered.">        get() = Prefs.lang != &quot;zh&quot;</span>
+
+    val shellToolDesc: String
+<span class="fc bfc" id="L17" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L18">            &quot;Execute non-interactive ADB shell commands on the connected Android device. Call list_security_rules prior to execution to inspect command restrictions.&quot;</span>
+        } else {
+<span class="fc" id="L20">            &quot;在已连接的 Android 设备上执行非交互式 Shell 命令，支持系统管理、状态查询与日志过滤。执行前可调用 list_security_rules 查询拦截规则。&quot;</span>
+<span class="fc" id="L21">        }</span>
+
+    val shellParamCommand: String
+<span class="fc bfc" id="L24" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L25">            &quot;The shell command statement to execute (e.g. 'dumpsys battery' or 'logcat -d -t 100')&quot;</span>
+        } else {
+<span class="fc" id="L27">            &quot;需要执行的 Shell 命令语句 (如 'dumpsys battery' 或 'logcat -d -t 100')&quot;</span>
+<span class="fc" id="L28">        }</span>
+
+    val shellParamPage: String
+<span class="fc bfc" id="L31" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L32">            &quot;Target page index to fetch when previous output was truncated into pages (default 1)&quot;</span>
+        } else {
+<span class="fc" id="L34">            &quot;当上一次输出触发截断分页时，传入目标页码读取后续内容 (默认 1)&quot;</span>
+<span class="fc" id="L35">        }</span>
+
+    val rulesToolDesc: String
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L39">            &quot;Retrieve active security interception rules as JSON containing match mode (VERB/EXACT), target pattern, and reason, helping AI proactively avoid prohibited operations.&quot;</span>
+        } else {
+<span class="fc" id="L41">            &quot;获取当前服务端配置的安全拦截规则列表，返回包含模式（动词/精准）、拦截目标及附加原因的 JSON 数据，用于提前规避被禁用的高危命令。&quot;</span>
+<span class="fc" id="L42">        }</span>
+
+    val ruleModeVerb: String
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L46">            &quot;Verb match (intercepts if primary command verb matches after chained expansion)&quot;</span>
+        } else {
+<span class="fc" id="L48">            &quot;动词拦截 (串联命令拆解后，执行动词匹配即拦截)&quot;</span>
+<span class="fc" id="L49">        }</span>
+
+    val ruleModeExact: String
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L53">            &quot;Exact match (intercepts if trimmed command string matches exactly)&quot;</span>
+        } else {
+<span class="fc" id="L55">            &quot;精准拦截 (整条命令去除首尾空格后完全匹配即拦截)&quot;</span>
+<span class="fc" id="L56">        }</span>
+
+    val rulesMsgEmpty: String
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L60">            &quot;No security rules configured; all legitimate shell commands are permitted.&quot;</span>
+        } else {
+<span class="fc" id="L62">            &quot;当前未配置任何拦截规则，所有合法 Shell 命令均可执行。&quot;</span>
+<span class="fc" id="L63">        }</span>
+
+    val rulesMsgActive: String
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L67">            &quot;Active security rules successfully retrieved.&quot;</span>
+        } else {
+<span class="fc" id="L69">            &quot;成功获取当前生效的安全拦截规则列表。&quot;</span>
+<span class="fc" id="L70">        }</span>
+
+    fun shellBlocked(reason: String): String {
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        return if (isEn) {</span>
+<span class="fc" id="L74">            &quot;[Security Blocked] Command blocked by security rule engine.\nReason: $reason&quot;</span>
+        } else {
+<span class="fc" id="L76">            &quot;[安全拦截] 命令已被安全规则引擎拦截。\n附加说明: $reason&quot;</span>
+        }
+    }
+
+    val shellNoDevice: String
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L82">            &quot;[Error] ADB device not connected or unauthorized. Please connect on the app home screen.&quot;</span>
+        } else {
+<span class="fc" id="L84">            &quot;[错误] ADB 设备未连接或未授权，请先在 App 首页建立连接。&quot;</span>
+<span class="fc" id="L85">        }</span>
+
+    val shellEmptyCmd: String
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L89">            &quot;[Error] Command cannot be empty.&quot;</span>
+        } else {
+<span class="fc" id="L91">            &quot;[错误] 命令不能为空。&quot;</span>
+<span class="fc" id="L92">        }</span>
+
+    val shellCacheExpired: String
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        get() = if (isEn) {</span>
+<span class="fc" id="L96">            &quot;[Notice] Page cache has expired or been released. Please re-run the command.&quot;</span>
+        } else {
+<span class="fc" id="L98">            &quot;[提示] 翻页缓存已过期或已释放，请重新执行该命令。&quot;</span>
+<span class="fc" id="L99">        }</span>
+
+    fun shellUnknownTool(name: String): String {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        return if (isEn) &quot;Unknown tool: $name&quot; else &quot;未知工具: $name&quot;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

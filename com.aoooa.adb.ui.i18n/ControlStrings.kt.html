@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ControlStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">ControlStrings.kt</span></div><h1>ControlStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+<span class="fc" id="L3">internal data class ControlStrings(</span>
+<span class="fc" id="L4">    val volumeUp: String,</span>
+<span class="fc" id="L5">    val volumeDown: String,</span>
+<span class="fc" id="L6">    val expandTools: String,</span>
+<span class="fc" id="L7">    val collapseTools: String,</span>
+<span class="fc" id="L8">    val videoClosed: String,</span>
+<span class="fc" id="L9">    val controlClosed: String,</span>
+<span class="fc" id="L10">    val controlSendFailed: String,</span>
+<span class="fc" id="L11">    val startFailed: String,</span>
+<span class="fc" id="L12">    val serverPushFailed: String,</span>
+<span class="pc" id="L13">    val audioFailed: String,</span>
+<span class="fc" id="L14">    val unknownError: String</span>
+) {
+    /** 将内部错误码映射为用户提示，不输出原始异常内容。 */
+<span class="fc bfc" id="L17" title="All 6 branches covered.">    fun errorMessage(code: String): String = when (code) {</span>
+<span class="fc" id="L18">        &quot;video_closed&quot; -&gt; videoClosed</span>
+<span class="fc" id="L19">        &quot;control_closed&quot; -&gt; controlClosed</span>
+<span class="fc" id="L20">        &quot;control_send_failed&quot; -&gt; controlSendFailed</span>
+<span class="fc" id="L21">        &quot;start_failed&quot;, &quot;open_control_failed&quot;, &quot;server_asset_empty&quot; -&gt; startFailed</span>
+<span class="fc" id="L22">        &quot;push_server_failed&quot; -&gt; serverPushFailed</span>
+<span class="fc" id="L23">        else -&gt; unknownError</span>
+<span class="fc" id="L24">    }</span>
+}
+
+<span class="fc" id="L27">private val controlZh = ControlStrings(</span>
+<span class="fc" id="L28">    volumeUp = &quot;被控设备音量加&quot;,</span>
+<span class="fc" id="L29">    volumeDown = &quot;被控设备音量减&quot;,</span>
+<span class="fc" id="L30">    expandTools = &quot;展开投屏工具&quot;,</span>
+<span class="fc" id="L31">    collapseTools = &quot;收起投屏工具&quot;,</span>
+<span class="fc" id="L32">    videoClosed = &quot;视频连接已断开，请重新连接投屏&quot;,</span>
+<span class="fc" id="L33">    controlClosed = &quot;控制连接已断开，请重新连接投屏&quot;,</span>
+<span class="fc" id="L34">    controlSendFailed = &quot;控制指令发送失败，请重新连接投屏&quot;,</span>
+<span class="fc" id="L35">    startFailed = &quot;投屏启动失败，请查看详细日志后重试&quot;,</span>
+<span class="fc" id="L36">    serverPushFailed = &quot;投屏服务传输失败，请检查设备连接后重试&quot;,</span>
+<span class="fc" id="L37">    audioFailed = &quot;音频传输或播放异常，请查看详细日志&quot;,</span>
+<span class="fc" id="L38">    unknownError = &quot;投屏发生异常，请查看详细日志&quot;</span>
+)
+
+<span class="fc" id="L41">private val controlEn = ControlStrings(</span>
+<span class="fc" id="L42">    volumeUp = &quot;Remote volume up&quot;,</span>
+<span class="fc" id="L43">    volumeDown = &quot;Remote volume down&quot;,</span>
+<span class="fc" id="L44">    expandTools = &quot;Expand mirroring tools&quot;,</span>
+<span class="fc" id="L45">    collapseTools = &quot;Collapse mirroring tools&quot;,</span>
+<span class="fc" id="L46">    videoClosed = &quot;Video connection closed. Reconnect screen mirroring.&quot;,</span>
+<span class="fc" id="L47">    controlClosed = &quot;Control connection closed. Reconnect screen mirroring.&quot;,</span>
+<span class="fc" id="L48">    controlSendFailed = &quot;Failed to send control input. Reconnect screen mirroring.&quot;,</span>
+<span class="fc" id="L49">    startFailed = &quot;Failed to start screen mirroring. Check the detailed log and retry.&quot;,</span>
+<span class="fc" id="L50">    serverPushFailed = &quot;Failed to transfer the mirroring server. Check the device connection and retry.&quot;,</span>
+<span class="fc" id="L51">    audioFailed = &quot;Audio transmission or playback failed. Check the detailed log.&quot;,</span>
+<span class="fc" id="L52">    unknownError = &quot;Screen mirroring encountered an error. Check the detailed log.&quot;</span>
+)
+
+/** 连接状态复用已有文案，其余投屏错误使用功能文案映射。 */
+<span class="pc bpc" id="L56" title="3 of 10 branches missed.">internal fun Strings.controlErrorMessage(code: String): String = when (code) {</span>
+<span class="fc" id="L57">    &quot;fastboot&quot; -&gt; controlStatusFastboot</span>
+<span class="fc" id="L58">    &quot;disconnected&quot;, &quot;no_connection&quot; -&gt; controlStatusDisconnected</span>
+<span class="fc" id="L59">    else -&gt; control.errorMessage(code)</span>
+<span class="fc" id="L60">}</span>
+
+internal val Strings.control: ControlStrings
+<span class="fc bfc" id="L63" title="All 2 branches covered.">    get() = if (this === I18n.zh) controlZh else controlEn</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

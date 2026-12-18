@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpHttpSessions.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpHttpSessions.kt</span></div><h1>McpHttpSessions.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import java.util.UUID
+
+/** HTTP 会话独立于 TCP 连接；分页内容仍由 McpOutputCache 按 60 秒回收。 */
+<span class="fc" id="L6">internal class McpHttpSessions(</span>
+<span class="fc" id="L7">    private val limit: Int = 64,</span>
+<span class="fc" id="L8">    private val clock: () -&gt; Long = { System.nanoTime() / 1_000_000L }</span>
+<span class="fc" id="L9">) {</span>
+<span class="fc" id="L10">    class Entry(val version: String, var lastUse: Long) {</span>
+<span class="fc" id="L11">        val id = UUID.randomUUID().toString()</span>
+<span class="fc" id="L12">        val pages = McpOutputCache()</span>
+    }
+
+<span class="fc" id="L15">    private val entries = mutableMapOf&lt;String, Entry&gt;()</span>
+    private fun expire(now: Long) {
+<span class="fc" id="L17">        val it = entries.values.iterator()</span>
+<span class="fc bfc" id="L18" title="All 2 branches covered.">        while (it.hasNext()) {</span>
+<span class="fc" id="L19">            val entry = it.next()</span>
+<span class="fc bfc" id="L20" title="All 2 branches covered.">            if (now - entry.lastUse &gt;= 1_800_000L) {</span>
+<span class="fc" id="L21">                it.remove()</span>
+<span class="fc" id="L22">                entry.pages.close()</span>
+            }
+        }
+<span class="fc" id="L25">    }</span>
+
+    @Synchronized fun open(version: String): Entry? {
+<span class="fc" id="L28">        val now = clock()</span>
+<span class="fc" id="L29">        expire(now)</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (entries.size &gt;= limit) return null</span>
+<span class="fc" id="L31">        return Entry(version, now).also { entries[it.id] = it }</span>
+    }
+
+    @Synchronized fun lookup(id: String): Entry? {
+<span class="fc" id="L35">        val now = clock()</span>
+<span class="fc" id="L36">        expire(now)</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">        return entries[id]?.also { it.lastUse = now }</span>
+    }
+
+    @Synchronized fun remove(id: String): Boolean {
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        val entry = entries.remove(id) ?: return false</span>
+<span class="fc" id="L42">        entry.pages.close()</span>
+<span class="fc" id="L43">        return true</span>
+    }
+
+    @Synchronized fun clear() {
+<span class="fc" id="L47">        entries.values.forEach { it.pages.close() }</span>
+<span class="fc" id="L48">        entries.clear()</span>
+<span class="fc" id="L49">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

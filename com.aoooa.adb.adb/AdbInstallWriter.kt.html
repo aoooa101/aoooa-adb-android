@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbInstallWriter.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbInstallWriter.kt</span></div><h1>AdbInstallWriter.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import com.aoooa.adb.adb.protocol.InstallCommands
+import com.aoooa.adb.ui.i18n.I18n
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
+/** 在独立 ADB 流中发送 APK 并读取 install-write 结果。 */
+internal fun AdbConnection.writeInstallSession(
+    input: InputStream,
+    fileSize: Long,
+    sessionId: Int,
+    compatible: Boolean,
+    progress: (Float) -&gt; Unit
+): String {
+<span class="fc" id="L17">    val output = AdbServiceOutput()</span>
+<span class="fc" id="L18">    val id = openRawStream(InstallCommands.write(fileSize, sessionId),</span>
+<span class="fc" id="L19">        onBytes = { output.offer(it) }, onClosed = { output.finish() }, autoAcknowledge = false)</span>
+<span class="pc bpc" id="L20" title="1 of 2 branches missed.">    if (id == 0) return I18n.current.installWriteChannelFailed</span>
+<span class="fc" id="L21">    try {</span>
+<span class="pc bpc" id="L22" title="1 of 2 branches missed.">        if (!awaitRawStreamReady(id, 6000L)) return I18n.current.installWriteChannelFailed</span>
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">        val buffer = ByteArray(rawChunkSize(if (compatible) 8192 else 32768))</span>
+<span class="fc" id="L24">        var sent = 0L</span>
+<span class="fc" id="L25">        while (true) {</span>
+<span class="fc" id="L26">            val count = input.read(buffer)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">            if (count &lt; 0) break</span>
+<span class="pc bpc" id="L28" title="1 of 2 branches missed.">            if (count == 0) throw java.io.IOException(&quot;APK reader made no progress&quot;)</span>
+<span class="pc bpc" id="L29" title="1 of 2 branches missed.">            check(writeRawStreamAwait(id, buffer.copyOf(count))) { &quot;ADB install stream write failed&quot; }</span>
+<span class="fc" id="L30">            sent += count</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">            if (compatible) Thread.sleep(10)</span>
+<span class="fc" id="L32">            progress(sent.toFloat() / fileSize.toFloat())</span>
+        }
+<span class="pc bpc" id="L34" title="2 of 4 branches missed.">        check(sent == fileSize) { &quot;APK size changed while reading&quot; }</span>
+<span class="fc" id="L35">        val bytes = ByteArrayOutputStream()</span>
+<span class="fc" id="L36">        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)</span>
+<span class="pc bpc" id="L37" title="1 of 2 branches missed.">        while (System.nanoTime() &lt; deadline) {</span>
+<span class="fc" id="L38">            val data = output.poll(200)</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            if (data != null) {</span>
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">                check(bytes.size().toLong() + data.size &lt;= 1024 * 1024) { &quot;Install response too large&quot; }</span>
+<span class="fc" id="L41">                bytes.write(data)</span>
+<span class="fc" id="L42">                acknowledgeRawStream(id)</span>
+            }
+<span class="fc bfc" id="L44" title="All 2 branches covered.">            if (output.isFinished()) {</span>
+<span class="fc" id="L45">                return String(bytes.toByteArray(), Charsets.UTF_8).trim()</span>
+            }
+        }
+<span class="nc" id="L48">        onDebugLog(&quot;[Install] write result timeout localId=$id&quot;)</span>
+<span class="nc" id="L49">        return I18n.current.installRemoteClosedEarly</span>
+<span class="nc" id="L50">    } catch (error: InterruptedException) {</span>
+<span class="nc" id="L51">        Thread.currentThread().interrupt()</span>
+<span class="nc" id="L52">        throw error</span>
+    } finally {
+<span class="pc" id="L54">        closeRawStream(id)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,673 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LogManager.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.log</a> &gt; <span class="el_source">LogManager.kt</span></div><h1>LogManager.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.log
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.shizuku.ShizukuManager
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+enum class LogSource {
+<span class="fc" id="L17">    FULL_DEVICE,    // 完整设备日志</span>
+<span class="fc" id="L18">    TARGET_APPS     // 仅指定应用日志</span>
+}
+
+enum class FilterMode {
+<span class="fc" id="L22">    NONE,           // 不按应用过滤</span>
+<span class="fc" id="L23">    WHITELIST,      // 白名单模式（只抓取指定应用）</span>
+<span class="fc" id="L24">    BLACKLIST       // 黑名单模式（排除指定应用）</span>
+}
+
+/** 日志缓冲选择（对应 logcat -b，官方默认仅 main+system+crash，radio/events 需显式请求） */
+<span class="pc" id="L28">enum class LogBufferMode(val prefValue: Int, val arg: String?, val labelZh: String) {</span>
+<span class="fc" id="L29">    DEFAULT(0, &quot;main,system,crash,events,radio&quot;, &quot;默认+事件+无线 (main/system/crash/events/radio)&quot;),</span>
+<span class="fc" id="L30">    ALL(1, &quot;all&quot;, &quot;全部缓冲 (-b all)&quot;),</span>
+<span class="fc" id="L31">    MAIN(2, &quot;main&quot;, &quot;仅 main&quot;),</span>
+<span class="fc" id="L32">    SYSTEM(3, &quot;system&quot;, &quot;仅 system&quot;),</span>
+<span class="fc" id="L33">    CRASH(4, &quot;crash&quot;, &quot;仅 crash&quot;),</span>
+<span class="fc" id="L34">    EVENTS(5, &quot;events&quot;, &quot;仅 events&quot;);</span>
+
+    companion object {
+<span class="pc bpc" id="L37" title="2 of 4 branches missed.">        fun fromPref(v: Int): LogBufferMode = entries.firstOrNull { it.prefValue == v } ?: DEFAULT</span>
+    }
+}
+
+/** 日志语义类型（用于快筛与高亮） */
+/** 显示侧类型快筛 */
+<span class="pc" id="L43">enum class LogTypeFilter(val prefValue: Int, val labelZh: String) {</span>
+<span class="fc" id="L44">    ALL(0, &quot;全部&quot;),</span>
+<span class="fc" id="L45">    ERRORS(1, &quot;仅错误&quot;),</span>
+<span class="fc" id="L46">    CRASH_STACK(2, &quot;崩溃/堆栈&quot;),</span>
+<span class="fc" id="L47">    ANR(3, &quot;ANR&quot;),</span>
+<span class="fc" id="L48">    SYSTEM(4, &quot;系统&quot;);</span>
+
+    companion object {
+<span class="pc bpc" id="L51" title="2 of 4 branches missed.">        fun fromPref(v: Int): LogTypeFilter = entries.firstOrNull { it.prefValue == v } ?: ALL</span>
+    }
+}
+
+<span class="fc" id="L55">data class LogLine(</span>
+<span class="fc" id="L56">    val id: String = UUID.randomUUID().toString(),</span>
+<span class="fc" id="L57">    val raw: String,</span>
+<span class="fc" id="L58">    val time: String = &quot;&quot;,</span>
+<span class="fc" id="L59">    val pid: String = &quot;&quot;,</span>
+<span class="fc" id="L60">    val tid: String = &quot;&quot;,</span>
+<span class="fc" id="L61">    val level: String = &quot;V&quot;,</span>
+<span class="fc" id="L62">    val tag: String = &quot;&quot;,</span>
+<span class="fc" id="L63">    val message: String = &quot;&quot;,</span>
+<span class="fc" id="L64">    val kind: LogKind = LogKind.NORMAL</span>
+<span class="fc" id="L65">)</span>
+
+<span class="nc" id="L67">data class InstalledAppItem(</span>
+<span class="nc" id="L68">    val packageName: String,</span>
+<span class="nc" id="L69">    val label: String</span>
+)
+
+object LogManager {
+<span class="fc" id="L73">    private val mainHandler = Handler(Looper.getMainLooper())</span>
+
+    /** 抓取状态与参数 */
+<span class="fc" id="L76">    val isCapturing = mutableStateOf(false)</span>
+<span class="pc" id="L77">    val logSource = mutableStateOf(LogSource.FULL_DEVICE)</span>
+<span class="pc" id="L78">    val filterMode = mutableStateOf(FilterMode.NONE)</span>
+<span class="pc" id="L79">    val bufferMode = mutableStateOf(LogBufferMode.DEFAULT)</span>
+<span class="pc" id="L80">    val includeHistory = mutableStateOf(true)</span>
+<span class="pc" id="L81">    val historyLines = mutableStateOf(500)</span>
+<span class="pc" id="L82">    val minLevel = mutableStateOf(0) // 0=V .. 5=F（抓取侧入库最低门槛）</span>
+<span class="pc" id="L83">    val maxBufferLines = mutableStateOf(8000)</span>
+
+    /** 显示侧过滤器：级别多选掩码 bit0=V..bit5=F */
+<span class="fc" id="L86">    val enabledLevelsMask = mutableStateOf(0b111111)</span>
+<span class="fc" id="L87">    val typeFilter = mutableStateOf(LogTypeFilter.ALL)</span>
+<span class="fc" id="L88">    val tagInclude = mutableStateOf(&quot;&quot;)</span>
+<span class="fc" id="L89">    val tagExclude = mutableStateOf(&quot;&quot;)</span>
+<span class="fc" id="L90">    val keywordInclude = mutableStateOf(&quot;&quot;)</span>
+<span class="fc" id="L91">    val keywordExclude = mutableStateOf(&quot;&quot;)</span>
+<span class="fc" id="L92">    val useRegex = mutableStateOf(false)</span>
+<span class="fc" id="L93">    val highlightSpecial = mutableStateOf(true)</span>
+
+    /** 白名单与黑名单（互斥） */
+<span class="pc" id="L96">    val whitelist = mutableStateListOf&lt;String&gt;()</span>
+<span class="pc" id="L97">    val blacklist = mutableStateListOf&lt;String&gt;()</span>
+
+    /** 搜索框关键词（显示侧快速搜索） */
+<span class="fc" id="L100">    val searchQuery = mutableStateOf(&quot;&quot;)</span>
+
+    /** 界面日志缓冲列表（上限由 maxBufferLines 控制） */
+<span class="fc" id="L103">    val logLines = mutableStateListOf&lt;LogLine&gt;()</span>
+
+    /** 统计：接收行数 / 过滤丢弃 / 环缓冲淘汰 */
+<span class="fc" id="L106">    val receivedCount = mutableStateOf(0L)</span>
+<span class="fc" id="L107">    val filteredDropCount = mutableStateOf(0L)</span>
+<span class="fc" id="L108">    val ringDropCount = mutableStateOf(0L)</span>
+
+    /** 动态缓存：PID -&gt; 主包名 / 主包名 -&gt; PID集合 */
+<span class="fc" id="L111">    private val pidToPackage = ConcurrentHashMap&lt;String, String&gt;()</span>
+<span class="fc" id="L112">    private val packageToPids = ConcurrentHashMap&lt;String, MutableSet&lt;String&gt;&gt;()</span>
+
+    /** 抓取会话 ID 计数器（消除多线程停止与重开竞态） */
+<span class="fc" id="L115">    private val sessionCounter = AtomicInteger(0)</span>
+
+    /** ADB 流跨包半截行残留缓冲（会话内） */
+<span class="fc" id="L118">    private val lineCarry = StringBuilder()</span>
+<span class="fc" id="L119">    private val lineCarryLock = Any()</span>
+
+    @Volatile
+    private var activeStream: AutoCloseable? = null
+
+    @Volatile
+    private var pidRefreshRunnable: Runnable? = null
+
+<span class="fc" id="L127">    private val PID_REFRESH_INTERVAL_MS = 8000L</span>
+
+    /** 列表裁剪时，超过该溢出量改用整体重建，避免逐条移除造成大量复制。 */
+    private const val TRIM_REBUILD_THRESHOLD = 32
+
+    /** ps 输出列分隔符（预编译，避免逐行构造 Regex）。 */
+<span class="fc" id="L133">    private val PS_COLUMN_SPLIT = Regex(&quot;\\s+&quot;)</span>
+
+    // logcat -v time：09-06 12:34:56.789 D/Tag( 1234): message
+<span class="fc" id="L136">    private val levelRank = mapOf(</span>
+<span class="fc" id="L137">        &quot;V&quot; to 0, &quot;D&quot; to 1, &quot;I&quot; to 2, &quot;W&quot; to 3, &quot;E&quot; to 4, &quot;F&quot; to 5, &quot;A&quot; to 5</span>
+    )
+
+    /**
+     * 初始化：从持久化 Prefs 恢复日志来源、过滤模式与黑白名单
+     */
+    fun init() {
+<span class="fc" id="L144">        try {</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">            logSource.value = if (com.aoooa.adb.Prefs.logSource == 1) LogSource.TARGET_APPS else LogSource.FULL_DEVICE</span>
+<span class="pc bpc" id="L146" title="2 of 3 branches missed.">            filterMode.value = when (com.aoooa.adb.Prefs.logFilterMode) {</span>
+<span class="nc" id="L147">                1 -&gt; FilterMode.WHITELIST</span>
+<span class="nc" id="L148">                2 -&gt; FilterMode.BLACKLIST</span>
+<span class="fc" id="L149">                else -&gt; FilterMode.NONE</span>
+            }
+<span class="fc" id="L151">            bufferMode.value = LogBufferMode.fromPref(com.aoooa.adb.Prefs.logBufferMode)</span>
+<span class="fc" id="L152">            includeHistory.value = com.aoooa.adb.Prefs.logIncludeHistory</span>
+<span class="fc" id="L153">            historyLines.value = com.aoooa.adb.Prefs.logHistoryLines</span>
+<span class="fc" id="L154">            minLevel.value = com.aoooa.adb.Prefs.logMinLevel</span>
+<span class="fc" id="L155">            maxBufferLines.value = com.aoooa.adb.Prefs.logMaxBufferLines</span>
+<span class="fc" id="L156">            enabledLevelsMask.value = com.aoooa.adb.Prefs.logEnabledLevelsMask</span>
+<span class="fc" id="L157">            typeFilter.value = LogTypeFilter.fromPref(com.aoooa.adb.Prefs.logTypeFilter)</span>
+<span class="fc" id="L158">            tagInclude.value = com.aoooa.adb.Prefs.logTagInclude</span>
+<span class="fc" id="L159">            tagExclude.value = com.aoooa.adb.Prefs.logTagExclude</span>
+<span class="fc" id="L160">            keywordInclude.value = com.aoooa.adb.Prefs.logKeywordInclude</span>
+<span class="fc" id="L161">            keywordExclude.value = com.aoooa.adb.Prefs.logKeywordExclude</span>
+<span class="fc" id="L162">            useRegex.value = com.aoooa.adb.Prefs.logUseRegex</span>
+<span class="fc" id="L163">            highlightSpecial.value = com.aoooa.adb.Prefs.logHighlightSpecial</span>
+<span class="fc" id="L164">            whitelist.clear()</span>
+<span class="fc" id="L165">            whitelist.addAll(com.aoooa.adb.Prefs.loadLogWhitelist())</span>
+<span class="fc" id="L166">            blacklist.clear()</span>
+<span class="fc" id="L167">            blacklist.addAll(com.aoooa.adb.Prefs.loadLogBlacklist())</span>
+<span class="nc" id="L168">        } catch (e: Exception) {</span>
+<span class="nc" id="L169">            AdbManager.debugLog(&quot;[LogManager] 恢复日志持久化配置异常: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L171">    }</span>
+
+    /**
+     * 保存当前日志来源、过滤模式与黑白名单到持久化 Prefs
+     */
+    fun saveSettings() {
+<span class="nc" id="L177">        try {</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">            com.aoooa.adb.Prefs.logSource = if (logSource.value == LogSource.TARGET_APPS) 1 else 0</span>
+<span class="nc bnc" id="L179" title="All 3 branches missed.">            com.aoooa.adb.Prefs.logFilterMode = when (filterMode.value) {</span>
+<span class="nc" id="L180">                FilterMode.WHITELIST -&gt; 1</span>
+<span class="nc" id="L181">                FilterMode.BLACKLIST -&gt; 2</span>
+<span class="nc" id="L182">                else -&gt; 0</span>
+            }
+<span class="nc" id="L184">            com.aoooa.adb.Prefs.logBufferMode = bufferMode.value.prefValue</span>
+<span class="nc" id="L185">            com.aoooa.adb.Prefs.logIncludeHistory = includeHistory.value</span>
+<span class="nc" id="L186">            com.aoooa.adb.Prefs.logHistoryLines = historyLines.value</span>
+<span class="nc" id="L187">            com.aoooa.adb.Prefs.logMinLevel = minLevel.value</span>
+<span class="nc" id="L188">            com.aoooa.adb.Prefs.logMaxBufferLines = maxBufferLines.value</span>
+<span class="nc" id="L189">            com.aoooa.adb.Prefs.logEnabledLevelsMask = enabledLevelsMask.value</span>
+<span class="nc" id="L190">            com.aoooa.adb.Prefs.logTypeFilter = typeFilter.value.prefValue</span>
+<span class="nc" id="L191">            com.aoooa.adb.Prefs.logTagInclude = tagInclude.value</span>
+<span class="nc" id="L192">            com.aoooa.adb.Prefs.logTagExclude = tagExclude.value</span>
+<span class="nc" id="L193">            com.aoooa.adb.Prefs.logKeywordInclude = keywordInclude.value</span>
+<span class="nc" id="L194">            com.aoooa.adb.Prefs.logKeywordExclude = keywordExclude.value</span>
+<span class="nc" id="L195">            com.aoooa.adb.Prefs.logUseRegex = useRegex.value</span>
+<span class="nc" id="L196">            com.aoooa.adb.Prefs.logHighlightSpecial = highlightSpecial.value</span>
+<span class="nc" id="L197">            com.aoooa.adb.Prefs.saveLogWhitelist(whitelist.toList())</span>
+<span class="nc" id="L198">            com.aoooa.adb.Prefs.saveLogBlacklist(blacklist.toList())</span>
+<span class="nc" id="L199">        } catch (e: Exception) {</span>
+<span class="nc" id="L200">            AdbManager.debugLog(&quot;[LogManager] 保存日志持久化配置异常: ${e.message}&quot;)</span>
+        }
+<span class="nc" id="L202">    }</span>
+
+    fun isLevelEnabled(level: String): Boolean {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        val rank = levelRank[level.uppercase()] ?: return true</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        return (enabledLevelsMask.value and (1 shl rank)) != 0</span>
+    }
+
+    fun toggleLevel(rank: Int) {
+<span class="nc bnc" id="L210" title="All 6 branches missed.">        if (rank !in 0..5) return</span>
+<span class="nc" id="L211">        val bit = 1 shl rank</span>
+<span class="nc" id="L212">        val next = enabledLevelsMask.value xor bit</span>
+        // 至少保留一个级别
+<span class="nc bnc" id="L214" title="All 2 branches missed.">        enabledLevelsMask.value = if (next == 0) bit else next</span>
+<span class="nc" id="L215">        saveSettings()</span>
+<span class="nc" id="L216">    }</span>
+
+    fun applyQuickPreset(preset: String) {
+<span class="nc bnc" id="L219" title="All 6 branches missed.">        when (preset) {</span>
+            &quot;all&quot; -&gt; {
+<span class="nc" id="L221">                enabledLevelsMask.value = 0b111111</span>
+<span class="nc" id="L222">                minLevel.value = 0</span>
+<span class="nc" id="L223">                typeFilter.value = LogTypeFilter.ALL</span>
+<span class="nc" id="L224">                tagInclude.value = &quot;&quot;</span>
+<span class="nc" id="L225">                tagExclude.value = &quot;&quot;</span>
+<span class="nc" id="L226">                keywordInclude.value = &quot;&quot;</span>
+<span class="nc" id="L227">                keywordExclude.value = &quot;&quot;</span>
+<span class="nc" id="L228">                useRegex.value = false</span>
+<span class="nc" id="L229">                searchQuery.value = &quot;&quot;</span>
+            }
+            &quot;errors&quot; -&gt; {
+<span class="nc" id="L232">                enabledLevelsMask.value = 0b111000 // W/E/F</span>
+<span class="nc" id="L233">                typeFilter.value = LogTypeFilter.ERRORS</span>
+<span class="nc" id="L234">                minLevel.value = 3</span>
+            }
+            &quot;crash&quot; -&gt; {
+<span class="nc" id="L237">                enabledLevelsMask.value = 0b110000 // E/F</span>
+<span class="nc" id="L238">                typeFilter.value = LogTypeFilter.CRASH_STACK</span>
+<span class="nc" id="L239">                minLevel.value = 4</span>
+<span class="nc" id="L240">                tagInclude.value = &quot;AndroidRuntime,DEBUG,libc,crash_dump&quot;</span>
+<span class="nc" id="L241">                keywordInclude.value = &quot;FATAL EXCEPTION|Caused by:|^\\s*at |Process:&quot;</span>
+<span class="nc" id="L242">                useRegex.value = true</span>
+            }
+            &quot;anr&quot; -&gt; {
+<span class="nc" id="L245">                enabledLevelsMask.value = 0b111000</span>
+<span class="nc" id="L246">                typeFilter.value = LogTypeFilter.ANR</span>
+<span class="nc" id="L247">                keywordInclude.value = &quot;ANR in|Input dispatching timed out|Application Not Responding&quot;</span>
+<span class="nc" id="L248">                useRegex.value = true</span>
+            }
+            &quot;system&quot; -&gt; {
+<span class="nc" id="L251">                typeFilter.value = LogTypeFilter.SYSTEM</span>
+<span class="nc" id="L252">                tagInclude.value = &quot;ActivityManager,WindowManager,PackageManager,ActivityTaskManager,SystemServer,zygote,Zygote&quot;</span>
+<span class="nc" id="L253">                useRegex.value = false</span>
+            }
+        }
+<span class="nc" id="L256">        saveSettings()</span>
+<span class="nc" id="L257">    }</span>
+
+    /**
+     * 切换过滤模式（保证白名单与黑名单严格互斥并持久化）
+     */
+    fun setFilterMode(mode: FilterMode) {
+<span class="nc" id="L263">        filterMode.value = mode</span>
+<span class="nc" id="L264">        saveSettings()</span>
+<span class="nc" id="L265">    }</span>
+
+    fun addWhitelistPackage(pkg: String) {
+<span class="nc" id="L268">        val clean = pkg.trim()</span>
+<span class="nc bnc" id="L269" title="All 6 branches missed.">        if (clean.isNotBlank() &amp;&amp; !whitelist.contains(clean)) {</span>
+<span class="nc" id="L270">            whitelist.add(clean)</span>
+<span class="nc" id="L271">            saveSettings()</span>
+        }
+<span class="nc" id="L273">    }</span>
+
+    fun removeWhitelistPackage(pkg: String) {
+<span class="nc bnc" id="L276" title="All 2 branches missed.">        if (whitelist.remove(pkg)) {</span>
+<span class="nc" id="L277">            saveSettings()</span>
+        }
+<span class="nc" id="L279">    }</span>
+
+    fun addBlacklistPackage(pkg: String) {
+<span class="nc" id="L282">        val clean = pkg.trim()</span>
+<span class="nc bnc" id="L283" title="All 6 branches missed.">        if (clean.isNotBlank() &amp;&amp; !blacklist.contains(clean)) {</span>
+<span class="nc" id="L284">            blacklist.add(clean)</span>
+<span class="nc" id="L285">            saveSettings()</span>
+        }
+<span class="nc" id="L287">    }</span>
+
+    fun removeBlacklistPackage(pkg: String) {
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        if (blacklist.remove(pkg)) {</span>
+<span class="nc" id="L291">            saveSettings()</span>
+        }
+<span class="nc" id="L293">    }</span>
+
+    fun clearLogs() {
+<span class="fc" id="L296">        mainHandler.post {</span>
+<span class="fc" id="L297">            logLines.clear()</span>
+<span class="fc" id="L298">            ringDropCount.value = 0L</span>
+<span class="fc" id="L299">        }</span>
+<span class="fc" id="L300">    }</span>
+
+    fun resetCounters() {
+<span class="nc" id="L303">        receivedCount.value = 0L</span>
+<span class="nc" id="L304">        filteredDropCount.value = 0L</span>
+<span class="nc" id="L305">        ringDropCount.value = 0L</span>
+<span class="nc" id="L306">    }</span>
+
+    /**
+     * 构建 logcat 参数：优先 threadtime + 可选缓冲 + 可选历史
+     */
+    fun buildLogcatArgs(): String {
+<span class="nc" id="L312">        val parts = mutableListOf&lt;String&gt;()</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">        bufferMode.value.arg?.let {</span>
+<span class="nc" id="L314">            parts.add(&quot;-b&quot;)</span>
+<span class="nc" id="L315">            parts.add(it)</span>
+        }
+<span class="nc" id="L317">        parts.add(&quot;-v&quot;)</span>
+<span class="nc" id="L318">        parts.add(&quot;threadtime&quot;)</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">        if (includeHistory.value) {</span>
+<span class="nc" id="L320">            val n = historyLines.value.coerceIn(50, 5000)</span>
+<span class="nc" id="L321">            parts.add(&quot;-T&quot;)</span>
+<span class="nc" id="L322">            parts.add(n.toString())</span>
+        }
+        // 最小级别交给本地过滤，便于与包名/搜索规则联动
+<span class="nc" id="L325">        return parts.joinToString(&quot; &quot;)</span>
+    }
+
+    private fun startPidRefreshLoop(session: Int) {
+<span class="nc" id="L329">        stopPidRefreshLoop()</span>
+<span class="nc" id="L330">        val runnable = object : Runnable {</span>
+            override fun run() {
+<span class="nc bnc" id="L332" title="All 4 branches missed.">                if (sessionCounter.get() != session || !isCapturing.value) return</span>
+<span class="nc" id="L333">                refreshProcessMap()</span>
+<span class="nc" id="L334">                mainHandler.postDelayed(this, PID_REFRESH_INTERVAL_MS)</span>
+<span class="nc" id="L335">            }</span>
+        }
+<span class="nc" id="L337">        pidRefreshRunnable = runnable</span>
+<span class="nc" id="L338">        mainHandler.postDelayed(runnable, PID_REFRESH_INTERVAL_MS)</span>
+<span class="nc" id="L339">    }</span>
+
+    private fun stopPidRefreshLoop() {
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">        pidRefreshRunnable?.let { mainHandler.removeCallbacks(it) }</span>
+<span class="fc" id="L343">        pidRefreshRunnable = null</span>
+<span class="fc" id="L344">    }</span>
+
+    private fun classifyLogKind(level: String, tag: String, message: String, raw: String): LogKind =
+<span class="nc" id="L347">        LogParser.classify(level, tag, message, raw)</span>
+
+<span class="nc" id="L349">    private fun parseLogLine(line: String): LogLine = LogParser.parse(line)</span>
+
+<span class="fc" id="L351">    fun matchesDisplayFilters(item: LogLine): Boolean = LogDisplayFilter.matches(</span>
+<span class="fc" id="L352">        item, isLevelEnabled(item.level), typeFilter.value, useRegex.value,</span>
+<span class="fc" id="L353">        tagInclude.value, tagExclude.value, keywordInclude.value, keywordExclude.value, searchQuery.value</span>
+<span class="fc" id="L354">    )</span>
+
+    /**
+     * 处理一整段原始文本：跨包半截行拼接 + 解析 + 过滤入库
+     */
+    private fun ingestRawChunk(rawChunk: String, currentSession: Int) {
+<span class="nc bnc" id="L360" title="All 4 branches missed.">        if (sessionCounter.get() != currentSession || !isCapturing.value) return</span>
+
+<span class="nc" id="L362">        val completeLines = mutableListOf&lt;String&gt;()</span>
+<span class="nc" id="L363">        synchronized(lineCarryLock) {</span>
+<span class="nc" id="L364">            lineCarry.append(rawChunk)</span>
+<span class="nc" id="L365">            var text = lineCarry.toString().replace(&quot;\r\n&quot;, &quot;\n&quot;).replace('\r', '\n')</span>
+<span class="nc" id="L366">            var start = 0</span>
+<span class="nc" id="L367">            var idx = text.indexOf('\n', start)</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">            while (idx &gt;= 0) {</span>
+<span class="nc" id="L369">                val one = text.substring(start, idx)</span>
+<span class="nc bnc" id="L370" title="All 4 branches missed.">                if (one.isNotEmpty()) completeLines.add(one)</span>
+<span class="nc" id="L371">                start = idx + 1</span>
+<span class="nc" id="L372">                idx = text.indexOf('\n', start)</span>
+            }
+<span class="nc" id="L374">            lineCarry.setLength(0)</span>
+<span class="nc bnc" id="L375" title="All 2 branches missed.">            if (start &lt; text.length) {</span>
+<span class="nc" id="L376">                lineCarry.append(text.substring(start))</span>
+            }
+<span class="nc" id="L378">        }</span>
+
+<span class="nc bnc" id="L380" title="All 2 branches missed.">        if (completeLines.isEmpty()) return</span>
+
+<span class="nc" id="L382">        val parsedBatch = mutableListOf&lt;LogLine&gt;()</span>
+<span class="nc" id="L383">        var localReceived = 0L</span>
+<span class="nc" id="L384">        var localFiltered = 0L</span>
+
+<span class="nc bnc" id="L386" title="All 2 branches missed.">        for (line in completeLines) {</span>
+<span class="nc" id="L387">            val logItem = parseLogLine(line)</span>
+<span class="nc" id="L388">            localReceived++</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">            if (isLogAllowed(logItem)) {</span>
+<span class="nc" id="L390">                parsedBatch.add(logItem)</span>
+            } else {
+<span class="nc" id="L392">                localFiltered++</span>
+            }
+        }
+
+<span class="nc" id="L396">        mainHandler.post {</span>
+<span class="nc bnc" id="L397" title="All 4 branches missed.">            if (sessionCounter.get() != currentSession || !isCapturing.value) return@post</span>
+<span class="nc bnc" id="L398" title="All 2 branches missed.">            if (localReceived &gt; 0) {</span>
+<span class="nc" id="L399">                receivedCount.value = receivedCount.value + localReceived</span>
+            }
+<span class="nc bnc" id="L401" title="All 2 branches missed.">            if (localFiltered &gt; 0) {</span>
+<span class="nc" id="L402">                filteredDropCount.value = filteredDropCount.value + localFiltered</span>
+            }
+<span class="nc bnc" id="L404" title="All 4 branches missed.">            if (parsedBatch.isNotEmpty()) {</span>
+<span class="nc" id="L405">                logLines.addAll(parsedBatch)</span>
+<span class="nc" id="L406">                val limit = maxBufferLines.value.coerceIn(1000, 30000)</span>
+<span class="nc bnc" id="L407" title="All 2 branches missed.">                if (logLines.size &gt; limit) {</span>
+                    // 溢出少量时逐条移除；溢出较多时整体重建，
+                    // 避免缓冲区上限较高时出现 O(n²) 复制与逐条快照失效
+<span class="nc" id="L410">                    val removeCount = logLines.size - limit</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">                    if (removeCount &gt; TRIM_REBUILD_THRESHOLD) {</span>
+<span class="nc" id="L412">                        val kept = logLines.takeLast(limit)</span>
+<span class="nc" id="L413">                        logLines.clear()</span>
+<span class="nc" id="L414">                        logLines.addAll(kept)</span>
+                    } else {
+<span class="nc bnc" id="L416" title="All 2 branches missed.">                        repeat(removeCount) { logLines.removeAt(0) }</span>
+                    }
+<span class="nc" id="L418">                    ringDropCount.value = ringDropCount.value + removeCount</span>
+                }
+            }
+<span class="nc" id="L421">        }</span>
+<span class="nc" id="L422">    }</span>
+
+    /**
+     * 刷新目标设备的 PID 与包名映射表
+     */
+    fun refreshProcessMap() {
+<span class="nc" id="L428">        Thread {</span>
+<span class="nc" id="L429">            try {</span>
+<span class="nc" id="L430">                var output = &quot;&quot;</span>
+<span class="nc bnc" id="L431" title="All 2 branches missed.">                if (AdbManager.connected.value) {</span>
+<span class="nc" id="L432">                    output = AdbManager.execCapture(&quot;ps -A -o PID,NAME&quot;)</span>
+<span class="nc bnc" id="L433" title="All 4 branches missed.">                    if (output.isBlank() || !output.contains(&quot;\n&quot;)) {</span>
+<span class="nc" id="L434">                        output = AdbManager.execCapture(&quot;ps -A&quot;)</span>
+                    }
+<span class="nc bnc" id="L436" title="All 2 branches missed.">                } else if (ShizukuManager.isAuthorized.value) {</span>
+<span class="nc" id="L437">                    output = ShizukuManager.exec(&quot;ps -A -o PID,NAME&quot;)</span>
+<span class="nc bnc" id="L438" title="All 4 branches missed.">                    if (output.isBlank() || !output.contains(&quot;\n&quot;)) {</span>
+<span class="nc" id="L439">                        output = ShizukuManager.exec(&quot;ps -A&quot;)</span>
+                    }
+                }
+
+<span class="nc bnc" id="L443" title="All 4 branches missed.">                if (output.isNotBlank()) {</span>
+<span class="nc" id="L444">                    val tempPidToPkg = HashMap&lt;String, String&gt;()</span>
+<span class="nc" id="L445">                    val tempPkgToPids = HashMap&lt;String, MutableSet&lt;String&gt;&gt;()</span>
+<span class="nc" id="L446">                    val lines = output.split(&quot;\n&quot;)</span>
+
+<span class="nc bnc" id="L448" title="All 2 branches missed.">                    for (line in lines) {</span>
+<span class="nc" id="L449">                        val trimmed = line.trim()</span>
+<span class="nc bnc" id="L450" title="All 8 branches missed.">                        if (trimmed.isEmpty() || trimmed.startsWith(&quot;USER&quot;) || trimmed.startsWith(&quot;PID&quot;)) continue</span>
+<span class="nc" id="L451">                        val parts = trimmed.split(PS_COLUMN_SPLIT)</span>
+<span class="nc bnc" id="L452" title="All 2 branches missed.">                        if (parts.size &gt;= 2) {</span>
+                            // 兼容 ps -o PID,NAME (首列为 PID, 末列为 NAME) 或标准 ps -A (第二列为 PID, 末列为 NAME)
+<span class="nc" id="L454">                            val pidCandidate = parts.firstOrNull { it.all { c -&gt; c.isDigit() } }</span>
+<span class="nc" id="L455">                            val rawName = parts.last()</span>
+<span class="nc bnc" id="L456" title="All 6 branches missed.">                            if (pidCandidate != null &amp;&amp; rawName.isNotBlank()) {</span>
+                                // 归一化：将 com.pkg:subservice 映射回主包名 com.pkg
+<span class="nc bnc" id="L458" title="All 2 branches missed.">                                val mainPkg = if (rawName.contains(&quot;:&quot;)) rawName.substringBefore(&quot;:&quot;) else rawName</span>
+<span class="nc" id="L459">                                tempPidToPkg[pidCandidate] = mainPkg</span>
+<span class="nc" id="L460">                                tempPkgToPids.computeIfAbsent(mainPkg) { HashSet() }.add(pidCandidate)</span>
+                            }
+                        }
+                    }
+
+<span class="nc bnc" id="L465" title="All 4 branches missed.">                    if (tempPidToPkg.isNotEmpty()) {</span>
+<span class="nc" id="L466">                        pidToPackage.clear()</span>
+<span class="nc" id="L467">                        pidToPackage.putAll(tempPidToPkg)</span>
+<span class="nc" id="L468">                        packageToPids.clear()</span>
+<span class="nc bnc" id="L469" title="All 2 branches missed.">                        for ((k, v) in tempPkgToPids) {</span>
+<span class="nc" id="L470">                            packageToPids[k] = ConcurrentHashMap.newKeySet&lt;String&gt;().apply { addAll(v) }</span>
+                        }
+<span class="nc" id="L472">                        AdbManager.debugLog(&quot;[LogManager] 进程映射表已原子刷新，共缓存 ${tempPidToPkg.size} 个活动 PID&quot;)</span>
+                    }
+                }
+<span class="nc" id="L475">            } catch (e: Exception) {</span>
+<span class="nc" id="L476">                AdbManager.debugLog(&quot;[LogManager] 刷新进程表异常: ${e.message}&quot;)</span>
+            }
+<span class="nc" id="L478">        }.start()</span>
+<span class="nc" id="L479">    }</span>
+
+    /**
+     * 开始抓取实时日志（支持会话 ID 竞态保护与未就绪明确提示）
+     */
+    fun startCapture(context: Context) {
+<span class="nc bnc" id="L485" title="All 2 branches missed.">        if (isCapturing.value) return</span>
+<span class="nc" id="L486">        stopCapture()</span>
+
+<span class="nc" id="L488">        val currentSession = sessionCounter.incrementAndGet()</span>
+<span class="nc" id="L489">        synchronized(lineCarryLock) { lineCarry.setLength(0) }</span>
+<span class="nc" id="L490">        resetCounters()</span>
+<span class="nc" id="L491">        saveSettings()</span>
+<span class="nc" id="L492">        refreshProcessMap()</span>
+
+<span class="nc" id="L494">        val onLineReceived: (String) -&gt; Unit = { rawChunk -&gt;</span>
+<span class="nc bnc" id="L495" title="All 4 branches missed.">            if (sessionCounter.get() == currentSession &amp;&amp; isCapturing.value) {</span>
+<span class="nc" id="L496">                ingestRawChunk(rawChunk, currentSession)</span>
+            }
+<span class="nc" id="L498">        }</span>
+
+<span class="nc" id="L500">        val args = buildLogcatArgs()</span>
+<span class="nc" id="L501">        AdbManager.debugLog(&quot;[LogManager] 准备启动 logcat: $args&quot;)</span>
+
+        // 1. 优先通过 ADB 连接抓取
+<span class="nc bnc" id="L504" title="All 8 branches missed.">        if (AdbManager.connected.value &amp;&amp; AdbManager.connection?.isAuthenticated == true) {</span>
+<span class="nc bnc" id="L505" title="All 2 branches missed.">            val handle = AdbManager.connection?.openLogcatStream(args, onLineReceived)</span>
+<span class="nc bnc" id="L506" title="All 2 branches missed.">            if (handle != null) {</span>
+<span class="nc" id="L507">                activeStream = handle</span>
+<span class="nc" id="L508">                isCapturing.value = true</span>
+<span class="nc" id="L509">                startPidRefreshLoop(currentSession)</span>
+<span class="nc" id="L510">                AdbManager.debugLog(&quot;[LogManager] ADB 流式日志抓取已启动 (Session #$currentSession, args=$args)&quot;)</span>
+<span class="nc" id="L511">                return</span>
+            }
+        }
+
+        // 2. 其次通过 Shizuku 抓取
+<span class="nc bnc" id="L516" title="All 2 branches missed.">        if (ShizukuManager.isAuthorized.value) {</span>
+<span class="nc" id="L517">            val handle = ShizukuManager.startLogcatProcess(args, onLineReceived)</span>
+<span class="nc bnc" id="L518" title="All 2 branches missed.">            if (handle != null) {</span>
+<span class="nc" id="L519">                activeStream = handle</span>
+<span class="nc" id="L520">                isCapturing.value = true</span>
+<span class="nc" id="L521">                startPidRefreshLoop(currentSession)</span>
+<span class="nc" id="L522">                AdbManager.debugLog(&quot;[LogManager] Shizuku 流式日志抓取已启动 (Session #$currentSession, args=$args)&quot;)</span>
+<span class="nc" id="L523">                return</span>
+            }
+        }
+
+        // 3. 若均未就绪，输出明确提示信息引导用户
+<span class="nc" id="L528">        val s = com.aoooa.adb.ui.i18n.I18n.current</span>
+<span class="nc" id="L529">        mainHandler.post {</span>
+<span class="nc" id="L530">            logLines.add(</span>
+<span class="nc" id="L531">                LogLine(</span>
+<span class="nc" id="L532">                    raw = s.logNotReadyHint,</span>
+<span class="nc" id="L533">                    level = &quot;W&quot;,</span>
+<span class="nc" id="L534">                    tag = &quot;aoooa-adb&quot;,</span>
+<span class="nc" id="L535">                    message = s.logNotReadyMsg</span>
+                )
+            )
+<span class="nc" id="L538">        }</span>
+
+<span class="nc bnc" id="L540" title="All 4 branches missed.">        if (ShizukuManager.isBinderAlive.value &amp;&amp; !ShizukuManager.isAuthorized.value) {</span>
+<span class="nc" id="L541">            ShizukuManager.requestPermission()</span>
+        }
+<span class="nc" id="L543">    }</span>
+
+    /**
+     * 暂停/停止抓取实时日志
+     */
+    fun pauseCapture() {
+<span class="fc" id="L549">        stopCapture()</span>
+<span class="fc" id="L550">    }</span>
+
+    private fun stopCapture() {
+<span class="fc" id="L553">        sessionCounter.incrementAndGet() // 使之前的读取会话失效</span>
+<span class="fc" id="L554">        stopPidRefreshLoop()</span>
+<span class="fc" id="L555">        try {</span>
+<span class="pc bpc" id="L556" title="1 of 2 branches missed.">            activeStream?.close()</span>
+<span class="nc" id="L557">        } catch (e: Exception) {</span>
+<span class="nc" id="L558">            AdbManager.debugLog(&quot;[LogManager] 关闭日志流句柄异常: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L560">        activeStream = null</span>
+<span class="fc" id="L561">        isCapturing.value = false</span>
+        // 停止时冲刷半截行残留
+<span class="fc" id="L563">        synchronized(lineCarryLock) {</span>
+<span class="fc" id="L564">            val leftover = lineCarry.toString().trim()</span>
+<span class="fc" id="L565">            lineCarry.setLength(0)</span>
+<span class="pc bpc" id="L566" title="2 of 4 branches missed.">            if (leftover.isNotEmpty()) {</span>
+<span class="nc" id="L567">                mainHandler.post {</span>
+<span class="nc" id="L568">                    val item = parseLogLine(leftover)</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">                    if (isLogAllowed(item)) {</span>
+<span class="nc" id="L570">                        logLines.add(item)</span>
+                    }
+<span class="nc" id="L572">                }</span>
+            }
+<span class="fc" id="L574">        }</span>
+<span class="fc" id="L575">    }</span>
+
+    /**
+     * 判断单行日志是否符合当前过滤规则（级别 + 来源 + 白/黑名单）
+     */
+    private fun isLogAllowed(item: LogLine): Boolean {
+        // 1) 最小级别：已解析出 time+level 的标准行才做级别比较；banner / 非结构化行放行
+<span class="nc bnc" id="L582" title="All 8 branches missed.">        if (item.level.isNotBlank() &amp;&amp; item.time.isNotBlank()) {</span>
+<span class="nc bnc" id="L583" title="All 2 branches missed.">            val rank = levelRank[item.level.uppercase()] ?: 0</span>
+<span class="nc bnc" id="L584" title="All 2 branches missed.">            if (rank &lt; minLevel.value) return false</span>
+        }
+
+<span class="nc" id="L587">        val currentMode = filterMode.value</span>
+<span class="nc" id="L588">        val source = logSource.value</span>
+<span class="nc bnc" id="L589" title="All 4 branches missed.">        val associatedPkg = if (item.pid.isNotBlank()) pidToPackage[item.pid] else null</span>
+<span class="nc" id="L590">        val fullText = item.raw</span>
+
+        fun matchTargetList(list: List&lt;String&gt;): Boolean {
+<span class="nc bnc" id="L593" title="All 2 branches missed.">            if (list.isEmpty()) return false</span>
+<span class="nc bnc" id="L594" title="All 2 branches missed.">            for (target in list) {</span>
+<span class="nc bnc" id="L595" title="All 6 branches missed.">                if (associatedPkg != null &amp;&amp; (associatedPkg == target || associatedPkg.startsWith(&quot;$target:&quot;))) return true</span>
+<span class="nc bnc" id="L596" title="All 2 branches missed.">                if (fullText.contains(target, ignoreCase = true)) return true</span>
+<span class="nc bnc" id="L597" title="All 2 branches missed.">                if (item.tag.contains(target, ignoreCase = true)) return true</span>
+            }
+<span class="nc" id="L599">            return false</span>
+        }
+
+<span class="nc bnc" id="L602" title="All 3 branches missed.">        when (currentMode) {</span>
+            FilterMode.WHITELIST -&gt; {
+<span class="nc bnc" id="L604" title="All 2 branches missed.">                if (whitelist.isEmpty()) {</span>
+                    // 白名单空：指定应用模式下封锁，避免“空壳放行全部”
+<span class="nc bnc" id="L606" title="All 2 branches missed.">                    return source != LogSource.TARGET_APPS</span>
+                }
+<span class="nc" id="L608">                return matchTargetList(whitelist)</span>
+            }
+            FilterMode.BLACKLIST -&gt; {
+<span class="nc bnc" id="L611" title="All 2 branches missed.">                if (blacklist.isEmpty()) return true</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">                return !matchTargetList(blacklist)</span>
+            }
+            FilterMode.NONE -&gt; {
+<span class="nc bnc" id="L615" title="All 2 branches missed.">                if (source == LogSource.FULL_DEVICE) return true</span>
+                // TARGET_APPS + NONE：白名单非空则按白名单；空白名单时放行（UI 会提示去配置/切换白名单）
+<span class="nc bnc" id="L617" title="All 2 branches missed.">                return if (whitelist.isEmpty()) true else matchTargetList(whitelist)</span>
+            }
+        }
+    }
+
+    /**
+     * 读取设备上已安装应用列表（供用户在添加白名单/黑名单时选择自动填入）
+     */
+    fun fetchInstalledApps(context: Context, onResult: (List&lt;InstalledAppItem&gt;) -&gt; Unit) {
+<span class="nc" id="L626">        Thread {</span>
+<span class="nc" id="L627">            val resultList = mutableListOf&lt;InstalledAppItem&gt;()</span>
+<span class="nc" id="L628">            val pm = context.packageManager</span>
+
+            // 1. 若 ADB 已连接，优先从被控设备提取第三方应用
+<span class="nc bnc" id="L631" title="All 2 branches missed.">            if (AdbManager.connected.value) {</span>
+<span class="nc" id="L632">                try {</span>
+<span class="nc" id="L633">                    val out = AdbManager.execCapture(&quot;pm list packages -3&quot;)</span>
+<span class="nc bnc" id="L634" title="All 4 branches missed.">                    if (out.isNotBlank()) {</span>
+<span class="nc" id="L635">                        val lines = out.split(&quot;\n&quot;)</span>
+<span class="nc bnc" id="L636" title="All 2 branches missed.">                        for (l in lines) {</span>
+<span class="nc" id="L637">                            val clean = l.trim().removePrefix(&quot;package:&quot;).trim()</span>
+<span class="nc bnc" id="L638" title="All 4 branches missed.">                            if (clean.isNotBlank()) {</span>
+<span class="nc" id="L639">                                resultList.add(InstalledAppItem(packageName = clean, label = clean))</span>
+                            }
+                        }
+                    }
+<span class="nc" id="L643">                } catch (e: Exception) {</span>
+<span class="nc" id="L644">                    AdbManager.debugLog(&quot;[LogManager] 从 ADB 读取应用列表异常: ${e.message}&quot;)</span>
+                }
+            }
+
+            // 2. 若未从 ADB 拿到或处于 Shizuku 本机环境，从 PackageManager 或 Shizuku 获取
+<span class="nc bnc" id="L649" title="All 2 branches missed.">            if (resultList.isEmpty()) {</span>
+<span class="nc" id="L650">                try {</span>
+<span class="nc" id="L651">                    val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)</span>
+<span class="nc bnc" id="L652" title="All 2 branches missed.">                    for (app in apps) {</span>
+<span class="nc bnc" id="L653" title="All 2 branches missed.">                        val isNonSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0</span>
+<span class="nc" id="L654">                        val label = pm.getApplicationLabel(app).toString()</span>
+<span class="nc" id="L655">                        val pkg = app.packageName</span>
+<span class="nc bnc" id="L656" title="All 2 branches missed.">                        if (isNonSystem) {</span>
+<span class="nc" id="L657">                            resultList.add(0, InstalledAppItem(packageName = pkg, label = label))</span>
+                        } else {
+<span class="nc" id="L659">                            resultList.add(InstalledAppItem(packageName = pkg, label = label))</span>
+                        }
+                    }
+<span class="nc" id="L662">                } catch (e: Exception) {</span>
+<span class="nc" id="L663">                    AdbManager.debugLog(&quot;[LogManager] 从本机 PackageManager 读取应用列表异常: ${e.message}&quot;)</span>
+                }
+            }
+
+<span class="nc" id="L667">            mainHandler.post {</span>
+<span class="nc" id="L668">                onResult(resultList.distinctBy { it.packageName })</span>
+<span class="nc" id="L669">            }</span>
+<span class="nc" id="L670">        }.start()</span>
+<span class="nc" id="L671">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

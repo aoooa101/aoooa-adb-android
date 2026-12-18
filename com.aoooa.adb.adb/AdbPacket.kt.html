@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbPacket.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbPacket.kt</span></div><h1>AdbPacket.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * ADB 报文：24 字节头 + payload（little-endian）。
+ *
+ * 头结构：
+ *   command      (4B)  - CNXN/AUTH/OPEN/WRTE/CLSE/OKAY
+ *   arg0         (4B)  - 随命令变化（AUTH 类型 / 流 ID 等）
+ *   arg1         (4B)  - 随命令变化
+ *   payloadLength (4B)
+ *   checksum     (4B)  - payload 字节和 &amp; 0xffffffff
+ *   magic        (4B)  - command ^ 0xffffffff
+ */
+<span class="fc" id="L17">class AdbPacket(</span>
+<span class="fc" id="L18">    val command: Int,</span>
+<span class="fc" id="L19">    val arg0: Int,</span>
+<span class="fc" id="L20">    val arg1: Int,</span>
+<span class="fc" id="L21">    val payload: ByteArray = ByteArray(0)</span>
+<span class="fc" id="L22">) {</span>
+<span class="fc" id="L23">    val payloadLength: Int get() = payload.size</span>
+
+    /** 序列化为字节流（24B 头 + payload） */
+    fun toBytes(): ByteArray {
+<span class="fc" id="L27">        val buf = ByteBuffer.allocate(24 + payload.size).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L28">        buf.putInt(command)</span>
+<span class="fc" id="L29">        buf.putInt(arg0)</span>
+<span class="fc" id="L30">        buf.putInt(arg1)</span>
+<span class="fc" id="L31">        buf.putInt(payload.size)</span>
+<span class="fc" id="L32">        buf.putInt(checksum(payload))</span>
+<span class="fc" id="L33">        buf.putInt(command xor -1)</span>
+<span class="fc" id="L34">        buf.put(payload)</span>
+<span class="fc" id="L35">        return buf.array()</span>
+    }
+
+    companion object {
+        // AOSP 标准小端序命令字：按 Little-Endian 写入后精确对应 ASCII 字符
+        const val CNXN = 0x4e584e43 // 字节流: 43 4E 58 4E (&quot;CNXN&quot;)
+        const val AUTH = 0x48545541 // 字节流: 41 55 54 48 (&quot;AUTH&quot;)
+        const val OPEN = 0x4e45504f // 字节流: 4F 50 45 4E (&quot;OPEN&quot;)
+        const val OKAY = 0x59414b4f // 字节流: 4F 4B 41 59 (&quot;OKAY&quot;)
+        const val CLSE = 0x45534c43 // 字节流: 43 4C 53 45 (&quot;CLSE&quot;)
+        const val WRTE = 0x45545257 // 字节流: 57 52 54 45 (&quot;WRTE&quot;)
+        const val STLS = 0x534c5453 // 字节流: 53 54 4C 53 (&quot;STLS&quot;, Android 11+ TLS 隧道协商)
+
+        const val STLS_VERSION = 0x01000000
+
+        const val AUTH_TOKEN = 1
+        const val AUTH_SIGNATURE = 2
+        const val AUTH_PUBLICKEY = 3
+
+        const val VERSION = 0x01000000
+        const val MAX_PAYLOAD = 4096
+
+        fun checksum(payload: ByteArray): Int {
+<span class="fc" id="L58">            var sum = 0L</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">            for (b in payload) sum += b.toInt() and 0xff</span>
+<span class="fc" id="L60">            return (sum and 0xffffffffL).toInt()</span>
+        }
+
+        internal const val HEADER_SIZE = 24
+        internal const val MAX_PAYLOAD_LIMIT = 1024 * 1024
+
+<span class="pc" id="L66">        internal data class Header(val command: Int, val arg0: Int, val arg1: Int, val length: Int) {</span>
+<span class="fc" id="L67">            fun packet(payload: ByteArray) = AdbPacket(command, arg0, arg1, payload)</span>
+        }
+
+        /** 包头不足时返回 null；包头非法时抛出 IOException。 */
+        internal fun readHeader(buffer: ByteArray, maxPayload: Int): Header? {
+<span class="fc bfc" id="L72" title="All 2 branches covered.">            if (buffer.size &lt; HEADER_SIZE) return null</span>
+<span class="fc" id="L73">            val input = ByteBuffer.wrap(buffer).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L74">            val command = input.int</span>
+<span class="fc" id="L75">            val arg0 = input.int</span>
+<span class="fc" id="L76">            val arg1 = input.int</span>
+<span class="fc" id="L77">            val length = input.int</span>
+<span class="fc" id="L78">            input.int // checksum</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            if (input.int != (command xor -1)) throw java.io.IOException(&quot;Invalid ADB packet magic&quot;)</span>
+<span class="fc bfc" id="L80" title="All 4 branches covered.">            if (length &lt; 0 || length &gt; minOf(maxPayload, MAX_PAYLOAD_LIMIT)) {</span>
+<span class="fc" id="L81">                throw java.io.IOException(&quot;Invalid ADB payload length: $length (limit=$maxPayload)&quot;)</span>
+            }
+<span class="fc" id="L83">            return Header(command, arg0, arg1, length)</span>
+        }
+
+        /** 返回完整包及消费字节数，数据不足或包头非法时返回 null。 */
+        fun tryParse(buffer: ByteArray): Pair&lt;AdbPacket, Int&gt;? {
+<span class="fc bfc" id="L88" title="All 2 branches covered.">            val header = try {</span>
+<span class="fc" id="L89">                readHeader(buffer, MAX_PAYLOAD_LIMIT)</span>
+<span class="fc" id="L90">            } catch (_: java.io.IOException) {</span>
+<span class="fc" id="L91">                null</span>
+<span class="fc" id="L92">            } ?: return null</span>
+<span class="fc" id="L93">            val end = HEADER_SIZE + header.length</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">            if (buffer.size &lt; end) return null</span>
+<span class="fc" id="L95">            return header.packet(buffer.copyOfRange(HEADER_SIZE, end)) to end</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

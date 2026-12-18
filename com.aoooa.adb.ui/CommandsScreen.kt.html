@@ -1,0 +1,731 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommandsScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">CommandsScreen.kt</span></div><h1>CommandsScreen.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.model.CommandItem
+import com.aoooa.adb.ui.i18n.Strings
+
+/**
+ * 快捷指令页面：纯粹专注于快捷指令的浏览、搜索、执行、分组与编辑管理
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun CommandsScreen(
+    s: Strings,
+    lang: String,
+<span class="nc bnc" id="L34" title="All 2 branches missed.">    onNavigateToSection: (ToolsSection) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L35" title="All 2 branches missed.">    onExecuteCommand: (String) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L36" title="All 2 branches missed.">    onNavigateToHome: () -&gt; Unit = {},</span>
+<span class="nc" id="L37">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L39">    val connected by AdbManager.connected</span>
+
+<span class="nc" id="L41">    var commandList by remember { mutableStateOf(Prefs.loadCommands()) }</span>
+<span class="nc" id="L42">    var customCategories by remember { mutableStateOf(Prefs.loadCustomCategories()) }</span>
+<span class="nc" id="L43">    var selectedCategory by remember { mutableStateOf(&quot;all&quot;) }</span>
+<span class="nc" id="L44">    var searchQuery by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L45">    var isSearchActive by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L46">    var isManageMode by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L47">    val selectedIds = remember { mutableStateListOf&lt;String&gt;() }</span>
+<span class="nc" id="L48">    val collapsedCategories = remember { mutableStateListOf&lt;String&gt;() }</span>
+
+    // 菜单展开状态
+<span class="nc" id="L51">    var leftMenuExpanded by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L52">    var rightMenuExpanded by remember { mutableStateOf(false) }</span>
+
+    // 对话框状态
+<span class="nc" id="L55">    var showAddDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L56">    var showAddCatDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L57">    var editingItem by remember { mutableStateOf&lt;CommandItem?&gt;(null) }</span>
+<span class="nc" id="L58">    var itemPendingDelete by remember { mutableStateOf&lt;CommandItem?&gt;(null) }</span>
+<span class="nc" id="L59">    var showBatchDeleteConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L60">    var showBatchMoveDialog by remember { mutableStateOf(false) }</span>
+
+    // 执行结果弹窗状态
+<span class="nc" id="L63">    var resultDialogTitle by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L64">    var resultDialogCommand by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L65">    var resultDialogOutput by remember { mutableStateOf&lt;String?&gt;(null) }</span>
+<span class="nc" id="L66">    var isRunningCommand by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L67">    var showResultDialog by remember { mutableStateOf(false) }</span>
+
+    // 每次进入页面时同步最新的持久化配置
+<span class="nc" id="L70">    LaunchedEffect(Unit) {</span>
+<span class="nc" id="L71">        commandList = Prefs.loadCommands()</span>
+<span class="nc" id="L72">        customCategories = Prefs.loadCustomCategories()</span>
+<span class="nc" id="L73">    }</span>
+
+    fun refreshData() {
+<span class="nc" id="L76">        commandList = Prefs.loadCommands()</span>
+<span class="nc" id="L77">        customCategories = Prefs.loadCustomCategories()</span>
+<span class="nc" id="L78">    }</span>
+
+    fun runAndShowResult(item: CommandItem) {
+<span class="nc bnc" id="L81" title="All 2 branches missed.">        resultDialogTitle = if (lang == &quot;zh&quot;) item.nameZh else item.nameEn</span>
+<span class="nc" id="L82">        resultDialogCommand = item.command</span>
+<span class="nc" id="L83">        resultDialogOutput = null</span>
+<span class="nc" id="L84">        isRunningCommand = true</span>
+<span class="nc" id="L85">        showResultDialog = true</span>
+
+<span class="nc" id="L87">        Thread {</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">            val output = if (!connected) {</span>
+<span class="nc" id="L89">                s.terminalNotConnected</span>
+            } else {
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                AdbManager.execCapture(item.command).ifBlank { s.logNoOutput }</span>
+            }
+<span class="nc" id="L93">            resultDialogOutput = output</span>
+<span class="nc" id="L94">            isRunningCommand = false</span>
+<span class="nc" id="L95">        }.start()</span>
+<span class="nc" id="L96">    }</span>
+
+    // 过滤命令列表
+<span class="nc" id="L99">    val filteredCommands = remember(commandList, selectedCategory, searchQuery, isSearchActive) {</span>
+<span class="nc" id="L100">        commandList.filter { item -&gt;</span>
+<span class="nc" id="L101">            val matchCategory = when (selectedCategory) {</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                &quot;all&quot; -&gt; true</span>
+<span class="nc" id="L103">                else -&gt; item.category == selectedCategory</span>
+            }
+<span class="nc bnc" id="L105" title="All 4 branches missed.">            val matchQuery = if (!isSearchActive || searchQuery.isBlank()) true else {</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">                item.nameZh.contains(searchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L107" title="All 2 branches missed.">                    item.nameEn.contains(searchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L108" title="All 2 branches missed.">                    item.command.contains(searchQuery, ignoreCase = true)</span>
+            }
+<span class="nc bnc" id="L110" title="All 4 branches missed.">            matchCategory &amp;&amp; matchQuery</span>
+<span class="nc" id="L111">        }</span>
+    }
+
+    // 分组
+<span class="nc" id="L115">    val groupedCommands = remember(filteredCommands) {</span>
+<span class="nc" id="L116">        filteredCommands.groupBy { it.category }</span>
+    }
+
+<span class="nc bnc" id="L119" title="All 7 branches missed.">    fun getCategoryDisplayName(cat: String): String = when (cat) {</span>
+<span class="nc" id="L120">        &quot;all&quot; -&gt; s.catAll</span>
+<span class="nc" id="L121">        &quot;framework&quot; -&gt; s.catFramework</span>
+<span class="nc" id="L122">        &quot;system&quot; -&gt; s.catSystem</span>
+<span class="nc" id="L123">        &quot;power&quot; -&gt; s.catPower</span>
+<span class="nc" id="L124">        &quot;fastboot&quot; -&gt; s.catFastboot</span>
+<span class="nc" id="L125">        &quot;custom&quot; -&gt; s.catCustom</span>
+<span class="nc" id="L126">        else -&gt; cat</span>
+<span class="nc" id="L127">    }</span>
+
+<span class="nc" id="L129">    Column(modifier = modifier.fillMaxSize()) {</span>
+<span class="nc" id="L130">        TopAppBar(</span>
+<span class="nc" id="L131">            title = { Text(s.tabCommands) },</span>
+<span class="nc" id="L132">            navigationIcon = {</span>
+                // 左上角三条杠：工具与快捷指令切换
+<span class="nc" id="L134">                IconButton(onClick = { leftMenuExpanded = true }) {</span>
+<span class="nc" id="L135">                    Icon(Icons.Filled.Menu, contentDescription = s.tabCommands)</span>
+                }
+<span class="nc" id="L137">                DropdownMenu(</span>
+<span class="nc" id="L138">                    expanded = leftMenuExpanded,</span>
+<span class="nc" id="L139">                    onDismissRequest = { leftMenuExpanded = false }</span>
+<span class="nc" id="L140">                ) {</span>
+<span class="nc" id="L141">                    DropdownMenuItem(</span>
+<span class="nc" id="L142">                        text = { Text(s.tabTools) },</span>
+<span class="nc" id="L143">                        onClick = {</span>
+<span class="nc" id="L144">                            leftMenuExpanded = false</span>
+<span class="nc" id="L145">                            onNavigateToSection(ToolsSection.TOOLS)</span>
+<span class="nc" id="L146">                        },</span>
+<span class="nc" id="L147">                        leadingIcon = { Icon(Icons.Filled.Build, null) }</span>
+                    )
+<span class="nc" id="L149">                    DropdownMenuItem(</span>
+<span class="nc" id="L150">                        text = { Text(s.tabCommands, fontWeight = FontWeight.Bold) },</span>
+<span class="nc" id="L151">                        onClick = { leftMenuExpanded = false },</span>
+<span class="nc" id="L152">                        leadingIcon = { Icon(Icons.Filled.Code, null) }</span>
+                    )
+                }
+            },
+<span class="nc" id="L156">            actions = {</span>
+                // 右上角三条杠：收纳搜索、添加命令、添加分组、批量管理
+<span class="nc" id="L158">                IconButton(onClick = { rightMenuExpanded = true }) {</span>
+<span class="nc" id="L159">                    Icon(Icons.Filled.Menu, contentDescription = s.cmdManage)</span>
+                }
+<span class="nc" id="L161">                DropdownMenu(</span>
+<span class="nc" id="L162">                    expanded = rightMenuExpanded,</span>
+<span class="nc" id="L163">                    onDismissRequest = { rightMenuExpanded = false }</span>
+<span class="nc" id="L164">                ) {</span>
+<span class="nc" id="L165">                    DropdownMenuItem(</span>
+<span class="nc" id="L166">                        text = { Text(s.searchCommands) },</span>
+<span class="nc" id="L167">                        onClick = {</span>
+<span class="nc" id="L168">                            rightMenuExpanded = false</span>
+<span class="nc" id="L169">                            isSearchActive = true</span>
+<span class="nc" id="L170">                        },</span>
+<span class="nc" id="L171">                        leadingIcon = { Icon(Icons.Filled.Search, null) }</span>
+                    )
+<span class="nc" id="L173">                    DropdownMenuItem(</span>
+<span class="nc" id="L174">                        text = { Text(s.cmdAddTitle) },</span>
+<span class="nc" id="L175">                        onClick = {</span>
+<span class="nc" id="L176">                            rightMenuExpanded = false</span>
+<span class="nc" id="L177">                            showAddDialog = true</span>
+<span class="nc" id="L178">                        },</span>
+<span class="nc" id="L179">                        leadingIcon = { Icon(Icons.Filled.Add, null) }</span>
+                    )
+<span class="nc" id="L181">                    DropdownMenuItem(</span>
+<span class="nc" id="L182">                        text = { Text(s.cmdAddCategory) },</span>
+<span class="nc" id="L183">                        onClick = {</span>
+<span class="nc" id="L184">                            rightMenuExpanded = false</span>
+<span class="nc" id="L185">                            showAddCatDialog = true</span>
+<span class="nc" id="L186">                        },</span>
+<span class="nc" id="L187">                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) }</span>
+                    )
+<span class="nc" id="L189">                    DropdownMenuItem(</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">                        text = { Text(if (isManageMode) s.cmdDone else s.cmdManage) },</span>
+<span class="nc" id="L191">                        onClick = {</span>
+<span class="nc" id="L192">                            rightMenuExpanded = false</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">                            isManageMode = !isManageMode</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">                            if (!isManageMode) selectedIds.clear()</span>
+<span class="nc" id="L195">                        },</span>
+<span class="nc" id="L196">                        leadingIcon = {</span>
+<span class="nc" id="L197">                            Icon(</span>
+<span class="nc bnc" id="L198" title="All 2 branches missed.">                                if (isManageMode) Icons.Filled.Check else Icons.Filled.Checklist,</span>
+<span class="nc" id="L199">                                null,</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                                tint = if (isManageMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface</span>
+                            )
+                        }
+                    )
+                }
+            }
+        )
+
+        // 仅在点击搜索时才弹出的顶部搜索条
+<span class="nc bnc" id="L209" title="All 2 branches missed.">        if (isSearchActive) {</span>
+<span class="nc" id="L210">            Surface(</span>
+<span class="nc" id="L211">                tonalElevation = 3.dp,</span>
+<span class="nc" id="L212">                modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L213">            ) {</span>
+<span class="nc" id="L214">                Row(</span>
+<span class="nc" id="L215">                    modifier = Modifier</span>
+<span class="nc" id="L216">                        .fillMaxWidth()</span>
+<span class="nc" id="L217">                        .padding(horizontal = 16.dp, vertical = 6.dp),</span>
+<span class="nc" id="L218">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L219">                    horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+                ) {
+<span class="nc" id="L221">                    OutlinedTextField(</span>
+<span class="nc" id="L222">                        value = searchQuery,</span>
+<span class="nc" id="L223">                        onValueChange = { searchQuery = it },</span>
+<span class="nc" id="L224">                        placeholder = {</span>
+<span class="nc" id="L225">                            Text(</span>
+<span class="nc" id="L226">                                text = s.searchPlaceholder,</span>
+<span class="nc" id="L227">                                fontSize = 13.sp,</span>
+<span class="nc" id="L228">                                maxLines = 1</span>
+                            )
+                        },
+<span class="nc" id="L231">                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },</span>
+<span class="nc" id="L232">                        trailingIcon = {</span>
+<span class="nc bnc" id="L233" title="All 4 branches missed.">                            if (searchQuery.isNotEmpty()) {</span>
+<span class="nc" id="L234">                                IconButton(onClick = { searchQuery = &quot;&quot; }) {</span>
+<span class="nc" id="L235">                                    Icon(Icons.Filled.Clear, contentDescription = s.clear, modifier = Modifier.size(18.dp))</span>
+                                }
+                            }
+                        },
+<span class="nc" id="L239">                        singleLine = true,</span>
+<span class="nc" id="L240">                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),</span>
+<span class="nc" id="L241">                        modifier = Modifier.weight(1f)</span>
+                    )
+<span class="nc" id="L243">                    TextButton(onClick = {</span>
+<span class="nc" id="L244">                        searchQuery = &quot;&quot;</span>
+<span class="nc" id="L245">                        isSearchActive = false</span>
+<span class="nc" id="L246">                    }) {</span>
+<span class="nc" id="L247">                        Text(s.cancel)</span>
+                    }
+<span class="nc" id="L249">                }</span>
+            }
+        }
+
+        // 分类横向切换条
+<span class="nc" id="L254">        LazyRow(</span>
+<span class="nc" id="L255">            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),</span>
+<span class="nc" id="L256">            contentPadding = PaddingValues(horizontal = 16.dp),</span>
+<span class="nc" id="L257">            horizontalArrangement = Arrangement.spacedBy(6.dp)</span>
+<span class="nc" id="L258">        ) {</span>
+<span class="nc" id="L259">            val allCats = listOf(&quot;all&quot;, &quot;framework&quot;, &quot;system&quot;, &quot;power&quot;, &quot;fastboot&quot;, &quot;custom&quot;) + customCategories</span>
+<span class="nc" id="L260">            items(allCats.distinct()) { cat -&gt;</span>
+<span class="nc" id="L261">                FilterChip(</span>
+<span class="nc" id="L262">                    selected = selectedCategory == cat,</span>
+<span class="nc" id="L263">                    onClick = { selectedCategory = cat },</span>
+<span class="nc" id="L264">                    label = { Text(getCategoryDisplayName(cat)) }</span>
+                )
+<span class="nc" id="L266">            }</span>
+<span class="nc" id="L267">        }</span>
+
+        // 批量管理操作条
+<span class="nc bnc" id="L270" title="All 2 branches missed.">        if (isManageMode) {</span>
+<span class="nc" id="L271">            Surface(</span>
+<span class="nc" id="L272">                tonalElevation = 2.dp,</span>
+<span class="nc" id="L273">                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)</span>
+<span class="nc" id="L274">            ) {</span>
+<span class="nc" id="L275">                Row(</span>
+<span class="nc" id="L276">                    modifier = Modifier</span>
+<span class="nc" id="L277">                        .fillMaxWidth()</span>
+<span class="nc" id="L278">                        .padding(horizontal = 16.dp, vertical = 6.dp),</span>
+<span class="nc" id="L279">                    horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L280">                    verticalAlignment = Alignment.CenterVertically</span>
+                ) {
+<span class="nc" id="L282">                    TextButton(onClick = {</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">                        if (selectedIds.size == filteredCommands.size) {</span>
+<span class="nc" id="L284">                            selectedIds.clear()</span>
+                        } else {
+<span class="nc" id="L286">                            selectedIds.clear()</span>
+<span class="nc" id="L287">                            selectedIds.addAll(filteredCommands.map { it.id })</span>
+                        }
+<span class="nc" id="L289">                    }) {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                        Text(if (selectedIds.size == filteredCommands.size) s.deselectAll else s.selectAll)</span>
+                    }
+
+<span class="nc" id="L293">                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L294">                        TextButton(</span>
+<span class="nc" id="L295">                            onClick = { showBatchMoveDialog = true },</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                            enabled = selectedIds.isNotEmpty()</span>
+<span class="nc" id="L297">                        ) {</span>
+<span class="nc" id="L298">                            Text(s.cmdMoveToCategory)</span>
+                        }
+
+<span class="nc" id="L301">                        Button(</span>
+<span class="nc" id="L302">                            onClick = { showBatchDeleteConfirm = true },</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">                            enabled = selectedIds.isNotEmpty(),</span>
+<span class="nc" id="L304">                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L305">                        ) {</span>
+<span class="nc" id="L306">                            Text(s.cmdDeleteBatch)</span>
+                        }
+<span class="nc" id="L308">                    }</span>
+<span class="nc" id="L309">                }</span>
+            }
+        }
+
+        // 快捷指令列表
+<span class="nc" id="L314">        LazyColumn(</span>
+<span class="nc" id="L315">            modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L316">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L317">            verticalArrangement = Arrangement.spacedBy(10.dp)</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">        ) {</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">            if (filteredCommands.isEmpty()) {</span>
+<span class="nc" id="L320">                item {</span>
+<span class="nc" id="L321">                    Box(</span>
+<span class="nc" id="L322">                        modifier = Modifier</span>
+<span class="nc" id="L323">                            .fillMaxWidth()</span>
+<span class="nc" id="L324">                            .padding(vertical = 40.dp),</span>
+<span class="nc" id="L325">                        contentAlignment = Alignment.Center</span>
+                    ) {
+<span class="nc" id="L327">                        Text(s.cmdNoCommands, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L328">                    }</span>
+                }
+            } else {
+<span class="nc" id="L331">                groupedCommands.forEach { (cat, list) -&gt;</span>
+<span class="nc" id="L332">                    val isCollapsed = collapsedCategories.contains(cat)</span>
+
+<span class="nc" id="L334">                    item(key = &quot;header_$cat&quot;) {</span>
+<span class="nc" id="L335">                        Row(</span>
+<span class="nc" id="L336">                            modifier = Modifier</span>
+<span class="nc" id="L337">                                .fillMaxWidth()</span>
+<span class="nc" id="L338">                                .clickable {</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">                                    if (isCollapsed) collapsedCategories.remove(cat)</span>
+<span class="nc" id="L340">                                    else collapsedCategories.add(cat)</span>
+<span class="nc" id="L341">                                }</span>
+<span class="nc" id="L342">                                .padding(vertical = 4.dp),</span>
+<span class="nc" id="L343">                            horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L344">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc" id="L346">                            Text(</span>
+<span class="nc" id="L347">                                &quot;${getCategoryDisplayName(cat)} (${list.size})&quot;,</span>
+<span class="nc" id="L348">                                style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L349">                                color = MaterialTheme.colorScheme.primary</span>
+                            )
+<span class="nc" id="L351">                            Icon(</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">                                if (isCollapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,</span>
+<span class="nc" id="L353">                                contentDescription = null</span>
+                            )
+<span class="nc" id="L355">                        }</span>
+                    }
+
+<span class="nc bnc" id="L358" title="All 2 branches missed.">                    if (!isCollapsed) {</span>
+<span class="nc" id="L359">                        items(list, key = { it.id }) { item -&gt;</span>
+<span class="nc" id="L360">                            val isChecked = selectedIds.contains(item.id)</span>
+
+<span class="nc" id="L362">                            Card(</span>
+<span class="nc" id="L363">                                modifier = Modifier</span>
+<span class="nc" id="L364">                                    .fillMaxWidth()</span>
+<span class="nc" id="L365">                                    .combinedClickable(</span>
+<span class="nc" id="L366">                                        onClick = {</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">                                            if (isManageMode) {</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">                                                if (isChecked) selectedIds.remove(item.id) else selectedIds.add(item.id)</span>
+                                            } else {
+<span class="nc" id="L370">                                                runAndShowResult(item)</span>
+                                            }
+<span class="nc" id="L372">                                        },</span>
+<span class="nc" id="L373">                                        onLongClick = {</span>
+<span class="nc" id="L374">                                            editingItem = item</span>
+<span class="nc" id="L375">                                        }</span>
+                                    ),
+<span class="nc" id="L377">                                colors = CardDefaults.cardColors(</span>
+<span class="nc" id="L378">                                    containerColor = if (isChecked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface</span>
+                                )
+<span class="nc" id="L380">                            ) {</span>
+<span class="nc" id="L381">                                Row(</span>
+<span class="nc" id="L382">                                    modifier = Modifier</span>
+<span class="nc" id="L383">                                        .fillMaxWidth()</span>
+<span class="nc" id="L384">                                        .padding(12.dp),</span>
+<span class="nc" id="L385">                                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L386">                                    horizontalArrangement = Arrangement.SpaceBetween</span>
+                                ) {
+<span class="nc bnc" id="L388" title="All 2 branches missed.">                                    if (isManageMode) {</span>
+<span class="nc" id="L389">                                        Checkbox(</span>
+<span class="nc" id="L390">                                            checked = isChecked,</span>
+<span class="nc" id="L391">                                            onCheckedChange = { check -&gt;</span>
+<span class="nc bnc" id="L392" title="All 2 branches missed.">                                                if (check) selectedIds.add(item.id) else selectedIds.remove(item.id)</span>
+<span class="nc" id="L393">                                            }</span>
+                                        )
+<span class="nc" id="L395">                                        Spacer(Modifier.width(8.dp))</span>
+                                    }
+
+<span class="nc" id="L398">                                    Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L399">                                        Text(</span>
+<span class="nc bnc" id="L400" title="All 2 branches missed.">                                            text = if (lang == &quot;zh&quot;) item.nameZh else item.nameEn,</span>
+<span class="nc" id="L401">                                            style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L402">                                            fontWeight = FontWeight.Medium</span>
+                                        )
+<span class="nc" id="L404">                                        Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L405">                                        Text(</span>
+<span class="nc" id="L406">                                            text = &quot;$ ${item.command}&quot;,</span>
+<span class="nc" id="L407">                                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L408">                                            fontFamily = FontFamily.Monospace,</span>
+<span class="nc" id="L409">                                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                        )
+<span class="nc" id="L411">                                    }</span>
+
+<span class="nc bnc" id="L413" title="All 2 branches missed.">                                    if (!isManageMode) {</span>
+<span class="nc" id="L414">                                        IconButton(onClick = { editingItem = item }) {</span>
+<span class="nc" id="L415">                                            Icon(Icons.Filled.Edit, contentDescription = s.cmdEditTitle, modifier = Modifier.size(18.dp))</span>
+                                        }
+                                    }
+<span class="nc" id="L418">                                }</span>
+                            }
+<span class="nc" id="L420">                        }</span>
+                    }
+<span class="nc" id="L422">                }</span>
+            }
+<span class="nc" id="L424">        }</span>
+<span class="nc" id="L425">    }</span>
+
+    // 弹窗 1：新增快捷指令
+<span class="nc bnc" id="L428" title="All 2 branches missed.">    if (showAddDialog) {</span>
+<span class="nc" id="L429">        var newNameZh by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L430">        var newNameEn by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L431">        var newCmd by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L432">        var newCat by remember { mutableStateOf(&quot;custom&quot;) }</span>
+
+<span class="nc" id="L434">        AlertDialog(</span>
+<span class="nc" id="L435">            onDismissRequest = { showAddDialog = false },</span>
+<span class="nc" id="L436">            title = { Text(s.cmdAddTitle) },</span>
+<span class="nc" id="L437">            text = {</span>
+<span class="nc" id="L438">                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L439">                    OutlinedTextField(</span>
+<span class="nc" id="L440">                        value = newNameZh,</span>
+<span class="nc" id="L441">                        onValueChange = { newNameZh = it },</span>
+<span class="nc" id="L442">                        label = { Text(&quot;${s.cmdNameLabel} (中文)&quot;) },</span>
+<span class="nc" id="L443">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L445">                    OutlinedTextField(</span>
+<span class="nc" id="L446">                        value = newNameEn,</span>
+<span class="nc" id="L447">                        onValueChange = { newNameEn = it },</span>
+<span class="nc" id="L448">                        label = { Text(&quot;${s.cmdNameLabel} (English)&quot;) },</span>
+<span class="nc" id="L449">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L451">                    OutlinedTextField(</span>
+<span class="nc" id="L452">                        value = newCmd,</span>
+<span class="nc" id="L453">                        onValueChange = { newCmd = it },</span>
+<span class="nc" id="L454">                        label = { Text(s.cmdContentLabel) },</span>
+<span class="nc" id="L455">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L457">                    Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.labelMedium)</span>
+<span class="nc" id="L458">                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L459">                        val selectables = listOf(&quot;framework&quot;, &quot;system&quot;, &quot;power&quot;, &quot;fastboot&quot;, &quot;custom&quot;) + customCategories</span>
+<span class="nc" id="L460">                        items(selectables.distinct()) { cat -&gt;</span>
+<span class="nc" id="L461">                            FilterChip(</span>
+<span class="nc" id="L462">                                selected = newCat == cat,</span>
+<span class="nc" id="L463">                                onClick = { newCat = cat },</span>
+<span class="nc" id="L464">                                label = { Text(getCategoryDisplayName(cat)) }</span>
+                            )
+<span class="nc" id="L466">                        }</span>
+<span class="nc" id="L467">                    }</span>
+<span class="nc" id="L468">                }</span>
+            },
+<span class="nc" id="L470">            confirmButton = {</span>
+<span class="nc" id="L471">                Button(</span>
+<span class="nc" id="L472">                    onClick = {</span>
+<span class="nc" id="L473">                        val nameZh = newNameZh.trim()</span>
+<span class="nc bnc" id="L474" title="All 2 branches missed.">                        val nameEn = newNameEn.trim().ifBlank { nameZh }</span>
+<span class="nc" id="L475">                        val cmd = newCmd.trim()</span>
+<span class="nc bnc" id="L476" title="All 8 branches missed.">                        if (nameZh.isNotBlank() &amp;&amp; cmd.isNotBlank()) {</span>
+<span class="nc" id="L477">                            val newItem = CommandItem(</span>
+<span class="nc" id="L478">                                id = java.util.UUID.randomUUID().toString(),</span>
+<span class="nc" id="L479">                                nameZh = nameZh,</span>
+<span class="nc" id="L480">                                nameEn = nameEn,</span>
+<span class="nc" id="L481">                                command = cmd,</span>
+<span class="nc" id="L482">                                category = newCat,</span>
+<span class="nc" id="L483">                                isBuiltin = false</span>
+                            )
+<span class="nc" id="L485">                            val updated = commandList + newItem</span>
+<span class="nc" id="L486">                            Prefs.saveCommands(updated)</span>
+<span class="nc" id="L487">                            refreshData()</span>
+<span class="nc" id="L488">                            showAddDialog = false</span>
+                        }
+<span class="nc" id="L490">                    }</span>
+<span class="nc" id="L491">                ) {</span>
+<span class="nc" id="L492">                    Text(s.cmdAddBtn)</span>
+                }
+            },
+<span class="nc" id="L495">            dismissButton = {</span>
+<span class="nc" id="L496">                OutlinedButton(onClick = { showAddDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 2：新建自定义分类
+<span class="nc bnc" id="L502" title="All 2 branches missed.">    if (showAddCatDialog) {</span>
+<span class="nc" id="L503">        var catName by remember { mutableStateOf(&quot;&quot;) }</span>
+
+<span class="nc" id="L505">        AlertDialog(</span>
+<span class="nc" id="L506">            onDismissRequest = { showAddCatDialog = false },</span>
+<span class="nc" id="L507">            title = { Text(s.cmdAddCategory) },</span>
+<span class="nc" id="L508">            text = {</span>
+<span class="nc" id="L509">                OutlinedTextField(</span>
+<span class="nc" id="L510">                    value = catName,</span>
+<span class="nc" id="L511">                    onValueChange = { catName = it },</span>
+<span class="nc" id="L512">                    label = { Text(s.cmdCategoryNameLabel) },</span>
+<span class="nc" id="L513">                    singleLine = true,</span>
+<span class="nc" id="L514">                    modifier = Modifier.fillMaxWidth()</span>
+                )
+            },
+<span class="nc" id="L517">            confirmButton = {</span>
+<span class="nc" id="L518">                Button(</span>
+<span class="nc" id="L519">                    onClick = {</span>
+<span class="nc" id="L520">                        val clean = catName.trim()</span>
+<span class="nc bnc" id="L521" title="All 4 branches missed.">                        if (clean.isNotBlank()) {</span>
+<span class="nc" id="L522">                            Prefs.addCustomCategory(clean)</span>
+<span class="nc" id="L523">                            refreshData()</span>
+<span class="nc" id="L524">                            selectedCategory = clean</span>
+<span class="nc" id="L525">                            showAddCatDialog = false</span>
+                        }
+<span class="nc" id="L527">                    }</span>
+<span class="nc" id="L528">                ) {</span>
+<span class="nc" id="L529">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L532">            dismissButton = {</span>
+<span class="nc" id="L533">                OutlinedButton(onClick = { showAddCatDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 3：编辑快捷指令
+<span class="nc bnc" id="L539" title="All 2 branches missed.">    editingItem?.let { item -&gt;</span>
+<span class="nc bnc" id="L540" title="All 2 branches missed.">        var editName by remember { mutableStateOf(if (lang == &quot;zh&quot;) item.nameZh else item.nameEn) }</span>
+<span class="nc" id="L541">        var editCmd by remember { mutableStateOf(item.command) }</span>
+<span class="nc" id="L542">        var editCat by remember { mutableStateOf(item.category) }</span>
+
+<span class="nc" id="L544">        AlertDialog(</span>
+<span class="nc" id="L545">            onDismissRequest = { editingItem = null },</span>
+<span class="nc" id="L546">            title = { Text(s.cmdEditTitle) },</span>
+<span class="nc" id="L547">            text = {</span>
+<span class="nc" id="L548">                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L549">                    OutlinedTextField(</span>
+<span class="nc" id="L550">                        value = editName,</span>
+<span class="nc" id="L551">                        onValueChange = { editName = it },</span>
+<span class="nc" id="L552">                        label = { Text(s.cmdNameLabel) },</span>
+<span class="nc" id="L553">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L555">                    OutlinedTextField(</span>
+<span class="nc" id="L556">                        value = editCmd,</span>
+<span class="nc" id="L557">                        onValueChange = { editCmd = it },</span>
+<span class="nc" id="L558">                        label = { Text(s.cmdContentLabel) },</span>
+<span class="nc" id="L559">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L561">                    Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.labelMedium)</span>
+<span class="nc" id="L562">                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L563">                        val selectables = listOf(&quot;framework&quot;, &quot;system&quot;, &quot;power&quot;, &quot;fastboot&quot;, &quot;custom&quot;) + customCategories</span>
+<span class="nc" id="L564">                        items(selectables.distinct()) { cat -&gt;</span>
+<span class="nc" id="L565">                            FilterChip(</span>
+<span class="nc" id="L566">                                selected = editCat == cat,</span>
+<span class="nc" id="L567">                                onClick = { editCat = cat },</span>
+<span class="nc" id="L568">                                label = { Text(getCategoryDisplayName(cat)) }</span>
+                            )
+<span class="nc" id="L570">                        }</span>
+<span class="nc" id="L571">                    }</span>
+<span class="nc" id="L572">                }</span>
+            },
+<span class="nc" id="L574">            confirmButton = {</span>
+<span class="nc" id="L575">                Button(</span>
+<span class="nc" id="L576">                    onClick = {</span>
+<span class="nc" id="L577">                        val name = editName.trim()</span>
+<span class="nc" id="L578">                        val cmd = editCmd.trim()</span>
+<span class="nc bnc" id="L579" title="All 8 branches missed.">                        if (name.isNotBlank() &amp;&amp; cmd.isNotBlank()) {</span>
+<span class="nc" id="L580">                            val updated = commandList.map {</span>
+<span class="nc bnc" id="L581" title="All 2 branches missed.">                                if (it.id == item.id) {</span>
+<span class="nc" id="L582">                                    it.copy(</span>
+<span class="nc bnc" id="L583" title="All 2 branches missed.">                                        nameZh = if (lang == &quot;zh&quot;) name else it.nameZh,</span>
+<span class="nc bnc" id="L584" title="All 2 branches missed.">                                        nameEn = if (lang == &quot;en&quot;) name else it.nameEn,</span>
+<span class="nc" id="L585">                                        command = cmd,</span>
+<span class="nc" id="L586">                                        category = editCat</span>
+                                    )
+<span class="nc" id="L588">                                } else it</span>
+                            }
+<span class="nc" id="L590">                            Prefs.saveCommands(updated)</span>
+<span class="nc" id="L591">                            refreshData()</span>
+<span class="nc" id="L592">                            editingItem = null</span>
+                        }
+<span class="nc" id="L594">                    }</span>
+<span class="nc" id="L595">                ) {</span>
+<span class="nc" id="L596">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L599">            dismissButton = {</span>
+<span class="nc" id="L600">                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L601">                    TextButton(</span>
+<span class="nc" id="L602">                        onClick = {</span>
+<span class="nc" id="L603">                            itemPendingDelete = item</span>
+<span class="nc" id="L604">                            editingItem = null</span>
+<span class="nc" id="L605">                        }</span>
+<span class="nc" id="L606">                    ) {</span>
+<span class="nc" id="L607">                        Text(s.delete, color = MaterialTheme.colorScheme.error)</span>
+                    }
+<span class="nc" id="L609">                    TextButton(onClick = { editingItem = null }) {</span>
+<span class="nc" id="L610">                        Text(s.cancel)</span>
+                    }
+<span class="nc" id="L612">                }</span>
+            }
+        )
+<span class="nc" id="L615">    }</span>
+
+    // 弹窗 4：单条删除二次确认
+<span class="nc bnc" id="L618" title="All 2 branches missed.">    itemPendingDelete?.let { item -&gt;</span>
+<span class="nc" id="L619">        AlertDialog(</span>
+<span class="nc" id="L620">            onDismissRequest = { itemPendingDelete = null },</span>
+<span class="nc" id="L621">            title = { Text(s.cmdDeleteSingle) },</span>
+<span class="nc" id="L622">            text = { Text(s.cmdDeleteSingleConfirm) },</span>
+<span class="nc" id="L623">            confirmButton = {</span>
+<span class="nc" id="L624">                Button(</span>
+<span class="nc" id="L625">                    onClick = {</span>
+<span class="nc" id="L626">                        val updated = commandList.filterNot { it.id == item.id }</span>
+<span class="nc" id="L627">                        Prefs.saveCommands(updated)</span>
+<span class="nc" id="L628">                        refreshData()</span>
+<span class="nc" id="L629">                        itemPendingDelete = null</span>
+<span class="nc" id="L630">                    },</span>
+<span class="nc" id="L631">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L632">                ) {</span>
+<span class="nc" id="L633">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L636">            dismissButton = {</span>
+<span class="nc" id="L637">                OutlinedButton(onClick = { itemPendingDelete = null }) {</span>
+<span class="nc" id="L638">                    Text(s.cancel)</span>
+                }
+            }
+        )
+<span class="nc" id="L642">    }</span>
+
+    // 弹窗 5：批量删除二次确认
+<span class="nc bnc" id="L645" title="All 2 branches missed.">    if (showBatchDeleteConfirm) {</span>
+<span class="nc" id="L646">        AlertDialog(</span>
+<span class="nc" id="L647">            onDismissRequest = { showBatchDeleteConfirm = false },</span>
+<span class="nc" id="L648">            title = { Text(s.cmdDeleteBatch) },</span>
+<span class="nc" id="L649">            text = { Text(String.format(s.cmdDeleteBatchConfirm, selectedIds.size)) },</span>
+<span class="nc" id="L650">            confirmButton = {</span>
+<span class="nc" id="L651">                Button(</span>
+<span class="nc" id="L652">                    onClick = {</span>
+<span class="nc" id="L653">                        val remaining = commandList.filterNot { selectedIds.contains(it.id) }</span>
+<span class="nc" id="L654">                        Prefs.saveCommands(remaining)</span>
+<span class="nc" id="L655">                        selectedIds.clear()</span>
+<span class="nc" id="L656">                        isManageMode = false</span>
+<span class="nc" id="L657">                        refreshData()</span>
+<span class="nc" id="L658">                        showBatchDeleteConfirm = false</span>
+<span class="nc" id="L659">                    },</span>
+<span class="nc" id="L660">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L661">                ) {</span>
+<span class="nc" id="L662">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L665">            dismissButton = {</span>
+<span class="nc" id="L666">                OutlinedButton(onClick = { showBatchDeleteConfirm = false }) {</span>
+<span class="nc" id="L667">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 弹窗 6：批量移动到分类
+<span class="nc bnc" id="L674" title="All 2 branches missed.">    if (showBatchMoveDialog) {</span>
+<span class="nc" id="L675">        var targetCat by remember { mutableStateOf(&quot;custom&quot;) }</span>
+
+<span class="nc" id="L677">        AlertDialog(</span>
+<span class="nc" id="L678">            onDismissRequest = { showBatchMoveDialog = false },</span>
+<span class="nc" id="L679">            title = { Text(s.cmdMoveToCategory) },</span>
+<span class="nc" id="L680">            text = {</span>
+<span class="nc" id="L681">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L682">                    Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="nc" id="L683">                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L684">                        val selectables = listOf(&quot;framework&quot;, &quot;system&quot;, &quot;power&quot;, &quot;fastboot&quot;, &quot;custom&quot;) + customCategories</span>
+<span class="nc" id="L685">                        items(selectables.distinct()) { cat -&gt;</span>
+<span class="nc" id="L686">                            FilterChip(</span>
+<span class="nc" id="L687">                                selected = targetCat == cat,</span>
+<span class="nc" id="L688">                                onClick = { targetCat = cat },</span>
+<span class="nc" id="L689">                                label = { Text(getCategoryDisplayName(cat)) }</span>
+                            )
+<span class="nc" id="L691">                        }</span>
+<span class="nc" id="L692">                    }</span>
+<span class="nc" id="L693">                }</span>
+            },
+<span class="nc" id="L695">            confirmButton = {</span>
+<span class="nc" id="L696">                Button(</span>
+<span class="nc" id="L697">                    onClick = {</span>
+<span class="nc" id="L698">                        val updated = commandList.map {</span>
+<span class="nc bnc" id="L699" title="All 2 branches missed.">                            if (selectedIds.contains(it.id)) it.copy(category = targetCat) else it</span>
+                        }
+<span class="nc" id="L701">                        Prefs.saveCommands(updated)</span>
+<span class="nc" id="L702">                        selectedIds.clear()</span>
+<span class="nc" id="L703">                        isManageMode = false</span>
+<span class="nc" id="L704">                        refreshData()</span>
+<span class="nc" id="L705">                        showBatchMoveDialog = false</span>
+<span class="nc" id="L706">                    }</span>
+<span class="nc" id="L707">                ) {</span>
+<span class="nc" id="L708">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L711">            dismissButton = {</span>
+<span class="nc" id="L712">                OutlinedButton(onClick = { showBatchMoveDialog = false }) {</span>
+<span class="nc" id="L713">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 指令执行结果弹窗（复用通用组件）
+<span class="nc bnc" id="L720" title="All 2 branches missed.">    if (showResultDialog) {</span>
+<span class="nc" id="L721">        CommandResultDialog(</span>
+<span class="nc" id="L722">            title = resultDialogTitle,</span>
+<span class="nc" id="L723">            command = resultDialogCommand,</span>
+<span class="nc" id="L724">            output = resultDialogOutput,</span>
+<span class="nc" id="L725">            isLoading = isRunningCommand,</span>
+<span class="nc" id="L726">            s = s,</span>
+<span class="nc" id="L727">            onDismiss = { showResultDialog = false }</span>
+        )
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

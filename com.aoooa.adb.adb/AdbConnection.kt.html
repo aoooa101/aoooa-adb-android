@@ -1,0 +1,1008 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbConnection.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbConnection.kt</span></div><h1>AdbConnection.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import android.content.Context
+import com.aoooa.adb.adb.protocol.ShellProtocolV2
+import com.aoooa.adb.adb.protocol.SyncProtocol
+import com.aoooa.adb.adb.protocol.Utf8StreamCodec
+import com.aoooa.adb.bridge.Channel
+import com.aoooa.adb.bridge.TcpChannel
+import com.aoooa.adb.ui.i18n.I18n
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * ADB 连接层：负责认证握手（CNXN/AUTH/STLS）与 shell 会话（OPEN/WRTE/CLSE）。
+ */
+<span class="fc" id="L17">class AdbConnection(</span>
+<span class="fc" id="L18">    private val channel: Channel,</span>
+<span class="fc" id="L19">    context: Context? = null,</span>
+<span class="pc" id="L20">    internal val onLog: (String) -&gt; Unit = {},</span>
+<span class="fc" id="L21">    internal val onDebugLog: (String) -&gt; Unit = {}</span>
+<span class="fc" id="L22">) {</span>
+    companion object {
+        private const val AUTH_TIMEOUT_MS = 25000L // 预留充足时间供用户在被控端屏幕点击“允许”
+        internal const val SHELL_TIMEOUT_MS = 30000L
+        private const val RETRY_INTERVAL_MS = 2500L
+        // 交互终端重组缓冲上限(防御异常数据导致内存膨胀)
+        private const val INTERACTIVE_REASSEMBLY_LIMIT = 4 * 1024 * 1024
+        // sync 协议单帧数据上限（SYNC_DATA_MAX，AOSP file_sync_protocol.h 定义 64KB）
+        private const val SYNC_DATA_MAX = 65536
+        // ADB 协议单包 payload 硬上限（AOSP adb.h 中 MAX_PAYLOAD = 1MB）
+        private const val MAX_PAYLOAD_LIMIT = 1024 * 1024
+    }
+
+<span class="pc" id="L35">    internal val managerCache = com.aoooa.adb.ui.ManagerSessionCache()</span>
+<span class="fc" id="L36">    private val receiveLock = Any()</span>
+<span class="fc" id="L37">    private val sendLock = Any()</span>
+<span class="fc" id="L38">    private val disconnected = java.util.concurrent.atomic.AtomicBoolean(false)</span>
+<span class="fc" id="L39">    private val controlWrites = java.util.concurrent.ThreadPoolExecutor(</span>
+<span class="fc" id="L40">        1, 1, 0L, TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue&lt;Runnable&gt;(256),</span>
+<span class="fc" id="L41">        { task -&gt; Thread(task, &quot;adb-control-writer&quot;).apply { isDaemon = true } },</span>
+<span class="fc" id="L42">        java.util.concurrent.ThreadPoolExecutor.AbortPolicy()</span>
+    )
+
+<span class="fc" id="L45">    private val crypto = AdbCrypto(context)</span>
+<span class="pc" id="L46">    internal val localIds = AtomicInteger(1)</span>
+<span class="pc" id="L47">    internal val pendingPackets = LinkedBlockingQueue&lt;AdbPacket&gt;()</span>
+
+    // 交互式终端长连接会话状态
+    @Volatile
+    private var interactiveLocalId = 0
+    @Volatile
+    private var interactiveRemoteId = 0
+    @Volatile
+    private var isInteractiveActive = false
+    private var interactiveOutputCallback: ((String) -&gt; Unit)? = null
+    private var interactiveInitialization: String? = null
+    private var interactiveWindowPending = false
+
+    // 实时 Logcat 长连接流状态
+    @Volatile
+    private var logcatLocalId = 0
+    @Volatile
+    private var logcatRemoteId = 0
+    @Volatile
+    private var isLogcatActive = false
+    private var logcatOutputCallback: ((String) -&gt; Unit)? = null
+
+    // logcat 流字节级累积缓冲:重组被 WRTE 包边界截断的 UTF-8 多字节序列
+<span class="fc" id="L70">    private val logcatByteBuf = java.io.ByteArrayOutputStream()</span>
+<span class="fc" id="L71">    private val logcatByteLock = Any()</span>
+
+    // 交互终端流跨包重组缓冲:缓存不完整 SDU 帧头与帧数据
+<span class="fc" id="L74">    private val interactiveByteBuf = java.io.ByteArrayOutputStream()</span>
+    // 交互终端 UTF-8 重组残余字节
+<span class="fc" id="L76">    private val interactiveUtf8Carry = java.io.ByteArrayOutputStream()</span>
+<span class="fc" id="L77">    private val interactiveStderrCarry = java.io.ByteArrayOutputStream()</span>
+<span class="fc" id="L78">    private val interactiveByteLock = Any()</span>
+
+    // 交互终端输出模式:true 表示被控端未封装 SDU 帧(纯文本流),按原始字节重组输出
+    @Volatile
+<span class="pc" id="L82">    internal var onInteractiveModeChanged: (Boolean?) -&gt; Unit = {}</span>
+    @Volatile
+    private var isInteractiveRawMode = false
+
+    /**
+     * 通用二进制长连接流（控制模式 scrcpy 等）。
+     * 仅做最小分发：不改写既有 shell / logcat / 认证逻辑。
+     */
+<span class="fc" id="L90">    private data class RawStream(</span>
+<span class="fc" id="L91">        val localId: Int,</span>
+<span class="fc" id="L92">        @Volatile var remoteId: Int = 0,</span>
+<span class="fc" id="L93">        @Volatile var active: Boolean = false,</span>
+<span class="fc" id="L94">        val onBytes: (ByteArray) -&gt; Unit,</span>
+<span class="fc" id="L95">        val onClosed: (() -&gt; Unit)?,</span>
+<span class="pc" id="L96">        val onReady: (() -&gt; Unit)? = null,</span>
+<span class="pc" id="L97">        val autoAcknowledge: Boolean = true,</span>
+<span class="fc" id="L98">        val writeCredit: java.util.concurrent.Semaphore = java.util.concurrent.Semaphore(0)</span>
+<span class="fc" id="L99">    )</span>
+<span class="fc" id="L100">    private val rawStreams = java.util.concurrent.ConcurrentHashMap&lt;Int, RawStream&gt;()</span>
+<span class="fc" id="L101">    private val streamWriters = java.util.concurrent.ConcurrentHashMap&lt;Int, AdbStreamWriter&gt;()</span>
+<span class="fc" id="L102">    private val streamRemoteIds = java.util.concurrent.ConcurrentHashMap&lt;Int, Int&gt;()</span>
+
+    @Volatile
+    private var authenticated = false
+    private var sentSignature = false
+    private var sentPublicKey = false // 标记是否已发送公钥（等待用户在屏幕点击允许）
+
+    /** 协商后的单包 payload 上限：取本端声明与设备 CNXN 声明值的较小者，发送端据此切片。 */
+    @Volatile
+<span class="fc" id="L111">    private var negotiatedMaxPayload = MAX_PAYLOAD_LIMIT</span>
+
+    @Volatile
+<span class="pc" id="L114">    internal var onProtocolError: () -&gt; Unit = {}</span>
+
+<span class="fc" id="L116">    private var recvBuf = ByteArray(0)</span>
+    private var trafficPackets = 0L
+    private var trafficBytes = 0L
+<span class="fc" id="L119">    private var trafficSummaryAtNs = System.nanoTime()</span>
+
+    fun onData(bytes: ByteArray) {
+<span class="pc" id="L122">        synchronized(receiveLock) {</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">            if (disconnected.get()) return</span>
+<span class="fc" id="L124">            val tmp = ByteArray(recvBuf.size + bytes.size)</span>
+<span class="fc" id="L125">            System.arraycopy(recvBuf, 0, tmp, 0, recvBuf.size)</span>
+<span class="fc" id="L126">            System.arraycopy(bytes, 0, tmp, recvBuf.size, bytes.size)</span>
+<span class="fc" id="L127">            recvBuf = tmp</span>
+
+<span class="pc bpc" id="L129" title="1 of 4 branches missed.">            while (!disconnected.get() &amp;&amp; recvBuf.size &gt;= AdbPacket.HEADER_SIZE) {</span>
+<span class="fc" id="L130">                val header = try {</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">                    requireNotNull(AdbPacket.readHeader(recvBuf, negotiatedMaxPayload))</span>
+<span class="fc" id="L132">                } catch (e: java.io.IOException) {</span>
+<span class="fc" id="L133">                    recvBuf = ByteArray(0)</span>
+<span class="fc" id="L134">                    onDebugLog(&quot;[ADB receive] ${e.message}&quot;)</span>
+<span class="fc" id="L135">                    try {</span>
+<span class="fc" id="L136">                        disconnect()</span>
+                    } finally {
+<span class="fc" id="L138">                        onProtocolError()</span>
+                    }
+<span class="fc" id="L140">                    return</span>
+                }
+<span class="fc" id="L142">                val end = AdbPacket.HEADER_SIZE + header.length</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">                if (recvBuf.size &lt; end) break</span>
+<span class="fc" id="L144">                val parsed = header.packet(recvBuf.copyOfRange(AdbPacket.HEADER_SIZE, end)) to end</span>
+<span class="fc" id="L145">                run {</span>
+<span class="fc" id="L146">                    recvBuf = recvBuf.copyOfRange(parsed.second, recvBuf.size)</span>
+<span class="pc bpc" id="L147" title="4 of 8 branches missed.">                    val cmdName = when (parsed.first.command) {</span>
+<span class="fc" id="L148">                        AdbPacket.OKAY -&gt; &quot;OKAY&quot;</span>
+<span class="fc" id="L149">                        AdbPacket.WRTE -&gt; &quot;WRTE&quot;</span>
+<span class="fc" id="L150">                        AdbPacket.CLSE -&gt; &quot;CLSE&quot;</span>
+<span class="fc" id="L151">                        AdbPacket.CNXN -&gt; &quot;CNXN&quot;</span>
+<span class="nc" id="L152">                        AdbPacket.AUTH -&gt; &quot;AUTH&quot;</span>
+<span class="nc" id="L153">                        AdbPacket.STLS -&gt; &quot;STLS&quot;</span>
+<span class="nc" id="L154">                        AdbPacket.OPEN -&gt; &quot;OPEN&quot;</span>
+<span class="nc" id="L155">                        else -&gt; &quot;0x%08X&quot;.format(parsed.first.command)</span>
+                    }
+<span class="fc bfc" id="L157" title="All 4 branches covered.">                    if (parsed.first.command == AdbPacket.WRTE || parsed.first.command == AdbPacket.OKAY) {</span>
+<span class="fc" id="L158">                        trafficPackets++</span>
+<span class="fc" id="L159">                        trafficBytes += parsed.first.payload.size</span>
+<span class="fc" id="L160">                        val now = System.nanoTime()</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">                        if (now - trafficSummaryAtNs &gt;= 5_000_000_000L) {</span>
+<span class="nc" id="L162">                            onDebugLog(&quot;[ADB traffic] packets=$trafficPackets payloadBytes=$trafficBytes&quot;)</span>
+<span class="nc" id="L163">                            trafficPackets = 0L</span>
+<span class="nc" id="L164">                            trafficBytes = 0L</span>
+<span class="nc" id="L165">                            trafficSummaryAtNs = now</span>
+                        }
+                    } else {
+<span class="fc" id="L168">                        onDebugLog(&quot;收到报文: $cmdName (arg0=${parsed.first.arg0} arg1=${parsed.first.arg1} len=${parsed.first.payload.size}B)&quot;)</span>
+                    }
+
+<span class="fc bfc" id="L171" title="All 2 branches covered.">                    if (parsed.first.command == AdbPacket.OKAY) {</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                        streamWriters[parsed.first.arg1]?.let { writer -&gt;</span>
+<span class="fc" id="L173">                            streamRemoteIds[parsed.first.arg1] = parsed.first.arg0</span>
+<span class="fc" id="L174">                            writer.ready()</span>
+<span class="fc" id="L175">                        }</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">                    } else if (parsed.first.command == AdbPacket.CLSE) {</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">                        streamWriters.remove(parsed.first.arg1)?.close()</span>
+<span class="fc" id="L178">                        streamRemoteIds.remove(parsed.first.arg1)</span>
+                    }
+
+                    // 优先分发给交互式终端 / Logcat / 通用二进制流（避免与单次指令互相干扰）
+<span class="fc" id="L182">                    val currentIntLocalId = interactiveLocalId</span>
+<span class="fc" id="L183">                    val currentLogLocalId = logcatLocalId</span>
+<span class="fc" id="L184">                    val rawStream = rawStreams[parsed.first.arg1]</span>
+<span class="pc bpc" id="L185" title="1 of 4 branches missed.">                    if (currentIntLocalId &gt; 0 &amp;&amp; parsed.first.arg1 == currentIntLocalId) {</span>
+<span class="pc bpc" id="L186" title="2 of 4 branches missed.">                        when (parsed.first.command) {</span>
+                            AdbPacket.OKAY -&gt; {
+<span class="fc" id="L188">                                interactiveRemoteId = parsed.first.arg0</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">                                if (!isInteractiveActive) {</span>
+<span class="fc" id="L190">                                    isInteractiveActive = true</span>
+<span class="fc" id="L191">                                    onInteractiveModeChanged(isInteractiveRawMode)</span>
+<span class="fc" id="L192">                                    val initialization = interactiveInitialization</span>
+<span class="fc" id="L193">                                    interactiveInitialization = null</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">                                    if (initialization != null) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">                                        interactiveWindowPending = !isInteractiveRawMode</span>
+<span class="fc" id="L196">                                        writeInteractiveInput(initialization.toByteArray(Charsets.UTF_8))</span>
+                                    }
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                                    onDebugLog(&quot;[PTY] ${if (isInteractiveRawMode) &quot;legacy&quot; else &quot;shell_v2&quot;} 终端通道已打开 (localId=$currentIntLocalId, remoteId=$interactiveRemoteId)&quot;)</span>
+                                    // 未发送初始化帧时设置初始窗口尺寸，避免连续发送未确认的 WRTE。
+<span class="pc bpc" id="L200" title="3 of 4 branches missed.">                                    if (initialization == null &amp;&amp; !isInteractiveRawMode) {</span>
+<span class="nc" id="L201">                                        sendPacket(</span>
+<span class="nc" id="L202">                                            AdbPacket(</span>
+<span class="nc" id="L203">                                                AdbPacket.WRTE,</span>
+<span class="nc" id="L204">                                                currentIntLocalId,</span>
+<span class="nc" id="L205">                                                interactiveRemoteId,</span>
+<span class="nc" id="L206">                                                ShellProtocolV2.buildWindowSize(24, 80)</span>
+                                            )
+                                        )
+                                    }
+<span class="fc bfc" id="L210" title="All 2 branches covered.">                                } else if (interactiveWindowPending) {</span>
+<span class="fc" id="L211">                                    interactiveWindowPending = false</span>
+<span class="fc" id="L212">                                    sendInteractiveWindowSize()</span>
+                                }
+                            }
+                            AdbPacket.WRTE -&gt; {
+<span class="fc" id="L216">                                interactiveRemoteId = parsed.first.arg0</span>
+<span class="fc" id="L217">                                val payload = parsed.first.payload</span>
+<span class="fc" id="L218">                                var outputText: String? = null</span>
+<span class="fc" id="L219">                                var exitLog: String? = null</span>
+<span class="pc bpc" id="L220" title="3 of 6 branches missed.">                                if (payload.isNotEmpty()) {</span>
+                                    // AOSP ShellProtocol v2 帧(kIdStdout=1/kIdStderr=2/kIdExit=3)跨包重组:
+                                    // 帧头与帧数据可能被 WRTE 包边界拆分,统一累积后循环解帧,
+                                    // 帧数据再经 UTF-8 重组器输出,避免多字节字符截断产生乱码
+<span class="fc" id="L224">                                    synchronized(interactiveByteLock) {</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">                                        if (interactiveByteBuf.size() &gt; INTERACTIVE_REASSEMBLY_LIMIT) {</span>
+<span class="nc" id="L226">                                            interactiveByteBuf.reset()</span>
+                                        }
+<span class="fc" id="L228">                                        interactiveByteBuf.write(payload, 0, payload.size)</span>
+<span class="fc" id="L229">                                        val bytes = interactiveByteBuf.toByteArray()</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">                                        if (isInteractiveRawMode) {</span>
+<span class="fc" id="L231">                                            outputText = Utf8StreamCodec.decodeChunk(bytes, interactiveUtf8Carry)</span>
+<span class="fc" id="L232">                                            interactiveByteBuf.reset()</span>
+                                        } else {
+<span class="fc" id="L234">                                            var offset = 0</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">                                            while (bytes.size - offset &gt;= 5) {</span>
+<span class="fc" id="L236">                                                val id = bytes[offset].toInt() and 0xFF</span>
+<span class="fc" id="L237">                                                val len = (bytes[offset + 1].toInt() and 0xFF) or</span>
+<span class="fc" id="L238">                                                    ((bytes[offset + 2].toInt() and 0xFF) shl 8) or</span>
+<span class="fc" id="L239">                                                    ((bytes[offset + 3].toInt() and 0xFF) shl 16) or</span>
+<span class="fc" id="L240">                                                    ((bytes[offset + 4].toInt() and 0xFF) shl 24)</span>
+<span class="pc bpc" id="L241" title="6 of 8 branches missed.">                                                if ((id != 1 &amp;&amp; id != 2 &amp;&amp; id != 3) || len &lt; 0) {</span>
+                                                    // 帧头非法:对端未封装 SDU,一次性降级为纯文本重组模式
+<span class="nc" id="L243">                                                    isInteractiveRawMode = true</span>
+<span class="nc" id="L244">                                                    onInteractiveModeChanged(true)</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">                                                    outputText = (outputText ?: &quot;&quot;) + Utf8StreamCodec.decodeChunk(</span>
+<span class="nc" id="L246">                                                        bytes.copyOfRange(offset, bytes.size), interactiveUtf8Carry</span>
+                                                    )
+<span class="nc" id="L248">                                                    interactiveByteBuf.reset()</span>
+<span class="nc" id="L249">                                                    break</span>
+                                                }
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">                                                if (len &gt; bytes.size - offset - 5) {</span>
+                                                    // 帧数据不完整:保留缓冲等待后续包补齐
+<span class="nc" id="L253">                                                    break</span>
+                                                }
+<span class="fc" id="L255">                                                when (id) {</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">                                                    3 -&gt; {</span>
+<span class="nc bnc" id="L257" title="All 2 branches missed.">                                                        val exitCode = if (len &gt; 0) bytes[offset + 5].toInt() and 0xFF else 0</span>
+<span class="nc" id="L258">                                                        exitLog = &quot;ℹ️ Shell 进程已退出 (exitCode=$exitCode)&quot;</span>
+                                                    }
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">                                                    else -&gt; if (len &gt; 0) {</span>
+<span class="fc" id="L261">                                                        val frameData = bytes.copyOfRange(offset + 5, offset + 5 + len)</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">                                                        val carry = if (id == 1) interactiveUtf8Carry else interactiveStderrCarry</span>
+<span class="fc" id="L263">                                                        val text = Utf8StreamCodec.decodeChunk(frameData, carry)</span>
+<span class="pc bpc" id="L264" title="2 of 4 branches missed.">                                                        if (text.isNotEmpty()) {</span>
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">                                                            outputText = (outputText ?: &quot;&quot;) + text</span>
+                                                        }
+                                                    }
+                                                }
+<span class="fc" id="L269">                                                offset += 5 + len</span>
+                                            }
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">                                            if (!isInteractiveRawMode) {</span>
+<span class="fc" id="L272">                                                interactiveByteBuf.reset()</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">                                                if (offset &lt; bytes.size) {</span>
+<span class="nc" id="L274">                                                    interactiveByteBuf.write(bytes, offset, bytes.size - offset)</span>
+                                                }
+                                            }
+                                        }
+<span class="fc" id="L278">                                    }</span>
+                                }
+<span class="pc bpc" id="L280" title="1 of 10 branches missed.">                                outputText?.takeIf { it.isNotEmpty() }?.let { interactiveOutputCallback?.invoke(it) }</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">                                exitLog?.let { onDebugLog(it) }</span>
+                                // 收到 PTY 输出后立即回送 OKAY 保证流控畅通
+<span class="fc" id="L283">                                sendPacket(AdbPacket(AdbPacket.OKAY, currentIntLocalId, interactiveRemoteId))</span>
+                            }
+                            AdbPacket.CLSE -&gt; {
+<span class="nc" id="L286">                                isInteractiveActive = false</span>
+<span class="nc" id="L287">                                interactiveInitialization = null</span>
+<span class="nc" id="L288">                                interactiveWindowPending = false</span>
+<span class="nc" id="L289">                                interactiveRemoteId = 0</span>
+<span class="nc" id="L290">                                interactiveLocalId = 0</span>
+<span class="nc" id="L291">                                onInteractiveModeChanged(null)</span>
+<span class="nc bnc" id="L292" title="All 2 branches missed.">                                interactiveOutputCallback?.invoke(&quot;\n[终端会话已结束]\n&quot;)</span>
+<span class="nc" id="L293">                                synchronized(interactiveByteLock) {</span>
+<span class="nc" id="L294">                                    interactiveByteBuf.reset()</span>
+<span class="nc" id="L295">                                    interactiveUtf8Carry.reset()</span>
+<span class="nc" id="L296">                                    interactiveStderrCarry.reset()</span>
+<span class="nc" id="L297">                                }</span>
+<span class="nc" id="L298">                                isInteractiveRawMode = false</span>
+                            }
+                        }
+<span class="pc bpc" id="L301" title="3 of 4 branches missed.">                    } else if (currentLogLocalId &gt; 0 &amp;&amp; parsed.first.arg1 == currentLogLocalId) {</span>
+<span class="nc bnc" id="L302" title="All 4 branches missed.">                        when (parsed.first.command) {</span>
+                            AdbPacket.OKAY -&gt; {
+<span class="nc" id="L304">                                logcatRemoteId = parsed.first.arg0</span>
+<span class="nc" id="L305">                                isLogcatActive = true</span>
+                            }
+                            AdbPacket.WRTE -&gt; {
+<span class="nc" id="L308">                                logcatRemoteId = parsed.first.arg0</span>
+<span class="nc" id="L309">                                val payload = parsed.first.payload</span>
+<span class="nc bnc" id="L310" title="All 6 branches missed.">                                if (payload.isNotEmpty()) {</span>
+                                    // 字节级累积后仅解码完整 UTF-8 前缀,半截多字节字符留待下包重组,避免解码出 U+FFFD 乱码
+<span class="nc" id="L312">                                    var text: String? = null</span>
+<span class="nc" id="L313">                                    synchronized(logcatByteLock) {</span>
+<span class="nc" id="L314">                                        logcatByteBuf.write(payload, 0, payload.size)</span>
+<span class="nc" id="L315">                                        val bytes = logcatByteBuf.toByteArray()</span>
+<span class="nc" id="L316">                                        val validLen = Utf8StreamCodec.completePrefixLength(bytes)</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">                                        if (validLen &gt; 0) {</span>
+<span class="nc" id="L318">                                            text = String(bytes, 0, validLen, Charsets.UTF_8)</span>
+<span class="nc" id="L319">                                            logcatByteBuf.reset()</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">                                            if (validLen &lt; bytes.size) {</span>
+<span class="nc" id="L321">                                                logcatByteBuf.write(bytes, validLen, bytes.size - validLen)</span>
+                                            }
+                                        }
+<span class="nc" id="L324">                                    }</span>
+<span class="nc bnc" id="L325" title="All 4 branches missed.">                                    text?.let { logcatOutputCallback?.invoke(it) }</span>
+                                }
+<span class="nc" id="L327">                                sendPacket(AdbPacket(AdbPacket.OKAY, currentLogLocalId, logcatRemoteId))</span>
+                            }
+                            AdbPacket.CLSE -&gt; {
+<span class="nc" id="L330">                                isLogcatActive = false</span>
+<span class="nc" id="L331">                                logcatRemoteId = 0</span>
+<span class="nc" id="L332">                                logcatLocalId = 0</span>
+                            }
+                        }
+<span class="fc bfc" id="L335" title="All 2 branches covered.">                    } else if (rawStream != null) {</span>
+<span class="pc bpc" id="L336" title="1 of 4 branches missed.">                        when (parsed.first.command) {</span>
+                            AdbPacket.OKAY -&gt; {
+<span class="fc bfc" id="L338" title="All 2 branches covered.">                                val firstReady = !rawStream.active</span>
+<span class="fc" id="L339">                                rawStream.remoteId = parsed.first.arg0</span>
+<span class="fc" id="L340">                                rawStream.active = true</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">                                if (rawStream.writeCredit.availablePermits() == 0) rawStream.writeCredit.release()</span>
+<span class="fc bfc" id="L342" title="All 4 branches covered.">                                if (firstReady) rawStream.onReady?.invoke()</span>
+                            }
+                            AdbPacket.WRTE -&gt; {
+<span class="fc" id="L345">                                rawStream.remoteId = parsed.first.arg0</span>
+<span class="fc" id="L346">                                val payload = parsed.first.payload</span>
+<span class="pc bpc" id="L347" title="5 of 8 branches missed.">                                if (payload.isNotEmpty() || !rawStream.autoAcknowledge) {</span>
+<span class="fc" id="L348">                                    try {</span>
+<span class="fc" id="L349">                                        rawStream.onBytes(payload)</span>
+<span class="nc" id="L350">                                    } catch (t: Throwable) {</span>
+<span class="nc" id="L351">                                        onDebugLog(&quot;[RawStream] onBytes 异常 localId=${rawStream.localId}: ${t.message}&quot;)</span>
+                                    }
+                                }
+<span class="fc bfc" id="L354" title="All 2 branches covered.">                                if (rawStream.autoAcknowledge) {</span>
+<span class="fc" id="L355">                                    sendPacket(AdbPacket(AdbPacket.OKAY, rawStream.localId, rawStream.remoteId))</span>
+                                }
+                            }
+                            AdbPacket.CLSE -&gt; {
+<span class="fc bfc" id="L359" title="All 2 branches covered.">                                if (rawStreams.remove(rawStream.localId, rawStream)) {</span>
+<span class="fc" id="L360">                                    val wasActive = rawStream.active</span>
+<span class="fc" id="L361">                                    rawStream.active = false</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">                                    if (rawStream.writeCredit.availablePermits() == 0) rawStream.writeCredit.release()</span>
+<span class="fc" id="L363">                                    try {</span>
+<span class="pc bpc" id="L364" title="1 of 4 branches missed.">                                        if (wasActive &amp;&amp; !disconnected.get()) {</span>
+<span class="fc" id="L365">                                            sendPacket(AdbPacket(AdbPacket.CLSE, rawStream.localId, parsed.first.arg0))</span>
+                                        }
+                                    } finally {
+<span class="fc" id="L368">                                        try {</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">                                            rawStream.onClosed?.invoke()</span>
+<span class="nc" id="L370">                                        } catch (e: Exception) {</span>
+<span class="nc" id="L371">                                            onDebugLog(&quot;[RawStream] onClosed 回调异常 localId=${rawStream.localId}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+<span class="fc" id="L378">                        val packet = parsed.first</span>
+<span class="fc bfc" id="L379" title="All 3 branches covered.">                        when (packet.command) {</span>
+<span class="fc" id="L380">                            AdbPacket.CNXN, AdbPacket.AUTH, AdbPacket.STLS -&gt; pendingPackets.offer(packet)</span>
+                            AdbPacket.OKAY -&gt; {
+<span class="pc bpc" id="L382" title="2 of 6 branches missed.">                                if (!streamWriters.containsKey(packet.arg1) &amp;&amp; packet.arg0 != 0 &amp;&amp; packet.arg1 != 0) {</span>
+<span class="fc" id="L383">                                    sendPacket(AdbPacket(AdbPacket.CLSE, packet.arg1, packet.arg0))</span>
+                                }
+                            }
+                        }
+                    }
+<span class="fc" id="L388">                }</span>
+            }
+<span class="fc" id="L390">        }</span>
+<span class="fc" id="L391">    }</span>
+
+    internal fun nextPacket(timeoutMs: Long): AdbPacket? =
+<span class="fc" id="L394">        pendingPackets.poll(timeoutMs, TimeUnit.MILLISECONDS)</span>
+
+    /**
+     * 依据设备 CNXN 返回的 arg1 计算实际可用 payload 上限。
+     * AOSP update_version() 取 min(对端声明, MAX_PAYLOAD)，本端同样取较小值，
+     * 否则超出设备上限的 WRTE 会被 check_header() 判定为坏包并断开连接。
+     */
+    private fun applyNegotiated(deviceMaxPayload: Int) {
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        val mine = if (channel is TcpChannel) InitialCnxn.TCP.maxData else InitialCnxn.USB.maxData</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">        val peer = if (deviceMaxPayload &gt; 0) deviceMaxPayload else mine</span>
+<span class="fc" id="L404">        negotiatedMaxPayload = minOf(mine, peer).coerceIn(64, MAX_PAYLOAD_LIMIT)</span>
+<span class="fc" id="L405">        onDebugLog(&quot;payload 协商结果: $negotiatedMaxPayload B (本端=$mine, 设备=$peer)&quot;)</span>
+<span class="fc" id="L406">    }</span>
+
+    /** 单次 sync DATA 帧可携带的数据字节数（8 字节帧头占用 payload 余量）。 */
+    internal fun syncChunkSize(): Int =
+<span class="fc" id="L410">        (negotiatedMaxPayload - 8).coerceIn(1, SYNC_DATA_MAX)</span>
+
+    /** 单次原始 WRTE 可携带的数据字节数（无附加帧头）。 */
+    internal fun rawChunkSize(requested: Int): Int =
+<span class="fc" id="L414">        minOf(requested, negotiatedMaxPayload).coerceAtLeast(1)</span>
+
+<span class="fc" id="L416">    val isAuthenticated: Boolean get() = authenticated</span>
+<span class="nc bnc" id="L417" title="All 2 branches missed.">    internal val isUsbTransport: Boolean get() = channel !is TcpChannel</span>
+    @Volatile
+<span class="pc" id="L419">    internal var remoteFeatures: Set&lt;String&gt; = emptySet()</span>
+        private set
+
+    private fun readRemoteFeatures(payload: ByteArray) {
+<span class="fc" id="L423">        val banner = String(payload, Charsets.UTF_8).trimEnd('\u0000')</span>
+<span class="fc" id="L424">        remoteFeatures = banner.substringAfter(&quot;::&quot;, &quot;&quot;).split(';')</span>
+<span class="fc bfc" id="L425" title="All 2 branches covered.">            .firstOrNull { it.startsWith(&quot;features=&quot;) }?.removePrefix(&quot;features=&quot;)</span>
+<span class="pc bpc" id="L426" title="2 of 8 branches missed.">            ?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()</span>
+<span class="fc" id="L427">    }</span>
+
+    internal fun sendPacket(packet: AdbPacket) {
+<span class="fc bfc" id="L430" title="All 4 branches covered.">        check(!disconnected.get()) { &quot;ADB connection is closed&quot; }</span>
+<span class="pc bpc" id="L431" title="2 of 6 branches missed.">        val mainThread = android.os.Looper.getMainLooper()?.let { it === android.os.Looper.myLooper() } == true</span>
+<span class="fc bfc" id="L432" title="All 4 branches covered.">        if (packet.command == AdbPacket.OPEN &amp;&amp; !rawStreams.containsKey(packet.arg0)) {</span>
+<span class="fc" id="L433">            val id = packet.arg0</span>
+<span class="pc" id="L434">            streamWriters.put(id, AdbStreamWriter(</span>
+                write = { data -&gt;
+<span class="fc" id="L436">                    val remote = streamRemoteIds[id]</span>
+<span class="pc bpc" id="L437" title="2 of 4 branches missed.">                    remote != null &amp;&amp; sendPacketChecked(AdbPacket(AdbPacket.WRTE, id, remote, data))</span>
+                },
+                onFailure = {
+<span class="nc" id="L440">                    onDebugLog(&quot;[ADB stream] send_failed localId=$id&quot;)</span>
+<span class="nc bnc" id="L441" title="All 2 branches missed.">                    val remote = streamRemoteIds.remove(id) ?: 0</span>
+<span class="nc bnc" id="L442" title="All 2 branches missed.">                    streamWriters.remove(id)?.close()</span>
+<span class="nc bnc" id="L443" title="All 2 branches missed.">                    if (remote != 0) sendPacketChecked(AdbPacket(AdbPacket.CLSE, id, remote))</span>
+                    // 发送失败已经关闭本流，不向认证队列投递服务关闭事件。
+<span class="nc" id="L445">                }</span>
+<span class="pc bpc" id="L446" title="1 of 2 branches missed.">            ))?.close()</span>
+        }
+<span class="pc bpc" id="L448" title="1 of 4 branches missed.">        if (packet.command == AdbPacket.WRTE &amp;&amp; !rawStreams.containsKey(packet.arg0)) {</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">            val writer = streamWriters[packet.arg0] ?: error(&quot;ADB stream is closed&quot;)</span>
+<span class="fc" id="L450">            var offset = 0</span>
+            do {
+<span class="fc" id="L452">                val end = minOf(offset + negotiatedMaxPayload, packet.payload.size)</span>
+<span class="fc" id="L453">                val future = writer.send(packet.payload.copyOfRange(offset, end))</span>
+<span class="pc bpc" id="L454" title="1 of 4 branches missed.">                if (!mainThread &amp;&amp; !Thread.holdsLock(receiveLock)) {</span>
+<span class="fc" id="L455">                    try {</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">                        check(future.get(31, TimeUnit.SECONDS)) { &quot;ADB stream write failed&quot; }</span>
+<span class="nc" id="L457">                    } catch (e: Exception) {</span>
+<span class="nc bnc" id="L458" title="All 2 branches missed.">                        streamWriters.remove(packet.arg0)?.close()</span>
+<span class="nc" id="L459">                        streamRemoteIds.remove(packet.arg0)</span>
+<span class="nc bnc" id="L460" title="All 2 branches missed.">                        if (e is InterruptedException) Thread.currentThread().interrupt()</span>
+<span class="nc" id="L461">                        throw e</span>
+                    }
+                }
+<span class="fc" id="L464">                offset = end</span>
+<span class="fc bfc" id="L465" title="All 2 branches covered.">            } while (offset &lt; packet.payload.size)</span>
+<span class="fc" id="L466">            return</span>
+        }
+<span class="fc bfc" id="L468" title="All 2 branches covered.">        if (packet.command == AdbPacket.CLSE) {</span>
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">            streamWriters.remove(packet.arg0)?.close()</span>
+<span class="fc" id="L470">            streamRemoteIds.remove(packet.arg0)</span>
+        }
+<span class="pc bpc" id="L472" title="1 of 4 branches missed.">        if (mainThread || Thread.holdsLock(receiveLock)) {</span>
+<span class="fc" id="L473">            val copy = AdbPacket(packet.command, packet.arg0, packet.arg1, packet.payload.copyOf())</span>
+<span class="fc" id="L474">            try {</span>
+<span class="fc" id="L475">                controlWrites.execute {</span>
+<span class="pc bpc" id="L476" title="1 of 4 branches missed.">                    if (!sendPacketChecked(copy) &amp;&amp; !disconnected.get()) disconnect()</span>
+<span class="fc" id="L477">                }</span>
+<span class="nc" id="L478">            } catch (_: java.util.concurrent.RejectedExecutionException) {</span>
+<span class="nc" id="L479">                onDebugLog(&quot;[ADB send] control_queue_rejected&quot;)</span>
+<span class="nc" id="L480">                disconnect()</span>
+            }
+        } else {
+<span class="pc bpc" id="L483" title="1 of 2 branches missed.">            check(sendPacketChecked(packet)) { &quot;ADB channel write failed&quot; }</span>
+        }
+<span class="fc" id="L485">    }</span>
+
+    /** 发送锁仅保护完整报文写入，不与收包缓冲共享监视器。 */
+<span class="fc" id="L488">    private fun sendPacketChecked(packet: AdbPacket): Boolean = synchronized(sendLock) {</span>
+<span class="fc bfc" id="L489" title="All 2 branches covered.">        if (disconnected.get()) return@synchronized false</span>
+<span class="fc" id="L490">        try {</span>
+<span class="fc" id="L491">            channel.send(packet.toBytes()).also { sent -&gt;</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">                if (!sent) onDebugLog(&quot;[ADB send] channel_failed command=${packet.command} localId=${packet.arg0} bytes=${packet.payload.size}&quot;)</span>
+<span class="fc" id="L493">            }</span>
+<span class="nc" id="L494">        } catch (e: Exception) {</span>
+<span class="nc" id="L495">            onDebugLog(&quot;[ADB send] exception command=${packet.command} localId=${packet.arg0} type=${e.javaClass.simpleName}&quot;)</span>
+<span class="pc" id="L496">            false</span>
+<span class="fc" id="L497">        }</span>
+<span class="fc" id="L498">    }</span>
+
+    private fun doSendCnxn(retryCount: Int) {
+<span class="pc bpc" id="L501" title="1 of 2 branches missed.">        val profile = if (channel is TcpChannel) InitialCnxn.TCP else InitialCnxn.USB</span>
+<span class="fc" id="L502">        val payload = profile.payload()</span>
+<span class="fc bfc" id="L503" title="All 2 branches covered.">        val native = if (com.aoooa.adb.native.AdbNative.isLoaded) {</span>
+<span class="fc" id="L504">            try {</span>
+<span class="fc" id="L505">                com.aoooa.adb.native.AdbNative.buildCnxnPacket(profile.version, profile.maxData, payload)</span>
+<span class="nc" id="L506">            } catch (e: LinkageError) {</span>
+<span class="nc" id="L507">                onDebugLog(&quot;Native CNXN unavailable: ${e.javaClass.simpleName}&quot;)</span>
+<span class="pc" id="L508">                null</span>
+            }
+<span class="fc" id="L510">        } else null</span>
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        val raw = native ?: profile.kotlinPacket(payload)</span>
+<span class="fc" id="L512">        val hex = raw.take(48).joinToString(&quot;&quot;) { &quot;%02X&quot;.format(it) }</span>
+<span class="fc bfc" id="L513" title="All 2 branches covered.">        onDebugLog(&quot;CNXN (#$retryCount) hex: $hex (${raw.size}B via ${if (native == null) &quot;Kotlin&quot; else &quot;NDK Native C&quot;}) [$profile]&quot;)</span>
+<span class="fc" id="L514">        synchronized(sendLock) {</span>
+<span class="pc bpc" id="L515" title="3 of 6 branches missed.">            check(!disconnected.get() &amp;&amp; channel.send(raw)) { &quot;ADB CNXN write failed&quot; }</span>
+<span class="fc" id="L516">        }</span>
+<span class="fc" id="L517">    }</span>
+
+    /** 同步读取一个完整 ADB 报文（仅 TcpChannel 可用），用于初始握手阶段。 */
+    private fun readPacketSync(): AdbPacket? {
+<span class="pc bpc" id="L521" title="2 of 4 branches missed.">        val tcp = channel as? TcpChannel ?: return null</span>
+<span class="nc bnc" id="L522" title="All 2 branches missed.">        val bytes = tcp.readDirect(AdbPacket.HEADER_SIZE) ?: return null</span>
+<span class="nc bnc" id="L523" title="All 2 branches missed.">        val header = requireNotNull(AdbPacket.readHeader(bytes, negotiatedMaxPayload))</span>
+<span class="nc bnc" id="L524" title="All 2 branches missed.">        val payload = if (header.length == 0) ByteArray(0) else {</span>
+<span class="nc bnc" id="L525" title="All 2 branches missed.">            tcp.readDirect(header.length) ?: throw java.io.EOFException(&quot;Incomplete ADB handshake packet&quot;)</span>
+        }
+<span class="nc" id="L527">        return header.packet(payload)</span>
+    }
+
+    fun connect(): Boolean {
+<span class="fc bfc" id="L531" title="All 2 branches covered.">        if (disconnected.get()) return false</span>
+<span class="pc bpc" id="L532" title="1 of 2 branches missed.">        if (authenticated) return true</span>
+
+<span class="fc" id="L534">        sentSignature = false</span>
+<span class="fc" id="L535">        sentPublicKey = false</span>
+<span class="fc" id="L536">        Thread.sleep(200)</span>
+
+<span class="fc" id="L538">        var sendCount = 1</span>
+<span class="fc" id="L539">        doSendCnxn(sendCount)</span>
+
+        // 首次报文同步读取，避免 TLS 前并发读线程问题
+<span class="fc" id="L542">        val firstPkt = try {</span>
+<span class="fc" id="L543">            readPacketSync()</span>
+<span class="nc" id="L544">        } catch (e: java.net.SocketTimeoutException) {</span>
+<span class="nc" id="L545">            throw e</span>
+<span class="nc" id="L546">        } catch (e: java.io.IOException) {</span>
+<span class="nc" id="L547">            onDebugLog(&quot;[ADB handshake] ${e.message}&quot;)</span>
+<span class="nc" id="L548">            disconnect()</span>
+<span class="nc" id="L549">            return false</span>
+        }
+<span class="pc bpc" id="L551" title="1 of 2 branches missed.">        if (disconnected.get()) return false</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">        if (firstPkt != null) {</span>
+<span class="nc bnc" id="L553" title="All 4 branches missed.">            when (firstPkt.command) {</span>
+                AdbPacket.STLS -&gt; {
+<span class="nc" id="L555">                    onDebugLog(&quot;[TLS] 收到设备 STLS 请求 (ver=${firstPkt.arg0})，正在响应并升级 TLS 1.3 隧道...&quot;)</span>
+<span class="nc" id="L556">                    sendPacket(AdbPacket(AdbPacket.STLS, AdbPacket.STLS_VERSION, 0))</span>
+<span class="nc bnc" id="L557" title="All 2 branches missed.">                    if (channel is TcpChannel) {</span>
+<span class="nc" id="L558">                        val ok = channel.upgradeToTls(crypto.getKeyManager(), onDebugLog)</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">                        if (!ok) {</span>
+<span class="nc" id="L560">                            onDebugLog(&quot;[TLS] 升级失败&quot;)</span>
+<span class="nc" id="L561">                            return false</span>
+                        }
+<span class="nc" id="L563">                        onDebugLog(&quot;[TLS] 隧道就绪，正在接收设备认证确认...&quot;)</span>
+<span class="nc" id="L564">                        channel.startReading()</span>
+                    } else {
+<span class="nc" id="L566">                        onDebugLog(&quot;非 TCP 通道无法升级 TLS&quot;)</span>
+<span class="nc" id="L567">                        return false</span>
+                    }
+                }
+                AdbPacket.AUTH -&gt; {
+<span class="nc" id="L571">                    onDebugLog(&quot;收到 AUTH(TOKEN)，发送 RSA 签名...&quot;)</span>
+<span class="nc" id="L572">                    val sig = crypto.sign(firstPkt.payload)</span>
+<span class="nc" id="L573">                    sendPacket(AdbPacket(AdbPacket.AUTH, AdbPacket.AUTH_SIGNATURE, 0, sig))</span>
+<span class="nc" id="L574">                    sentSignature = true</span>
+<span class="nc bnc" id="L575" title="All 2 branches missed.">                    if (channel is TcpChannel) channel.startReading()</span>
+                }
+                AdbPacket.CNXN -&gt; {
+<span class="nc" id="L578">                    applyNegotiated(firstPkt.arg1)</span>
+<span class="nc" id="L579">                    readRemoteFeatures(firstPkt.payload)</span>
+<span class="nc" id="L580">                    authenticated = true</span>
+<span class="nc" id="L581">                    onDebugLog(&quot;连接成功 (version=${firstPkt.arg0} maxPayload=${firstPkt.arg1})&quot;)</span>
+<span class="nc bnc" id="L582" title="All 2 branches missed.">                    if (channel is TcpChannel) channel.startReading()</span>
+<span class="nc" id="L583">                    return true</span>
+                }
+                else -&gt; {
+<span class="nc bnc" id="L586" title="All 2 branches missed.">                    if (channel is TcpChannel) {</span>
+<span class="nc" id="L587">                        onData(firstPkt.toBytes())</span>
+<span class="nc" id="L588">                        channel.startReading()</span>
+                    } else {
+<span class="nc" id="L590">                        return false</span>
+                    }
+                }
+            }
+        } else {
+<span class="pc bpc" id="L595" title="1 of 2 branches missed.">            if (channel is TcpChannel) channel.startReading()</span>
+        }
+
+<span class="fc" id="L598">        val deadline = System.currentTimeMillis() + AUTH_TIMEOUT_MS</span>
+<span class="fc" id="L599">        var lastSendTime = System.currentTimeMillis()</span>
+<span class="fc" id="L600">        sendCount = 1</span>
+<span class="pc bpc" id="L601" title="2 of 4 branches missed.">        while (!disconnected.get() &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="fc" id="L602">            val pkt = nextPacket(500)</span>
+<span class="pc bpc" id="L603" title="1 of 2 branches missed.">            if (disconnected.get()) return false</span>
+<span class="pc bpc" id="L604" title="1 of 2 branches missed.">            if (pkt == null) {</span>
+<span class="nc bnc" id="L605" title="All 8 branches missed.">                if (!authenticated &amp;&amp; !sentPublicKey &amp;&amp; System.currentTimeMillis() - lastSendTime &gt;= RETRY_INTERVAL_MS &amp;&amp; sendCount &lt; 4) {</span>
+<span class="nc" id="L606">                    sendCount++</span>
+<span class="nc" id="L607">                    onDebugLog(&quot;被控端未响应，自动重发 CNXN 握手请求 (#$sendCount)...&quot;)</span>
+<span class="nc" id="L608">                    doSendCnxn(sendCount)</span>
+<span class="nc" id="L609">                    lastSendTime = System.currentTimeMillis()</span>
+                }
+<span class="nc" id="L611">                continue</span>
+            }
+
+<span class="pc bpc" id="L614" title="3 of 4 branches missed.">            when (pkt.command) {</span>
+                AdbPacket.CNXN -&gt; {
+<span class="fc" id="L616">                    applyNegotiated(pkt.arg1)</span>
+<span class="fc" id="L617">                    readRemoteFeatures(pkt.payload)</span>
+<span class="fc" id="L618">                    authenticated = true</span>
+<span class="fc" id="L619">                    onDebugLog(&quot;连接成功 (version=${pkt.arg0} maxPayload=${pkt.arg1})&quot;)</span>
+<span class="fc" id="L620">                    return true</span>
+                }
+                AdbPacket.STLS -&gt; {
+<span class="nc" id="L623">                    onDebugLog(&quot;[TLS] 收到设备 STLS 请求 (ver=${pkt.arg0})，正在响应并升级 TLS 1.3 隧道...&quot;)</span>
+<span class="nc" id="L624">                    sendPacket(AdbPacket(AdbPacket.STLS, AdbPacket.STLS_VERSION, 0))</span>
+<span class="nc bnc" id="L625" title="All 2 branches missed.">                    if (channel is TcpChannel) {</span>
+<span class="nc" id="L626">                        val ok = channel.upgradeToTls(crypto.getKeyManager(), onDebugLog)</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">                        if (!ok) {</span>
+<span class="nc" id="L628">                            onDebugLog(&quot;[TLS] 升级失败&quot;)</span>
+<span class="nc" id="L629">                            return false</span>
+                        }
+<span class="nc" id="L631">                        onDebugLog(&quot;[TLS] 隧道就绪，正在接收设备认证确认...&quot;)</span>
+<span class="nc" id="L632">                        channel.startReading()</span>
+                    } else {
+<span class="nc" id="L634">                        onDebugLog(&quot;非 TCP 通道无法升级 TLS&quot;)</span>
+<span class="nc" id="L635">                        return false</span>
+                    }
+                }
+                AdbPacket.AUTH -&gt; {
+<span class="nc bnc" id="L639" title="All 2 branches missed.">                    if (pkt.arg0 == AdbPacket.AUTH_TOKEN) {</span>
+<span class="nc bnc" id="L640" title="All 2 branches missed.">                        if (sentSignature) {</span>
+<span class="nc" id="L641">                            onLog(I18n.current.logAuthWaitScreen)</span>
+                            // AUTH(RSAPUBLICKEY) 载荷必须是 NUL 结尾的 &quot;Base64(524B) 空格 user@host&quot; 字符串，
+                            // adbd 侧按 C 字符串解析，直接拼接 524 字节二进制会在首个 0x00 处被截断
+<span class="nc" id="L644">                            val combined = (crypto.getAdbPublicKeyString() + &quot;\u0000&quot;).toByteArray(Charsets.UTF_8)</span>
+<span class="nc" id="L645">                            sendPacket(AdbPacket(AdbPacket.AUTH, AdbPacket.AUTH_PUBLICKEY, 0, combined))</span>
+<span class="nc" id="L646">                            sentPublicKey = true</span>
+                        } else {
+<span class="nc" id="L648">                            onDebugLog(&quot;收到 AUTH(TOKEN)，发送 RSA 签名...&quot;)</span>
+<span class="nc" id="L649">                            val sig = crypto.sign(pkt.payload)</span>
+<span class="nc" id="L650">                            sendPacket(AdbPacket(AdbPacket.AUTH, AdbPacket.AUTH_SIGNATURE, 0, sig))</span>
+<span class="nc" id="L651">                            sentSignature = true</span>
+<span class="nc bnc" id="L652" title="All 2 branches missed.">                            if (channel is TcpChannel) channel.startReading()</span>
+                        }
+                    }
+                }
+            }
+        }
+<span class="nc bnc" id="L658" title="All 2 branches missed.">        if (disconnected.get()) return false</span>
+<span class="nc bnc" id="L659" title="All 2 branches missed.">        if (channel is TcpChannel) throw java.net.SocketTimeoutException(&quot;ADB authentication timed out&quot;)</span>
+<span class="nc" id="L660">        onLog(I18n.current.logAuthTimeout)</span>
+<span class="nc" id="L661">        return false</span>
+    }
+
+
+
+
+
+    /**
+     * 依据对端 CNXN 能力选择 shell v2 伪终端或传统 shell 字节流。
+     */
+<span class="nc" id="L671">    fun openInteractiveShell(initialization: String? = null, onOutput: (String) -&gt; Unit): Boolean {</span>
+<span class="pc bpc" id="L672" title="1 of 2 branches missed.">        if (!authenticated) return false</span>
+<span class="pc bpc" id="L673" title="5 of 6 branches missed.">        if (isInteractiveActive &amp;&amp; interactiveLocalId &gt; 0 &amp;&amp; interactiveRemoteId &gt; 0) return true</span>
+
+<span class="fc" id="L675">        interactiveInitialization = initialization</span>
+<span class="fc" id="L676">        interactiveWindowPending = false</span>
+<span class="fc" id="L677">        interactiveOutputCallback = onOutput</span>
+<span class="fc" id="L678">        synchronized(interactiveByteLock) {</span>
+<span class="fc" id="L679">            interactiveByteBuf.reset()</span>
+<span class="fc" id="L680">            interactiveUtf8Carry.reset()</span>
+<span class="fc" id="L681">            interactiveStderrCarry.reset()</span>
+<span class="fc" id="L682">        }</span>
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        isInteractiveRawMode = InitialCnxn.SHELL_V2 !in remoteFeatures</span>
+<span class="fc" id="L684">        val localId = localIds.getAndIncrement()</span>
+<span class="fc" id="L685">        interactiveLocalId = localId</span>
+<span class="fc" id="L686">        interactiveRemoteId = 0</span>
+<span class="fc" id="L687">        isInteractiveActive = false</span>
+
+<span class="fc bfc" id="L689" title="All 2 branches covered.">        val service = if (isInteractiveRawMode) &quot;shell:&quot; else &quot;shell,v2,pty,TERM=xterm-256color:&quot;</span>
+<span class="fc" id="L690">        val servicePayload = (service + &quot;\u0000&quot;).toByteArray(Charsets.UTF_8)</span>
+<span class="fc" id="L691">        onDebugLog(&quot;[PTY] OPEN($service localId=$localId)&quot;)</span>
+<span class="fc" id="L692">        sendPacket(AdbPacket(AdbPacket.OPEN, localId, 0, servicePayload))</span>
+<span class="fc" id="L693">        return true</span>
+    }
+
+    /**
+     * 向交互式 Shell 发送标准 stdin 数据帧
+     */
+    fun writeInteractiveInput(data: ByteArray): Boolean {
+<span class="fc" id="L700">        val lId = interactiveLocalId</span>
+<span class="fc" id="L701">        val rId = interactiveRemoteId</span>
+<span class="pc bpc" id="L702" title="2 of 4 branches missed.">        if (lId == 0 || rId == 0) return false</span>
+<span class="fc" id="L703">        try {</span>
+<span class="fc bfc" id="L704" title="All 2 branches covered.">            sendPacket(AdbPacket(AdbPacket.WRTE, lId, rId, if (isInteractiveRawMode) data else ShellProtocolV2.buildStdin(data)))</span>
+<span class="fc" id="L705">            return true</span>
+<span class="nc" id="L706">        } catch (e: Exception) {</span>
+<span class="nc" id="L707">            onDebugLog(&quot;[PTY] writeInteractiveInput 异常: ${e.message}&quot;)</span>
+<span class="nc" id="L708">            return false</span>
+        }
+    }
+
+    /**
+     * 动态同步终端窗口尺寸给远程 Shell（AOSP ShellProtocol v2 kIdWindowSizeChange = 5）
+     */
+<span class="fc" id="L715">    fun sendInteractiveWindowSize(rows: Int = 24, cols: Int = 80): Boolean {</span>
+<span class="fc bfc" id="L716" title="All 2 branches covered.">        if (isInteractiveRawMode) return false</span>
+<span class="fc" id="L717">        val lId = interactiveLocalId</span>
+<span class="fc" id="L718">        val rId = interactiveRemoteId</span>
+<span class="pc bpc" id="L719" title="2 of 4 branches missed.">        if (lId == 0 || rId == 0) return false</span>
+<span class="fc" id="L720">        try {</span>
+<span class="fc" id="L721">            sendPacket(</span>
+<span class="fc" id="L722">                AdbPacket(AdbPacket.WRTE, lId, rId, ShellProtocolV2.buildWindowSize(rows, cols))</span>
+            )
+<span class="fc" id="L724">            return true</span>
+<span class="nc" id="L725">        } catch (e: Exception) {</span>
+<span class="nc" id="L726">            return false</span>
+        }
+    }
+
+    /**
+     * 关闭交互式 Shell 终端会话
+     */
+    fun closeInteractiveShell() {
+<span class="fc" id="L734">        val lId = interactiveLocalId</span>
+<span class="fc" id="L735">        val rId = interactiveRemoteId</span>
+<span class="pc bpc" id="L736" title="5 of 6 branches missed.">        if (!disconnected.get() &amp;&amp; lId &gt; 0 &amp;&amp; rId &gt; 0) {</span>
+<span class="nc" id="L737">            try {</span>
+<span class="nc" id="L738">                sendPacket(AdbPacket(AdbPacket.CLSE, lId, rId))</span>
+<span class="nc" id="L739">            } catch (e: Exception) {</span>
+<span class="nc" id="L740">                onDebugLog(&quot;交互式终端关闭报文发送异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+        }
+<span class="fc" id="L743">        isInteractiveActive = false</span>
+<span class="fc" id="L744">        interactiveLocalId = 0</span>
+<span class="fc" id="L745">        interactiveRemoteId = 0</span>
+<span class="fc" id="L746">        interactiveOutputCallback = null</span>
+<span class="fc" id="L747">        interactiveInitialization = null</span>
+<span class="fc" id="L748">        interactiveWindowPending = false</span>
+<span class="fc" id="L749">        synchronized(interactiveByteLock) {</span>
+<span class="fc" id="L750">            interactiveByteBuf.reset()</span>
+<span class="fc" id="L751">            interactiveUtf8Carry.reset()</span>
+<span class="fc" id="L752">            interactiveStderrCarry.reset()</span>
+<span class="fc" id="L753">        }</span>
+<span class="fc" id="L754">        isInteractiveRawMode = false</span>
+<span class="fc" id="L755">        onInteractiveModeChanged(null)</span>
+<span class="fc" id="L756">    }</span>
+
+    /**
+     * 开启实时 Logcat 异步流式长连接会话
+     */
+<span class="nc" id="L761">    fun openLogcatStream(args: String = &quot;-v time&quot;, onOutput: (String) -&gt; Unit): AutoCloseable? {</span>
+<span class="nc bnc" id="L762" title="All 2 branches missed.">        if (!authenticated) return null</span>
+<span class="nc" id="L763">        closeLogcatStream()</span>
+
+<span class="nc" id="L765">        logcatOutputCallback = onOutput</span>
+<span class="nc" id="L766">        synchronized(logcatByteLock) { logcatByteBuf.reset() }</span>
+<span class="nc" id="L767">        val localId = localIds.getAndIncrement()</span>
+<span class="nc" id="L768">        logcatLocalId = localId</span>
+<span class="nc" id="L769">        logcatRemoteId = 0</span>
+<span class="nc" id="L770">        isLogcatActive = false</span>
+
+<span class="nc" id="L772">        val cmd = &quot;shell:logcat $args\u0000&quot;</span>
+<span class="nc" id="L773">        onDebugLog(&quot;[Logcat] 正在开启流式日志通道: OPEN($cmd localId=$localId)&quot;)</span>
+<span class="nc" id="L774">        sendPacket(AdbPacket(AdbPacket.OPEN, localId, 0, cmd.toByteArray(Charsets.UTF_8)))</span>
+
+<span class="nc" id="L776">        return AutoCloseable {</span>
+<span class="nc" id="L777">            closeLogcatStream()</span>
+<span class="nc" id="L778">        }</span>
+    }
+
+    /**
+     * 关闭实时 Logcat 日志流
+     */
+    fun closeLogcatStream() {
+<span class="fc" id="L785">        val lId = logcatLocalId</span>
+<span class="fc" id="L786">        val rId = logcatRemoteId</span>
+<span class="pc bpc" id="L787" title="5 of 6 branches missed.">        if (!disconnected.get() &amp;&amp; lId &gt; 0 &amp;&amp; rId &gt; 0) {</span>
+<span class="nc" id="L788">            try {</span>
+<span class="nc" id="L789">                sendPacket(AdbPacket(AdbPacket.CLSE, lId, rId))</span>
+<span class="nc" id="L790">            } catch (e: Exception) {</span>
+<span class="nc" id="L791">                onDebugLog(&quot;日志流关闭报文发送异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+        }
+<span class="fc" id="L794">        isLogcatActive = false</span>
+<span class="fc" id="L795">        logcatLocalId = 0</span>
+<span class="fc" id="L796">        logcatRemoteId = 0</span>
+<span class="fc" id="L797">        logcatOutputCallback = null</span>
+<span class="fc" id="L798">        synchronized(logcatByteLock) { logcatByteBuf.reset() }</span>
+<span class="fc" id="L799">    }</span>
+
+    /**
+     * 打开通用二进制长连接（如 localabstract:scrcpy_xxxx）。
+     * @return localId；失败返回 0
+     */
+<span class="fc" id="L805">    fun openRawStream(</span>
+        service: String,
+        onBytes: (ByteArray) -&gt; Unit,
+<span class="fc" id="L808">        onClosed: (() -&gt; Unit)? = null,</span>
+<span class="fc" id="L809">        onReady: (() -&gt; Unit)? = null,</span>
+<span class="fc" id="L810">        autoAcknowledge: Boolean = true</span>
+    ): Int {
+<span class="pc bpc" id="L812" title="1 of 2 branches missed.">        if (!authenticated) {</span>
+<span class="nc" id="L813">            onDebugLog(&quot;[RawStream] OPEN 拒绝：未认证 ($service)&quot;)</span>
+<span class="nc" id="L814">            return 0</span>
+        }
+<span class="fc" id="L816">        val localId = localIds.getAndIncrement()</span>
+<span class="fc" id="L817">        rawStreams[localId] = RawStream(localId, onBytes = onBytes, onClosed = onClosed,</span>
+<span class="fc" id="L818">            onReady = onReady, autoAcknowledge = autoAcknowledge)</span>
+<span class="fc bfc" id="L819" title="All 2 branches covered.">        val payload = if (service.endsWith(&quot;\u0000&quot;)) {</span>
+<span class="fc" id="L820">            service.toByteArray(Charsets.UTF_8)</span>
+        } else {
+<span class="fc" id="L822">            (service + &quot;\u0000&quot;).toByteArray(Charsets.UTF_8)</span>
+        }
+<span class="fc" id="L824">        onDebugLog(&quot;[RawStream] OPEN($service localId=$localId)&quot;)</span>
+<span class="fc" id="L825">        try {</span>
+<span class="pc bpc" id="L826" title="2 of 4 branches missed.">            check(!disconnected.get()) { &quot;ADB connection is closed&quot; }</span>
+<span class="fc" id="L827">            sendPacket(AdbPacket(AdbPacket.OPEN, localId, 0, payload))</span>
+<span class="fc" id="L828">            return localId</span>
+<span class="nc" id="L829">        } catch (error: Exception) {</span>
+<span class="nc" id="L830">            closeRawStream(localId)</span>
+<span class="nc" id="L831">            throw error</span>
+        }
+    }
+
+    /**
+     * 带重试的二进制流打开：用于 localabstract 尚未就绪的短窗口。
+     * @return localId；失败返回 0
+     */
+<span class="nc" id="L839">    fun openRawStreamWithRetry(</span>
+        service: String,
+        onBytes: (ByteArray) -&gt; Unit,
+<span class="nc" id="L842">        onClosed: (() -&gt; Unit)? = null,</span>
+<span class="nc" id="L843">        attempts: Int = 8,</span>
+<span class="nc" id="L844">        perAttemptTimeoutMs: Long = 1500L,</span>
+<span class="nc" id="L845">        gapMs: Long = 250L</span>
+    ): Int {
+<span class="nc" id="L847">        var lastId = 0</span>
+<span class="nc bnc" id="L848" title="All 2 branches missed.">        repeat(attempts.coerceAtLeast(1)) { idx -&gt;</span>
+<span class="nc bnc" id="L849" title="All 2 branches missed.">            if (!authenticated) {</span>
+<span class="nc" id="L850">                onDebugLog(&quot;[RawStream] retry 中止：未认证&quot;)</span>
+<span class="nc" id="L851">                return 0</span>
+            }
+<span class="nc" id="L853">            lastId = openRawStream(service, onBytes, onClosed)</span>
+<span class="nc bnc" id="L854" title="All 2 branches missed.">            if (lastId == 0) return 0</span>
+<span class="nc bnc" id="L855" title="All 2 branches missed.">            if (awaitRawStreamReady(lastId, perAttemptTimeoutMs)) {</span>
+<span class="nc" id="L856">                onDebugLog(&quot;[RawStream] retry 成功 attempt=${idx + 1} localId=$lastId&quot;)</span>
+<span class="nc" id="L857">                return lastId</span>
+            }
+<span class="nc" id="L859">            onDebugLog(&quot;[RawStream] attempt=${idx + 1} 未就绪，关闭后重试 ($service)&quot;)</span>
+<span class="nc" id="L860">            closeRawStream(lastId)</span>
+<span class="nc" id="L861">            lastId = 0</span>
+<span class="nc" id="L862">            try {</span>
+<span class="nc" id="L863">                Thread.sleep(gapMs)</span>
+<span class="nc" id="L864">            } catch (_: InterruptedException) {</span>
+            }
+<span class="nc" id="L866">        }</span>
+<span class="nc" id="L867">        return 0</span>
+    }
+
+    /** 等待 raw stream 收到首个 OKAY（拿到 remoteId） */
+<span class="nc" id="L871">    fun awaitRawStreamReady(localId: Int, timeoutMs: Long = 8000L): Boolean {</span>
+<span class="fc" id="L872">        val deadline = System.currentTimeMillis() + timeoutMs</span>
+<span class="pc bpc" id="L873" title="1 of 2 branches missed.">        while (System.currentTimeMillis() &lt; deadline) {</span>
+<span class="pc bpc" id="L874" title="1 of 2 branches missed.">            val s = rawStreams[localId] ?: return false</span>
+<span class="pc bpc" id="L875" title="1 of 4 branches missed.">            if (s.active &amp;&amp; s.remoteId != 0) return true</span>
+<span class="fc" id="L876">            Thread.sleep(30)</span>
+        }
+<span class="nc bnc" id="L878" title="All 8 branches missed.">        return rawStreams[localId]?.let { it.active &amp;&amp; it.remoteId != 0 } == true</span>
+    }
+
+    /** 手动流确认仅用于消费完数据后推进远端发送。 */
+    internal fun acknowledgeRawStream(localId: Int) {
+<span class="fc bfc" id="L883" title="All 2 branches covered.">        val stream = rawStreams[localId] ?: return</span>
+<span class="pc bpc" id="L884" title="2 of 4 branches missed.">        if (stream.active &amp;&amp; !stream.autoAcknowledge) {</span>
+<span class="fc" id="L885">            sendPacket(AdbPacket(AdbPacket.OKAY, localId, stream.remoteId))</span>
+        }
+<span class="fc" id="L887">    }</span>
+
+    /** 非阻塞写入；没有设备确认额度时返回 false。 */
+    fun writeRawStream(localId: Int, data: ByteArray): Boolean {
+<span class="pc bpc" id="L891" title="1 of 2 branches missed.">        val stream = rawStreams[localId] ?: return false</span>
+<span class="pc bpc" id="L892" title="3 of 8 branches missed.">        if (data.isEmpty() || !stream.active || !stream.writeCredit.tryAcquire()) return false</span>
+<span class="fc" id="L893">        return writeRawStreamCredited(stream, data)</span>
+    }
+
+    /** 在后台线程等待设备 OKAY；关闭流会唤醒等待者。 */
+<span class="fc" id="L897">    fun writeRawStreamAwait(localId: Int, data: ByteArray, timeoutMs: Long = 30_000L, slowAfterMs: Long = 0L): Boolean {</span>
+<span class="fc bfc" id="L898" title="All 2 branches covered.">        val stream = rawStreams[localId] ?: return false</span>
+<span class="pc bpc" id="L899" title="3 of 6 branches missed.">        if (data.isEmpty() || !stream.active) return false</span>
+<span class="pc bpc" id="L900" title="1 of 2 branches missed.">        if (Thread.holdsLock(receiveLock) ||</span>
+<span class="pc bpc" id="L901" title="1 of 2 branches missed.">            android.os.Looper.myLooper() == android.os.Looper.getMainLooper()</span>
+        ) {
+<span class="nc" id="L903">            onDebugLog(&quot;[RawStream] write_rejected reason=callback_or_main_thread localId=$localId&quot;)</span>
+<span class="nc" id="L904">            return false</span>
+        }
+<span class="fc" id="L906">        val startedAt = System.nanoTime()</span>
+<span class="fc" id="L907">        var slow = false</span>
+<span class="fc" id="L908">        try {</span>
+<span class="fc" id="L909">            val acquired = WriteCreditWait.await(timeoutMs, slowAfterMs,</span>
+<span class="fc" id="L910">                acquire = { stream.writeCredit.tryAcquire(it, TimeUnit.NANOSECONDS) },</span>
+                onSlow = {
+<span class="nc" id="L912">                    slow = true</span>
+<span class="nc" id="L913">                    onDebugLog(&quot;[RawStream] credit_wait_slow localId=$localId elapsedMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)} timeoutMs=$timeoutMs&quot;)</span>
+<span class="nc" id="L914">                })</span>
+<span class="fc bfc" id="L915" title="All 2 branches covered.">            if (!acquired) {</span>
+<span class="fc" id="L916">                onDebugLog(&quot;[RawStream] write_timeout localId=$localId timeoutMs=$timeoutMs bytes=${data.size}&quot;)</span>
+<span class="fc" id="L917">                closeRawStream(localId)</span>
+<span class="fc" id="L918">                return false</span>
+            }
+<span class="pc bpc" id="L920" title="1 of 2 branches missed.">            if (slow) {</span>
+<span class="nc bnc" id="L921" title="All 4 branches missed.">                val state = if (stream.active &amp;&amp; rawStreams[localId] === stream) &quot;ready&quot; else &quot;closed&quot;</span>
+<span class="nc" id="L922">                onDebugLog(&quot;[RawStream] credit_wait_end localId=$localId state=$state elapsedMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)}&quot;)</span>
+            }
+<span class="fc" id="L924">        } catch (_: InterruptedException) {</span>
+<span class="fc" id="L925">            Thread.currentThread().interrupt()</span>
+<span class="fc" id="L926">            onDebugLog(&quot;[RawStream] write_interrupted localId=$localId&quot;)</span>
+<span class="fc" id="L927">            return false</span>
+        }
+<span class="fc" id="L929">        return writeRawStreamCredited(stream, data)</span>
+    }
+
+    private fun writeRawStreamCredited(stream: RawStream, data: ByteArray): Boolean {
+<span class="pc bpc" id="L933" title="3 of 6 branches missed.">        if (!stream.active || stream.remoteId == 0 || rawStreams[stream.localId] !== stream) {</span>
+<span class="nc" id="L934">            return false</span>
+        }
+<span class="pc bpc" id="L936" title="1 of 2 branches missed.">        if (data.size &gt; negotiatedMaxPayload) {</span>
+<span class="nc" id="L937">            onDebugLog(&quot;[RawStream] write_rejected reason=payload_limit localId=${stream.localId} bytes=${data.size} limit=$negotiatedMaxPayload&quot;)</span>
+<span class="nc" id="L938">            closeRawStream(stream.localId)</span>
+<span class="nc" id="L939">            return false</span>
+        }
+<span class="fc" id="L941">        val sent = sendPacketChecked(AdbPacket(AdbPacket.WRTE, stream.localId, stream.remoteId, data))</span>
+<span class="fc bfc" id="L942" title="All 2 branches covered.">        if (!sent) closeRawStream(stream.localId)</span>
+<span class="fc" id="L943">        return sent</span>
+    }
+
+    fun closeRawStream(localId: Int) {
+<span class="fc bfc" id="L947" title="All 2 branches covered.">        val s = rawStreams.remove(localId) ?: return</span>
+<span class="pc bpc" id="L948" title="1 of 6 branches missed.">        if (!disconnected.get() &amp;&amp; s.localId &gt; 0 &amp;&amp; s.remoteId &gt; 0) {</span>
+<span class="fc" id="L949">            try {</span>
+<span class="fc" id="L950">                sendPacket(AdbPacket(AdbPacket.CLSE, s.localId, s.remoteId))</span>
+<span class="nc" id="L951">            } catch (e: Exception) {</span>
+<span class="nc" id="L952">                onDebugLog(&quot;原始流关闭报文发送异常 localId=${s.localId}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+        }
+<span class="fc" id="L955">        s.active = false</span>
+<span class="fc bfc" id="L956" title="All 2 branches covered.">        if (s.writeCredit.availablePermits() == 0) s.writeCredit.release()</span>
+<span class="fc" id="L957">        try {</span>
+<span class="fc bfc" id="L958" title="All 2 branches covered.">            s.onClosed?.invoke()</span>
+<span class="nc" id="L959">        } catch (e: Exception) {</span>
+<span class="nc" id="L960">            onDebugLog(&quot;原始流 onClosed 回调异常 localId=${s.localId}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L962">    }</span>
+
+    fun closeAllRawStreams() {
+        // 直接迭代并发视图，不依据瞬时 size 创建单元素列表。
+<span class="fc bfc" id="L966" title="All 2 branches covered.">        for (id in rawStreams.keys) closeRawStream(id)</span>
+<span class="fc" id="L967">    }</span>
+
+    /**
+     * 将内存字节通过 sync 协议推到远端路径（供 scrcpy-server 从 assets 下发）。
+     * 不改变既有 Uri pushFile 逻辑。
+     */
+<span class="fc" id="L973">    fun pushBytes(</span>
+        data: ByteArray,
+        remotePath: String,
+<span class="fc" id="L976">        mode: Int = 33188,</span>
+<span class="fc" id="L977">        onProgress: ((Float) -&gt; Unit)? = null</span>
+    ): Boolean {
+<span class="pc bpc" id="L979" title="1 of 2 branches missed.">        if (!authenticated) return false</span>
+<span class="pc bpc" id="L980" title="2 of 4 branches missed.">        if (data.isEmpty()) return false</span>
+<span class="pc bpc" id="L981" title="1 of 2 branches missed.">        val remote = if (remotePath.contains(&quot;,&quot;)) remotePath else &quot;$remotePath,$mode&quot;</span>
+
+<span class="pc" id="L983">        return data.inputStream().use { input -&gt;</span>
+<span class="fc" id="L984">            pushSyncInput(input, remote, data.size.toLong()) { percent, _, _ -&gt;</span>
+<span class="pc bpc" id="L985" title="1 of 2 branches missed.">                onProgress?.invoke(percent)</span>
+<span class="fc" id="L986">            }</span>
+        }
+    }
+
+    fun disconnect() {
+<span class="fc bfc" id="L991" title="All 2 branches covered.">        if (!disconnected.compareAndSet(false, true)) return</span>
+<span class="fc" id="L992">        authenticated = false</span>
+<span class="fc" id="L993">        managerCache.close()</span>
+<span class="fc" id="L994">        try {</span>
+<span class="fc" id="L995">            channel.close()</span>
+<span class="nc" id="L996">        } catch (e: Exception) {</span>
+<span class="nc" id="L997">            onDebugLog(&quot;[ADB close] channel_exception type=${e.javaClass.simpleName}&quot;)</span>
+        }
+<span class="fc" id="L999">        controlWrites.shutdownNow()</span>
+<span class="fc" id="L1000">        streamWriters.values.forEach { it.close() }</span>
+<span class="fc" id="L1001">        streamWriters.clear()</span>
+<span class="fc" id="L1002">        streamRemoteIds.clear()</span>
+<span class="fc" id="L1003">        closeAllRawStreams()</span>
+<span class="fc" id="L1004">        closeLogcatStream()</span>
+<span class="fc" id="L1005">        closeInteractiveShell()</span>
+<span class="fc" id="L1006">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

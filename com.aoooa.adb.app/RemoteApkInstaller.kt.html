@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RemoteApkInstaller.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.app</a> &gt; <span class="el_source">RemoteApkInstaller.kt</span></div><h1>RemoteApkInstaller.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.app
+
+import android.content.Context
+import com.aoooa.adb.adb.AdbConnection
+import com.aoooa.adb.adb.installStream
+import com.aoooa.adb.adb.pushFile
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+
+<span class="fc" id="L10">internal class RemoteApkInstaller(private val connection: () -&gt; AdbConnection?, private val log: (String) -&gt; Unit, private val debugLog: (String) -&gt; Unit) {</span>
+    /** 流式安装 APK 文件 (无需被控端留存安装包) */
+<span class="nc" id="L12">    fun installApk(context: Context, uri: android.net.Uri, fileName: String, useCompatibleMode: Boolean = false) {</span>
+<span class="nc" id="L13">        val conn = connection()</span>
+<span class="nc bnc" id="L14" title="All 2 branches missed.">        if (conn == null) {</span>
+<span class="nc" id="L15">            log(I18n.current.logNeedAdbDevice)</span>
+<span class="nc" id="L16">            return</span>
+        }
+<span class="nc" id="L18">        Thread {</span>
+<span class="nc" id="L19">            log(String.format(I18n.current.logInstallStreaming, fileName))</span>
+<span class="nc" id="L20">            var lastPct = -1</span>
+<span class="nc" id="L21">            val result = conn.installStream(context, uri, useCompatibleMode) { pct -&gt;</span>
+<span class="nc" id="L22">                val intPct = (pct * 100).toInt()</span>
+<span class="nc bnc" id="L23" title="All 4 branches missed.">                if (intPct % 25 == 0 &amp;&amp; intPct != lastPct) {</span>
+<span class="nc" id="L24">                    lastPct = intPct</span>
+<span class="nc" id="L25">                    log(String.format(I18n.current.logInstallWriteProgress, intPct))</span>
+                }
+<span class="nc" id="L27">            }</span>
+<span class="nc" id="L28">            log(result)</span>
+<span class="nc" id="L29">        }.start()</span>
+<span class="nc" id="L30">    }</span>
+
+    /**
+     * 默认安装方式：推包到被控端 /data/local/tmp 临时目录执行安装
+     * @param autoDelete 是否在安装完毕后自动删除临时包（严格等待 pm install 返回 Success/Failure 后执行）
+     */
+<span class="nc" id="L36">    fun installApkDefault(</span>
+        context: Context,
+        uri: android.net.Uri,
+        fileName: String,
+<span class="nc" id="L40">        autoDelete: Boolean = true,</span>
+        onProgress: (percent: Float, stage: String) -&gt; Unit,
+        onResult: (success: Boolean, message: String) -&gt; Unit
+    ) {
+<span class="nc" id="L44">        installStaged(autoDelete, onProgress, onResult) { conn, name, dir, progress -&gt;</span>
+<span class="nc" id="L45">            conn.pushFile(context, uri, name, dir) { pct, _, _ -&gt; progress(pct) }</span>
+        }
+<span class="nc" id="L47">    }</span>
+
+    /**
+     * 重载：支持本地直接从 File 执行推包安装
+     */
+<span class="nc" id="L52">    fun installApkDefault(</span>
+        file: java.io.File,
+        fileName: String,
+<span class="nc" id="L55">        autoDelete: Boolean = true,</span>
+        onProgress: (percent: Float, stage: String) -&gt; Unit,
+        onResult: (success: Boolean, message: String) -&gt; Unit
+    ) {
+<span class="nc" id="L59">        installStaged(autoDelete, onProgress, onResult) { conn, name, dir, progress -&gt;</span>
+<span class="nc" id="L60">            conn.pushFile(file, name, dir) { pct, _, _ -&gt; progress(pct) }</span>
+        }
+<span class="nc" id="L62">    }</span>
+
+    private fun installStaged(
+        autoDelete: Boolean,
+        onProgress: (Float, String) -&gt; Unit,
+        onResult: (Boolean, String) -&gt; Unit,
+        push: (AdbConnection, String, String, (Float) -&gt; Unit) -&gt; Boolean
+    ) {
+<span class="nc" id="L70">        val conn = connection()</span>
+<span class="nc bnc" id="L71" title="All 4 branches missed.">        if (conn == null || !conn.isAuthenticated) {</span>
+<span class="nc" id="L72">            onResult(false, I18n.current.installNotConnected)</span>
+<span class="nc" id="L73">            return</span>
+        }
+<span class="nc" id="L75">        Thread {</span>
+<span class="nc" id="L76">            val tmpDir = &quot;/data/local/tmp&quot;</span>
+<span class="nc" id="L77">            val tmpName = &quot;aoooa_inst_${System.currentTimeMillis()}.apk&quot;</span>
+<span class="nc" id="L78">            val tmpPath = &quot;$tmpDir/$tmpName&quot;</span>
+<span class="nc" id="L79">            try {</span>
+<span class="nc" id="L80">                onProgress(0f, I18n.current.installPushProgress)</span>
+<span class="nc" id="L81">                val ok = push(conn, tmpName, tmpDir) { pct -&gt;</span>
+<span class="nc" id="L82">                    onProgress(pct * 0.7f, I18n.current.installPushProgress)</span>
+<span class="nc" id="L83">                }</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">                if (!ok) {</span>
+<span class="nc" id="L85">                    onResult(false, I18n.current.installPushFailed)</span>
+<span class="nc" id="L86">                    return@Thread</span>
+                }
+<span class="nc" id="L88">                onProgress(0.8f, I18n.current.installCommitProgress)</span>
+<span class="nc" id="L89">                val installOut = conn.shell(&quot;pm install -r $tmpPath&quot;)</span>
+<span class="nc" id="L90">                val isSuccess = installOut.contains(&quot;Success&quot;, ignoreCase = true)</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                onProgress(1f, if (isSuccess) I18n.current.installResultOk else I18n.current.installResultFail)</span>
+<span class="nc" id="L92">                onResult(isSuccess, installOut.trim())</span>
+<span class="nc" id="L93">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">                onResult(false, String.format(I18n.current.installResultError, e.message ?: &quot;&quot;))</span>
+            } finally {
+<span class="nc bnc" id="L96" title="All 2 branches missed.">                if (autoDelete) {</span>
+<span class="nc" id="L97">                    try {</span>
+<span class="nc" id="L98">                        conn.shell(&quot;rm -f $tmpPath&quot;)</span>
+<span class="nc" id="L99">                    } catch (e: Exception) {</span>
+<span class="nc" id="L100">                        debugLog(&quot;清理被控端临时安装包失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+                    }
+                }
+            }
+<span class="nc" id="L104">        }.start()</span>
+<span class="nc" id="L105">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

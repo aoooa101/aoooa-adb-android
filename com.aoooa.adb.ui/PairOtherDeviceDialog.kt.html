@@ -1,0 +1,456 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PairOtherDeviceDialog.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">PairOtherDeviceDialog.kt</span></div><h1>PairOtherDeviceDialog.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.ConnectPortRegistry
+import com.aoooa.adb.ui.i18n.Strings
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.EnumMap
+import kotlin.random.Random
+
+/**
+ * Android 11+ 配对其他设备弹窗组件：
+ * 支持智能配对（自动抓取配对端口）、扫码配对（展示标准 AOSP 配对二维码）与手动配对。
+ */
+@Composable
+fun PairOtherDeviceDialog(
+    s: Strings,
+    onDismissRequest: () -&gt; Unit,
+<span class="nc" id="L51">) {</span>
+    // 0: 智能配对, 1: 扫码配对, 2: 手动配对
+<span class="nc" id="L53">    var selectedTab by remember { mutableIntStateOf(0) }</span>
+<span class="nc" id="L54">    val context = LocalContext.current</span>
+
+    // 智能配对状态
+<span class="nc" id="L57">    var smartCode by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L58">    var discoveredDevices by remember { mutableStateOf&lt;List&lt;Pair&lt;String, Int&gt;&gt;&gt;(emptyList()) }</span>
+<span class="nc" id="L59">    var selectedDevice by remember { mutableStateOf&lt;Pair&lt;String, Int&gt;?&gt;(null) }</span>
+
+    // 扫码配对状态
+<span class="nc" id="L62">    var qrPassword by remember { mutableStateOf(generateRandomCode()) }</span>
+<span class="nc" id="L63">    var qrServiceName by remember { mutableStateOf(&quot;aoooa-${Random.nextInt(1000, 9999)}&quot;) }</span>
+<span class="nc" id="L64">    val qrPayload = remember(qrPassword, qrServiceName) {</span>
+<span class="nc" id="L65">        &quot;WIFI:T:ADB;S:$qrServiceName;P:$qrPassword;;&quot;</span>
+    }
+<span class="nc" id="L67">    val qrBitmap = remember(qrPayload) {</span>
+<span class="nc" id="L68">        generateQrBitmap(qrPayload, 480)</span>
+    }
+
+    // 手动配对状态
+<span class="nc" id="L72">    var manualIp by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L73">    var manualPort by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L74">    var manualCode by remember { mutableStateOf(&quot;&quot;) }</span>
+
+    // 监听配对与连接服务，解析通过共享队列串行执行。
+<span class="nc bnc" id="L77" title="All 2 branches missed.">    DisposableEffect(selectedTab) {</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager</span>
+<span class="nc bnc" id="L79" title="All 4 branches missed.">        val multicastLock = wifiManager?.createMulticastLock(&quot;aoooa_pairing_other_multicast&quot;)?.apply {</span>
+<span class="nc" id="L80">            setReferenceCounted(true)</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            runCatching { acquire() }.onFailure {</span>
+<span class="nc" id="L82">                AdbManager.debugLog(&quot;[mDNS][PairDialog] 组播锁获取失败: ${it.javaClass.simpleName}: ${it.message}&quot;)</span>
+<span class="nc" id="L83">            }</span>
+<span class="nc" id="L84">        }</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">        val nsdManager = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">        if (nsdManager == null) AdbManager.debugLog(&quot;[mDNS][PairDialog] NSD 服务不可用&quot;)</span>
+
+<span class="nc" id="L88">        val localIps = mutableSetOf(&quot;127.0.0.1&quot;, &quot;localhost&quot;)</span>
+<span class="nc" id="L89">        try {</span>
+<span class="nc" id="L90">            val interfaces = NetworkInterface.getNetworkInterfaces()</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">            while (interfaces.hasMoreElements()) {</span>
+<span class="nc" id="L92">                val iface = interfaces.nextElement()</span>
+<span class="nc bnc" id="L93" title="All 4 branches missed.">                if (iface.isLoopback || !iface.isUp) continue</span>
+<span class="nc" id="L94">                val addrs = iface.inetAddresses</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">                while (addrs.hasMoreElements()) {</span>
+<span class="nc" id="L96">                    val addr = addrs.nextElement()</span>
+<span class="nc bnc" id="L97" title="All 4 branches missed.">                    if (addr is Inet4Address &amp;&amp; !addr.isLoopbackAddress) {</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">                        addr.hostAddress?.let { localIps.add(it) }</span>
+                    }
+                }
+            }
+<span class="nc" id="L102">        } catch (e: Exception) {</span>
+<span class="nc" id="L103">            AdbManager.debugLog(&quot;[mDNS][PairDialog] 本机地址枚举失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+
+<span class="nc" id="L106">        var pairingStarted = false</span>
+<span class="nc bnc" id="L107" title="All 4 branches missed.">        val pairingDiscovery = if (selectedTab != 2) nsdManager?.let { manager -&gt;</span>
+<span class="nc" id="L108">            com.aoooa.adb.pairing.NsdDiscoverySession(manager, &quot;_adb-tls-pairing._tcp&quot;, &quot;PairDialog&quot;) resolved@{ info -&gt;</span>
+<span class="nc bnc" id="L109" title="All 4 branches missed.">                val host = info.host?.hostAddress ?: return@resolved</span>
+<span class="nc" id="L110">                val port = info.port</span>
+<span class="nc bnc" id="L111" title="All 4 branches missed.">                if (host !in localIps &amp;&amp; port &gt; 0) {</span>
+<span class="nc" id="L112">                    val item = host to port</span>
+<span class="nc bnc" id="L113" title="All 2 branches missed.">                    if (item !in discoveredDevices) {</span>
+<span class="nc" id="L114">                        discoveredDevices = discoveredDevices + item</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">                        if (selectedDevice == null) selectedDevice = item</span>
+                    }
+<span class="nc bnc" id="L117" title="All 4 branches missed.">                    if (selectedTab == 1 &amp;&amp; !pairingStarted &amp;&amp;</span>
+<span class="nc bnc" id="L118" title="All 4 branches missed.">                        info.serviceName.orEmpty().contains(qrServiceName, ignoreCase = true)</span>
+                    ) {
+<span class="nc" id="L120">                        pairingStarted = true</span>
+<span class="nc" id="L121">                        AdbManager.log(s.pairingWait)</span>
+<span class="nc" id="L122">                        AdbManager.pair(host, port, qrPassword)</span>
+<span class="nc" id="L123">                        onDismissRequest()</span>
+                    }
+                }
+<span class="nc" id="L126">            }</span>
+<span class="nc" id="L127">        } else null</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        val connectDiscovery = nsdManager?.let { manager -&gt;</span>
+<span class="nc" id="L129">            com.aoooa.adb.pairing.NsdDiscoverySession(manager, &quot;_adb-tls-connect._tcp&quot;, &quot;PairDialog&quot;) resolved@{ info -&gt;</span>
+<span class="nc bnc" id="L130" title="All 4 branches missed.">                val host = info.host?.hostAddress ?: return@resolved</span>
+<span class="nc bnc" id="L131" title="All 4 branches missed.">                if (host !in localIps &amp;&amp; info.port &gt; 0) ConnectPortRegistry.put(host, info.port)</span>
+<span class="nc" id="L132">            }</span>
+        }
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        pairingDiscovery?.start()</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">        connectDiscovery?.start()</span>
+
+<span class="nc" id="L137">        val handler = android.os.Handler(android.os.Looper.getMainLooper())</span>
+<span class="nc" id="L138">        val timeout = Runnable {</span>
+<span class="nc" id="L139">            AdbManager.debugLog(&quot;[mDNS][PairDialog] 发现达到 60 秒上限，停止监听&quot;)</span>
+<span class="nc bnc" id="L140" title="All 2 branches missed.">            pairingDiscovery?.close()</span>
+<span class="nc bnc" id="L141" title="All 2 branches missed.">            connectDiscovery?.close()</span>
+<span class="nc" id="L142">            try {</span>
+<span class="nc bnc" id="L143" title="All 6 branches missed.">                if (multicastLock?.isHeld == true) multicastLock.release()</span>
+<span class="nc" id="L144">            } catch (e: Exception) {</span>
+<span class="nc" id="L145">                AdbManager.debugLog(&quot;[mDNS][PairDialog] 超时释放组播锁失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+<span class="nc" id="L147">        }</span>
+<span class="nc" id="L148">        handler.postDelayed(timeout, 60_000L)</span>
+
+<span class="nc" id="L150">        onDispose {</span>
+<span class="nc" id="L151">            handler.removeCallbacks(timeout)</span>
+<span class="nc" id="L152">            pairingDiscovery?.close()</span>
+<span class="nc" id="L153">            connectDiscovery?.close()</span>
+<span class="nc" id="L154">            try {</span>
+<span class="nc" id="L155">                if (multicastLock?.isHeld == true) multicastLock.release()</span>
+<span class="nc" id="L156">            } catch (e: Exception) {</span>
+<span class="nc" id="L157">                AdbManager.debugLog(&quot;[mDNS][PairDialog] 组播锁释放失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+            }
+<span class="nc" id="L159">        }</span>
+    }
+
+<span class="nc" id="L162">    AlertDialog(</span>
+<span class="nc" id="L163">        onDismissRequest = onDismissRequest,</span>
+<span class="nc" id="L164">        title = {</span>
+<span class="nc" id="L165">            Text(s.pairingOther)</span>
+        },
+<span class="nc" id="L167">        text = {</span>
+<span class="nc" id="L168">            Column(</span>
+<span class="nc" id="L169">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L170">                verticalArrangement = Arrangement.spacedBy(10.dp)</span>
+            ) {
+<span class="nc" id="L172">                TabRow(selectedTabIndex = selectedTab) {</span>
+<span class="nc" id="L173">                    Tab(</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">                        selected = selectedTab == 0,</span>
+<span class="nc" id="L175">                        onClick = { selectedTab = 0 },</span>
+<span class="nc" id="L176">                        text = { Text(s.pairingSmartTab) }</span>
+                    )
+<span class="nc" id="L178">                    Tab(</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">                        selected = selectedTab == 1,</span>
+<span class="nc" id="L180">                        onClick = { selectedTab = 1 },</span>
+<span class="nc" id="L181">                        text = { Text(s.pairingQrTab) }</span>
+                    )
+<span class="nc" id="L183">                    Tab(</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">                        selected = selectedTab == 2,</span>
+<span class="nc" id="L185">                        onClick = { selectedTab = 2 },</span>
+<span class="nc" id="L186">                        text = { Text(s.pairingManualTab) }</span>
+                    )
+                }
+
+<span class="nc bnc" id="L190" title="All 4 branches missed.">                when (selectedTab) {</span>
+<span class="nc" id="L191">                    0 -&gt; {</span>
+                        // 智能配对面板说明
+<span class="nc" id="L193">                        Text(</span>
+<span class="nc" id="L194">                            text = s.pairingSmartDesc,</span>
+<span class="nc" id="L195">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L196">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                        )
+
+<span class="nc" id="L199">                        val dev = selectedDevice</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                        if (dev == null) {</span>
+                            // 正在扫描中
+<span class="nc" id="L202">                            Card(</span>
+<span class="nc" id="L203">                                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L204">                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)</span>
+<span class="nc" id="L205">                            ) {</span>
+<span class="nc" id="L206">                                Column(</span>
+<span class="nc" id="L207">                                    modifier = Modifier.fillMaxWidth().padding(14.dp),</span>
+<span class="nc" id="L208">                                    horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L209">                                    verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+                                ) {
+<span class="nc" id="L211">                                    Row(</span>
+<span class="nc" id="L212">                                        verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L213">                                        horizontalArrangement = Arrangement.Center</span>
+                                    ) {
+<span class="nc" id="L215">                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)</span>
+<span class="nc" id="L216">                                        Spacer(Modifier.width(10.dp))</span>
+<span class="nc" id="L217">                                        Text(s.lanScanning, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L218">                                    }</span>
+<span class="nc" id="L219">                                    Text(</span>
+<span class="nc" id="L220">                                        text = s.pairingWaitingTarget,</span>
+<span class="nc" id="L221">                                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L222">                                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                    )
+<span class="nc" id="L224">                                }</span>
+                            }
+<span class="nc" id="L226">                        } else {</span>
+                            // 已捕获到设备
+<span class="nc" id="L228">                            Card(</span>
+<span class="nc" id="L229">                                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L230">                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)</span>
+<span class="nc" id="L231">                            ) {</span>
+<span class="nc" id="L232">                                Row(</span>
+<span class="nc" id="L233">                                    modifier = Modifier.fillMaxWidth().padding(12.dp),</span>
+<span class="nc" id="L234">                                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L235">                                    horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+                                ) {
+<span class="nc" id="L237">                                    Icon(</span>
+<span class="nc" id="L238">                                        imageVector = Icons.Filled.CheckCircle,</span>
+<span class="nc" id="L239">                                        contentDescription = null,</span>
+<span class="nc" id="L240">                                        tint = MaterialTheme.colorScheme.primary</span>
+                                    )
+<span class="nc" id="L242">                                    Column {</span>
+<span class="nc" id="L243">                                        Text(</span>
+<span class="nc" id="L244">                                            text = String.format(s.pairingFoundDevice, &quot;${dev.first}:${dev.second}&quot;),</span>
+<span class="nc" id="L245">                                            style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L246">                                            fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L247">                                            color = MaterialTheme.colorScheme.onPrimaryContainer</span>
+                                        )
+<span class="nc" id="L249">                                    }</span>
+<span class="nc" id="L250">                                }</span>
+                            }
+
+                            // 如果局域网捕获到多个配对设备，允许点选切换
+<span class="nc bnc" id="L254" title="All 2 branches missed.">                            if (discoveredDevices.size &gt; 1) {</span>
+<span class="nc" id="L255">                                LazyColumn(</span>
+<span class="nc" id="L256">                                    modifier = Modifier.fillMaxWidth().heightIn(max = 100.dp),</span>
+<span class="nc" id="L257">                                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L258">                                ) {</span>
+<span class="nc" id="L259">                                    items(discoveredDevices) { item -&gt;</span>
+<span class="nc" id="L260">                                        val isCur = (item == selectedDevice)</span>
+<span class="nc" id="L261">                                        Card(</span>
+<span class="nc" id="L262">                                            modifier = Modifier.fillMaxWidth().clickable { selectedDevice = item },</span>
+<span class="nc" id="L263">                                            colors = CardDefaults.cardColors(</span>
+<span class="nc" id="L264">                                                containerColor = if (isCur) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant</span>
+                                            )
+<span class="nc" id="L266">                                        ) {</span>
+<span class="nc" id="L267">                                            Text(</span>
+<span class="nc" id="L268">                                                text = &quot;${item.first}:${item.second}&quot;,</span>
+<span class="nc" id="L269">                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),</span>
+<span class="nc" id="L270">                                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                                                fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal</span>
+                                            )
+                                        }
+<span class="nc" id="L274">                                    }</span>
+<span class="nc" id="L275">                                }</span>
+                            }
+                        }
+
+<span class="nc" id="L279">                        OutlinedTextField(</span>
+<span class="nc" id="L280">                            value = smartCode,</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">                            onValueChange = { if (it.length &lt;= 6) smartCode = it },</span>
+<span class="nc" id="L282">                            label = { Text(s.pairingCodeLabel) },</span>
+<span class="nc" id="L283">                            singleLine = true,</span>
+<span class="nc" id="L284">                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="nc" id="L285">                            modifier = Modifier.fillMaxWidth(),</span>
+                        )
+                    }
+
+<span class="nc" id="L289">                    1 -&gt; {</span>
+                        // 扫码配对面板说明
+<span class="nc" id="L291">                        Text(</span>
+<span class="nc" id="L292">                            text = s.pairingQrDesc,</span>
+<span class="nc" id="L293">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L294">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                        )
+
+<span class="nc" id="L297">                        Column(</span>
+<span class="nc" id="L298">                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),</span>
+<span class="nc" id="L299">                            horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L300">                            verticalArrangement = Arrangement.spacedBy(10.dp)</span>
+                        ) {
+<span class="nc bnc" id="L302" title="All 2 branches missed.">                            if (qrBitmap != null) {</span>
+<span class="nc" id="L303">                                Box(</span>
+<span class="nc" id="L304">                                    modifier = Modifier</span>
+<span class="nc" id="L305">                                        .size(190.dp)</span>
+<span class="nc" id="L306">                                        .clip(RoundedCornerShape(8.dp))</span>
+<span class="nc" id="L307">                                        .background(Color.White)</span>
+<span class="nc" id="L308">                                        .padding(8.dp),</span>
+<span class="nc" id="L309">                                    contentAlignment = Alignment.Center</span>
+                                ) {
+<span class="nc" id="L311">                                    Image(</span>
+<span class="nc" id="L312">                                        bitmap = qrBitmap,</span>
+<span class="nc" id="L313">                                        contentDescription = s.pairingQrTab,</span>
+<span class="nc" id="L314">                                        modifier = Modifier.fillMaxSize()</span>
+                                    )
+<span class="nc" id="L316">                                }</span>
+<span class="nc" id="L317">                            } else {</span>
+<span class="nc" id="L318">                                CircularProgressIndicator(modifier = Modifier.size(36.dp))</span>
+                            }
+
+<span class="nc" id="L321">                            Row(</span>
+<span class="nc" id="L322">                                verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L323">                                horizontalArrangement = Arrangement.Center</span>
+                            ) {
+<span class="nc" id="L325">                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)</span>
+<span class="nc" id="L326">                                Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L327">                                Text(s.lanScanning, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L328">                                Spacer(Modifier.width(16.dp))</span>
+<span class="nc" id="L329">                                TextButton(</span>
+<span class="nc" id="L330">                                    onClick = {</span>
+<span class="nc" id="L331">                                        qrPassword = generateRandomCode()</span>
+<span class="nc" id="L332">                                        qrServiceName = &quot;aoooa-${Random.nextInt(1000, 9999)}&quot;</span>
+<span class="nc" id="L333">                                    },</span>
+<span class="nc" id="L334">                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)</span>
+<span class="nc" id="L335">                                ) {</span>
+<span class="nc" id="L336">                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L337">                                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L338">                                    Text(s.refresh, style = MaterialTheme.typography.bodySmall)</span>
+                                }
+<span class="nc" id="L340">                            }</span>
+<span class="nc" id="L341">                        }</span>
+                    }
+
+<span class="nc" id="L344">                    2 -&gt; {</span>
+                        // 手动配对面板说明
+<span class="nc" id="L346">                        Text(</span>
+<span class="nc" id="L347">                            text = s.pairingManualDesc,</span>
+<span class="nc" id="L348">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L349">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                        )
+
+<span class="nc" id="L352">                        OutlinedTextField(</span>
+<span class="nc" id="L353">                            value = manualIp,</span>
+<span class="nc" id="L354">                            onValueChange = { manualIp = it },</span>
+<span class="nc" id="L355">                            label = { Text(s.pairingIpLabel) },</span>
+<span class="nc" id="L356">                            placeholder = { Text(&quot;192.168.x.x&quot;) },</span>
+<span class="nc" id="L357">                            singleLine = true,</span>
+<span class="nc" id="L358">                            modifier = Modifier.fillMaxWidth(),</span>
+                        )
+
+<span class="nc" id="L361">                        OutlinedTextField(</span>
+<span class="nc" id="L362">                            value = manualPort,</span>
+<span class="nc" id="L363">                            onValueChange = { manualPort = it },</span>
+<span class="nc" id="L364">                            label = { Text(s.pairingPortLabel) },</span>
+<span class="nc" id="L365">                            singleLine = true,</span>
+<span class="nc" id="L366">                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="nc" id="L367">                            modifier = Modifier.fillMaxWidth(),</span>
+                        )
+
+<span class="nc" id="L370">                        OutlinedTextField(</span>
+<span class="nc" id="L371">                            value = manualCode,</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">                            onValueChange = { if (it.length &lt;= 6) manualCode = it },</span>
+<span class="nc" id="L373">                            label = { Text(s.pairingCodeLabel) },</span>
+<span class="nc" id="L374">                            singleLine = true,</span>
+<span class="nc" id="L375">                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="nc" id="L376">                            modifier = Modifier.fillMaxWidth(),</span>
+                        )
+                    }
+                }
+<span class="nc" id="L380">            }</span>
+        },
+<span class="nc" id="L382">        confirmButton = {</span>
+<span class="nc bnc" id="L383" title="All 2 branches missed.">            if (selectedTab != 1) {</span>
+<span class="nc" id="L384">                TextButton(</span>
+<span class="nc" id="L385">                    onClick = {</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">                        if (selectedTab == 0) {</span>
+<span class="nc" id="L387">                            val dev = selectedDevice</span>
+<span class="nc" id="L388">                            val code = smartCode.trim()</span>
+<span class="nc bnc" id="L389" title="All 6 branches missed.">                            if (dev != null &amp;&amp; code.isNotEmpty()) {</span>
+<span class="nc" id="L390">                                AdbManager.log(s.pairingWait)</span>
+<span class="nc" id="L391">                                AdbManager.pair(dev.first, dev.second, code)</span>
+<span class="nc" id="L392">                                onDismissRequest()</span>
+                            }
+                        } else {
+<span class="nc" id="L395">                            val ip = manualIp.trim()</span>
+<span class="nc bnc" id="L396" title="All 2 branches missed.">                            val port = manualPort.trim().toIntOrNull() ?: 0</span>
+<span class="nc" id="L397">                            val code = manualCode.trim()</span>
+<span class="nc bnc" id="L398" title="All 10 branches missed.">                            if (ip.isNotEmpty() &amp;&amp; port &gt; 0 &amp;&amp; code.isNotEmpty()) {</span>
+<span class="nc" id="L399">                                AdbManager.log(s.pairingWait)</span>
+<span class="nc" id="L400">                                AdbManager.pair(ip, port, code)</span>
+<span class="nc" id="L401">                                onDismissRequest()</span>
+                            }
+                        }
+<span class="nc" id="L404">                    },</span>
+<span class="nc bnc" id="L405" title="All 2 branches missed.">                    enabled = if (selectedTab == 0) {</span>
+<span class="nc bnc" id="L406" title="All 4 branches missed.">                        selectedDevice != null &amp;&amp; smartCode.trim().length == 6</span>
+                    } else {
+<span class="nc bnc" id="L408" title="All 10 branches missed.">                        manualIp.trim().isNotEmpty() &amp;&amp; (manualPort.trim().toIntOrNull() ?: 0) &gt; 0 &amp;&amp; manualCode.trim().length == 6</span>
+                    }
+<span class="nc" id="L410">                ) {</span>
+<span class="nc" id="L411">                    Text(s.pairingStart)</span>
+                }
+            }
+        },
+<span class="nc" id="L415">        dismissButton = {</span>
+<span class="nc" id="L416">            TextButton(onClick = onDismissRequest) {</span>
+<span class="nc" id="L417">                Text(s.pairingCancel)</span>
+            }
+        }
+    )
+}
+
+/** 生成 6 位随机配对码 */
+<span class="nc" id="L424">private fun generateRandomCode(): String = Random.nextInt(100000, 999999).toString()</span>
+
+/** 使用 ZXing 生成 ImageBitmap */
+private fun generateQrBitmap(content: String, size: Int): ImageBitmap? {
+<span class="nc" id="L428">    return try {</span>
+<span class="nc" id="L429">        val hints = EnumMap&lt;EncodeHintType, Any&gt;(EncodeHintType::class.java).apply {</span>
+<span class="nc" id="L430">            put(EncodeHintType.CHARACTER_SET, &quot;UTF-8&quot;)</span>
+<span class="nc" id="L431">            put(EncodeHintType.MARGIN, 1)</span>
+<span class="nc" id="L432">        }</span>
+<span class="nc" id="L433">        val bitMatrix = QRCodeWriter().encode(</span>
+<span class="nc" id="L434">            content,</span>
+<span class="nc" id="L435">            BarcodeFormat.QR_CODE,</span>
+<span class="nc" id="L436">            size,</span>
+<span class="nc" id="L437">            size,</span>
+<span class="nc" id="L438">            hints</span>
+        )
+<span class="nc" id="L440">        val width = bitMatrix.width</span>
+<span class="nc" id="L441">        val height = bitMatrix.height</span>
+<span class="nc" id="L442">        val pixels = IntArray(width * height)</span>
+<span class="nc bnc" id="L443" title="All 2 branches missed.">        for (y in 0 until height) {</span>
+<span class="nc" id="L444">            val offset = y * width</span>
+<span class="nc bnc" id="L445" title="All 2 branches missed.">            for (x in 0 until width) {</span>
+<span class="nc bnc" id="L446" title="All 2 branches missed.">                pixels[offset + x] = if (bitMatrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE</span>
+            }
+        }
+<span class="nc" id="L449">        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)</span>
+<span class="nc" id="L450">        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)</span>
+<span class="nc" id="L451">        bitmap.asImageBitmap()</span>
+<span class="nc" id="L452">    } catch (_: Exception) {</span>
+<span class="nc" id="L453">        null</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

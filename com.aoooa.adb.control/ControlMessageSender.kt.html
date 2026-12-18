@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ControlMessageSender.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">ControlMessageSender.kt</span></div><h1>ControlMessageSender.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** 串行发送一个投屏会话的控制消息；拥塞或发送失败后终止该发送器。 */
+<span class="fc" id="L10">internal class ControlMessageSender(</span>
+<span class="fc" id="L11">    private val write: (ByteArray) -&gt; Boolean,</span>
+<span class="fc" id="L12">    private val onFailure: () -&gt; Unit,</span>
+<span class="fc" id="L13">    private val diagnose: (String) -&gt; Unit = {}</span>
+<span class="fc" id="L14">) {</span>
+<span class="fc" id="L15">    private val closed = AtomicBoolean(false)</span>
+<span class="fc" id="L16">    private val executor = ThreadPoolExecutor(</span>
+<span class="fc" id="L17">        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue&lt;Runnable&gt;(256),</span>
+<span class="fc" id="L18">        { task -&gt; Thread(task, &quot;scrcpy-control-writer&quot;).apply { isDaemon = true } },</span>
+<span class="fc" id="L19">        ThreadPoolExecutor.AbortPolicy()</span>
+    )
+
+    fun send(messages: List&lt;ByteArray&gt;) {
+<span class="fc bfc" id="L23" title="All 2 branches covered.">        if (closed.get()) return</span>
+<span class="fc" id="L24">        try {</span>
+<span class="fc" id="L25">            executor.execute {</span>
+<span class="pc bpc" id="L26" title="1 of 2 branches missed.">                if (!closed.get()) {</span>
+<span class="fc" id="L27">                    try {</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">                        for (message in messages) {</span>
+<span class="pc bpc" id="L29" title="1 of 2 branches missed.">                            if (closed.get()) break</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">                            if (!write(message)) {</span>
+<span class="fc" id="L31">                                fail(&quot;write_failed&quot;)</span>
+<span class="fc" id="L32">                                break</span>
+                            }
+                        }
+<span class="fc" id="L35">                    } catch (e: Exception) {</span>
+<span class="fc" id="L36">                        fail(&quot;write_exception type=${e.javaClass.simpleName}&quot;)</span>
+                    }
+                }
+<span class="fc" id="L39">            }</span>
+<span class="fc" id="L40">        } catch (_: RejectedExecutionException) {</span>
+<span class="fc" id="L41">            fail(&quot;queue_full&quot;)</span>
+        }
+<span class="fc" id="L43">    }</span>
+
+    private fun fail(reason: String) {
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        if (closed.compareAndSet(false, true)) {</span>
+<span class="fc" id="L47">            val pending = executor.shutdownNow().size</span>
+<span class="fc" id="L48">            try {</span>
+<span class="fc" id="L49">                diagnose(&quot;$reason pending=$pending&quot;)</span>
+            } finally {
+<span class="fc" id="L51">                onFailure()</span>
+            }
+        }
+<span class="fc" id="L54">    }</span>
+
+    fun close() {
+<span class="fc" id="L57">        closed.set(true)</span>
+<span class="fc" id="L58">        executor.shutdownNow()</span>
+<span class="fc" id="L59">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

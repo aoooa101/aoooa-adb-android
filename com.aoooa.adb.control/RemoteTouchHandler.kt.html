@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RemoteTouchHandler.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">RemoteTouchHandler.kt</span></div><h1>RemoteTouchHandler.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+/** 将本地触点映射为 scrcpy 逐指控制消息，不持有连接或界面对象。 */
+<span class="fc" id="L4">internal class RemoteTouchHandler(private val send: (Int, Long, Int, Int, Int, Int) -&gt; Unit) {</span>
+<span class="fc" id="L5">    data class Contact(val id: Int, val x: Float, val y: Float)</span>
+<span class="pc" id="L6">    data class Geometry(val viewWidth: Int, val viewHeight: Int, val videoWidth: Int, val videoHeight: Int) {</span>
+        val valid: Boolean
+<span class="pc bpc" id="L8" title="2 of 4 branches missed.">            get() = viewWidth &gt; 0 &amp;&amp; viewHeight &gt; 0 &amp;&amp;</span>
+<span class="pc bpc" id="L9" title="1 of 2 branches missed.">                ScrcpyProtocol.isPlausibleVideoSize(videoWidth, videoHeight)</span>
+
+        fun map(contact: Contact): Pair&lt;Int, Int&gt;? {
+<span class="pc bpc" id="L12" title="5 of 10 branches missed.">            if (!valid || !contact.x.isFinite() || !contact.y.isFinite()) return null</span>
+<span class="fc bfc" id="L13" title="All 2 branches covered.">            val fitWidth = videoWidth.toLong() * viewHeight &gt;= videoHeight.toLong() * viewWidth</span>
+<span class="fc" id="L14">            val x: Double</span>
+<span class="fc" id="L15">            val y: Double</span>
+<span class="fc bfc" id="L16" title="All 2 branches covered.">            if (fitWidth) {</span>
+<span class="fc" id="L17">                val displayedHeight = viewWidth.toDouble() * videoHeight / videoWidth</span>
+<span class="fc" id="L18">                x = contact.x.toDouble() * videoWidth / viewWidth</span>
+<span class="fc" id="L19">                y = (contact.y.toDouble() - (viewHeight - displayedHeight) / 2.0) * videoWidth / viewWidth</span>
+            } else {
+<span class="fc" id="L21">                val displayedWidth = viewHeight.toDouble() * videoWidth / videoHeight</span>
+<span class="fc" id="L22">                x = (contact.x.toDouble() - (viewWidth - displayedWidth) / 2.0) * videoHeight / viewHeight</span>
+<span class="fc" id="L23">                y = contact.y.toDouble() * videoHeight / viewHeight</span>
+            }
+<span class="pc bpc" id="L25" title="2 of 8 branches missed.">            if (x &lt; 0.0 || y &lt; 0.0 || x &gt;= videoWidth || y &gt;= videoHeight) return null</span>
+<span class="fc" id="L26">            return x.toInt().coerceIn(0, videoWidth - 1) to y.toInt().coerceIn(0, videoHeight - 1)</span>
+        }
+    }
+
+<span class="fc" id="L30">    private val active = linkedMapOf&lt;Int, Pair&lt;Int, Int&gt;&gt;()</span>
+    private var geometry: Geometry? = null
+
+    fun updateGeometry(next: Geometry) {
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        if (geometry != next) {</span>
+<span class="fc" id="L35">            val previous = geometry</span>
+<span class="pc bpc" id="L36" title="1 of 4 branches missed.">            if (previous != null &amp;&amp; next.valid) {</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">                for ((id, point) in active.toMap()) {</span>
+<span class="fc" id="L38">                    active[id] = (point.first.toLong() * next.videoWidth / previous.videoWidth)</span>
+<span class="fc" id="L39">                        .toInt().coerceIn(0, next.videoWidth - 1) to</span>
+<span class="fc" id="L40">                        (point.second.toLong() * next.videoHeight / previous.videoHeight)</span>
+<span class="fc" id="L41">                            .toInt().coerceIn(0, next.videoHeight - 1)</span>
+                }
+<span class="fc" id="L43">                geometry = next</span>
+            }
+<span class="fc" id="L45">            releaseAll()</span>
+<span class="fc" id="L46">            geometry = next</span>
+        }
+<span class="fc" id="L48">    }</span>
+
+    fun down(contact: Contact) {
+<span class="pc bpc" id="L51" title="2 of 6 branches missed.">        if (contact.id &lt; 0 || active.containsKey(contact.id) || active.size &gt;= MAX_POINTERS) return</span>
+<span class="pc bpc" id="L52" title="1 of 4 branches missed.">        val point = geometry?.map(contact) ?: return</span>
+<span class="fc" id="L53">        active[contact.id] = point</span>
+<span class="fc" id="L54">        emit(ScrcpyProtocol.MOTION_ACTION_DOWN, contact.id, point)</span>
+<span class="fc" id="L55">    }</span>
+
+    fun move(contacts: List&lt;Contact&gt;) {
+<span class="fc" id="L58">        val present = contacts.map { it.id }.toSet()</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (id in active.keys.toList()) {</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">            if (id !in present) up(id)</span>
+        }
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (contact in contacts) {</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            if (!active.containsKey(contact.id)) continue</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">            val point = geometry?.map(contact)</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">            if (point == null) {</span>
+<span class="fc" id="L66">                up(contact.id)</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            } else if (active[contact.id] != point) {</span>
+<span class="fc" id="L68">                active[contact.id] = point</span>
+<span class="fc" id="L69">                emit(ScrcpyProtocol.MOTION_ACTION_MOVE, contact.id, point)</span>
+            }
+        }
+<span class="fc" id="L72">    }</span>
+
+    fun up(id: Int) {
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        val point = active.remove(id) ?: return</span>
+<span class="fc" id="L76">        emit(ScrcpyProtocol.MOTION_ACTION_UP, id, point)</span>
+<span class="fc" id="L77">    }</span>
+
+    /** scrcpy 2.7 仅在 UP 时移除触点，取消通过逐指 UP 完成。 */
+    fun releaseAll() {
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (id in active.keys.toList()) up(id)</span>
+<span class="fc" id="L82">    }</span>
+
+    private fun emit(action: Int, id: Int, point: Pair&lt;Int, Int&gt;) {
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">        val size = geometry ?: return</span>
+<span class="fc" id="L86">        send(action, id.toLong(), point.first, point.second, size.videoWidth, size.videoHeight)</span>
+<span class="fc" id="L87">    }</span>
+
+    companion object {
+        const val MAX_POINTERS = 10
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

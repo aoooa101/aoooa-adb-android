@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsDiagnosticsPage.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.settings</a> &gt; <span class="el_source">SettingsDiagnosticsPage.kt</span></div><h1>SettingsDiagnosticsPage.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.aoooa.adb.log.DiagnosticLogExporter
+import com.aoooa.adb.log.DiagnosticLogStore
+import com.aoooa.adb.ui.i18n.DiagnosticsStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private const val FEEDBACK = &quot;https://github.com/aoooa101/aoooa-adb-android/issues/new/choose&quot;
+
+@Composable
+<span class="nc" id="L32">internal fun SettingsDiagnosticsPage(lang: String, onBack: () -&gt; Unit) {</span>
+<span class="nc" id="L33">    val context = LocalContext.current</span>
+<span class="nc bnc" id="L34" title="All 2 branches missed.">    val d = remember(lang) { DiagnosticsStrings(lang == &quot;zh&quot;) }</span>
+<span class="nc" id="L35">    val store = remember(context) { DiagnosticLogStore(context.applicationContext) }</span>
+<span class="nc" id="L36">    val scope = rememberCoroutineScope()</span>
+<span class="nc" id="L37">    var listing by rememberSaveable { mutableStateOf(false) }</span>
+<span class="nc" id="L38">    var pending by rememberSaveable { mutableStateOf(arrayListOf&lt;String&gt;()) }</span>
+<span class="nc" id="L39">    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()</span>
+    fun save(uri: Uri?, archive: Boolean) {
+<span class="nc" id="L41">        val paths = pending.toList(); pending = arrayListOf()</span>
+<span class="nc bnc" id="L42" title="All 4 branches missed.">        if (uri == null || paths.isEmpty()) return</span>
+<span class="nc" id="L43">        scope.launch {</span>
+<span class="nc" id="L44">            try {</span>
+<span class="nc" id="L45">                withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L46">                    val files = paths.map(store::resolve)</span>
+<span class="nc bnc" id="L47" title="All 4 branches missed.">                    requireNotNull(context.contentResolver.openOutputStream(uri)).use { DiagnosticLogExporter.write(files, it, archive) }</span>
+<span class="nc" id="L48">                }</span>
+<span class="nc" id="L49">                message(d.saved)</span>
+<span class="nc" id="L50">            } catch (e: java.io.IOException) { message(&quot;${d.failed}: ${e.localizedMessage}&quot;) }</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">              catch (e: RuntimeException) { if (e is kotlinx.coroutines.CancellationException) throw e; message(&quot;${d.failed}: ${e.localizedMessage}&quot;) }</span>
+<span class="nc" id="L52">        }</span>
+<span class="nc" id="L53">    }</span>
+<span class="nc" id="L54">    val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(&quot;application/zip&quot;)) { save(it, true) }</span>
+<span class="nc" id="L55">    val single = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(&quot;text/plain&quot;)) { save(it, false) }</span>
+    fun export(files: List&lt;File&gt;, archive: Boolean) {
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        if (files.isEmpty()) { message(d.empty); return }</span>
+<span class="nc" id="L58">        pending = ArrayList(files.map { it.absolutePath })</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        try { if (archive) zip.launch(&quot;aoooa-adb_${System.currentTimeMillis() / 1000L}.zip&quot;) else single.launch(files.single().name) }</span>
+<span class="nc" id="L60">        catch (e: android.content.ActivityNotFoundException) { pending = arrayListOf(); message(d.failed) }</span>
+<span class="nc" id="L61">    }</span>
+<span class="nc" id="L62">    BackHandler(enabled = listing) { listing = false }</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">    if (listing) { SettingsLogListPage(store, d, onBack = { listing = false }, onExport = ::export); return }</span>
+<span class="nc" id="L64">    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {</span>
+<span class="nc" id="L65">        TextButton(onClick = onBack) { Text(d.back) }; Text(d.title, style = MaterialTheme.typography.headlineSmall)</span>
+<span class="nc" id="L66">        DiagnosticCard(d.all) { scope.launch { export(withContext(Dispatchers.IO) { store.list() }, true) } }</span>
+<span class="nc" id="L67">        DiagnosticCard(d.list) { listing = true }</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        val helpFile = if (lang == &quot;zh&quot;) &quot;help.md&quot; else &quot;help_en.md&quot;</span>
+<span class="nc" id="L69">        DiagnosticCard(d.help) {</span>
+<span class="nc" id="L70">            openDiagnosticLink(context, d.help, &quot;https://github.com/aoooa101/aoooa-adb-android/blob/main/docs/$helpFile&quot;, d.linkCopied)</span>
+<span class="nc" id="L71">        }</span>
+<span class="nc" id="L72">        DiagnosticCard(d.feedback) { openDiagnosticLink(context, d.feedback, FEEDBACK, d.linkCopied) }</span>
+<span class="nc" id="L73">    }</span>
+<span class="nc" id="L74">}</span>
+
+private fun openDiagnosticLink(context: Context, label: String, url: String, copiedMessage: String) {
+<span class="nc" id="L77">    try {</span>
+<span class="nc" id="L78">        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))</span>
+<span class="nc" id="L79">    } catch (_: android.content.ActivityNotFoundException) {</span>
+<span class="nc" id="L80">        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
+<span class="nc" id="L81">        clipboard.setPrimaryClip(ClipData.newPlainText(label, url))</span>
+<span class="nc" id="L82">        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()</span>
+    }
+<span class="nc" id="L84">}</span>
+
+@Composable
+<span class="nc" id="L87">private fun DiagnosticCard(title: String, onClick: () -&gt; Unit) {</span>
+<span class="nc" id="L88">    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(title, Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium) }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

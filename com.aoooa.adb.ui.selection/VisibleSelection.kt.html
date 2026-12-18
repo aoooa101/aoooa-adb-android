@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VisibleSelection.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.selection</a> &gt; <span class="el_source">VisibleSelection.kt</span></div><h1>VisibleSelection.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.selection
+
+internal object VisibleSelection {
+    fun &lt;T&gt; count(visible: List&lt;T&gt;, selected: Collection&lt;T&gt;): Int {
+<span class="fc" id="L5">        val ids = selected.toHashSet()</span>
+<span class="fc" id="L6">        return visible.count { it in ids }</span>
+    }
+
+<span class="fc" id="L9">    fun &lt;T&gt; retainVisible(visible: List&lt;T&gt;, selected: Set&lt;T&gt;): Set&lt;T&gt; = selected.intersect(visible.toSet())</span>
+
+    fun &lt;T&gt; toggle(visible: List&lt;T&gt;, selected: Collection&lt;T&gt;): Set&lt;T&gt; {
+<span class="fc" id="L12">        val ids = selected.toMutableSet()</span>
+<span class="fc bfc" id="L13" title="All 2 branches covered.">        if (visible.all { it in ids }) ids.removeAll(visible.toSet()) else ids.addAll(visible)</span>
+<span class="fc" id="L14">        return ids</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

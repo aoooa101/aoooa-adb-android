@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FilePreview.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.preview</a> &gt; <span class="el_source">FilePreview.kt</span></div><h1>FilePreview.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.preview
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal object PreviewFormats {
+<span class="nc" id="L18">    val text = setOf(&quot;txt&quot;, &quot;log&quot;, &quot;sh&quot;, &quot;json&quot;, &quot;xml&quot;, &quot;md&quot;, &quot;prop&quot;, &quot;properties&quot;, &quot;conf&quot;, &quot;ini&quot;, &quot;yaml&quot;, &quot;yml&quot;, &quot;rc&quot;, &quot;cfg&quot;, &quot;py&quot;, &quot;c&quot;, &quot;cpp&quot;, &quot;h&quot;, &quot;java&quot;, &quot;kt&quot;)</span>
+<span class="nc" id="L19">    val image = setOf(&quot;png&quot;, &quot;jpg&quot;, &quot;jpeg&quot;, &quot;webp&quot;, &quot;gif&quot;, &quot;bmp&quot;)</span>
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+<span class="nc bnc" id="L24" title="All 6 branches missed.">internal fun TextFilePreview(name: String, content: String, copyLabel: String, closeLabel: String, emptyLabel: String, onCopy: () -&gt; Unit, onClose: () -&gt; Unit, exportLabel: String? = null, onExport: (() -&gt; Unit)? = null, notice: String? = null) {</span>
+<span class="nc" id="L25">    AlertDialog(onDismissRequest = onClose, title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, text = {</span>
+<span class="nc bnc" id="L26" title="All 6 branches missed.">        Column { notice?.let { Text(it, style = MaterialTheme.typography.labelMedium) }; Text(content.ifEmpty { emptyLabel }, Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 12.sp) }</span>
+<span class="nc bnc" id="L27" title="All 4 branches missed.">    }, confirmButton = { FlowRow(horizontalArrangement = Arrangement.End) { TextButton(onClick = onCopy) { Text(copyLabel) }; if (exportLabel != null &amp;&amp; onExport != null) TextButton(onClick = onExport) { Text(exportLabel) } } }, dismissButton = { TextButton(onClick = onClose) { Text(closeLabel) } })</span>
+}
+
+@Composable
+<span class="nc" id="L31">internal fun ImageFilePreview(name: String, bitmap: Bitmap, closeLabel: String, onClose: () -&gt; Unit) {</span>
+<span class="nc" id="L32">    AlertDialog(onDismissRequest = onClose, title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, text = { Image(bitmap.asImageBitmap(), name, Modifier.fillMaxWidth().heightIn(max = 380.dp)) }, confirmButton = { TextButton(onClick = onClose) { Text(closeLabel) } })</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

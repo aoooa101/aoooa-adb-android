@@ -1,0 +1,600 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MainScreenPanels.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">MainScreenPanels.kt</span></div><h1>MainScreenPanels.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.TcpEndpoint
+import com.aoooa.adb.ui.connect.TcpAddressInput
+import com.aoooa.adb.ui.i18n.tcpConnect
+import com.aoooa.adb.BuildConfig
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.R
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.theme.ThemeMode
+import com.aoooa.adb.ui.theme.AoooaAdbTheme
+import com.aoooa.adb.util.UpdateChecker
+import com.aoooa.adb.util.UpdateInfo
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import java.util.Collections
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomeScreen(
+    s: com.aoooa.adb.ui.i18n.Strings,
+    debugMode: DebugMode,
+    onDebugModeChange: (DebugMode) -&gt; Unit,
+    onConnectUsb: () -&gt; Unit,
+    onConnectFastboot: () -&gt; Unit,
+    onSelfPairing: () -&gt; Unit,
+<span class="nc" id="L81">    modifier: Modifier = Modifier,</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L83">    var menuExpanded by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L84">    val connected by AdbManager.connected</span>
+
+<span class="nc" id="L86">    Column(modifier = modifier.fillMaxSize()) {</span>
+<span class="nc" id="L87">        TopAppBar(</span>
+<span class="nc" id="L88">            title = {</span>
+<span class="nc bnc" id="L89" title="All 3 branches missed.">                Text(when (debugMode) {</span>
+<span class="nc" id="L90">                    DebugMode.WIRED -&gt; s.wiredDebug</span>
+<span class="nc" id="L91">                    DebugMode.WIRELESS -&gt; s.wirelessDebug</span>
+<span class="nc" id="L92">                    DebugMode.FASTBOOT -&gt; s.fastbootDebug</span>
+                })
+            },
+<span class="nc" id="L95">            navigationIcon = {</span>
+<span class="nc" id="L96">                IconButton(onClick = { menuExpanded = true }) {</span>
+<span class="nc" id="L97">                    Icon(Icons.Filled.Menu, contentDescription = s.menuTitle)</span>
+                }
+<span class="nc" id="L99">                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {</span>
+<span class="nc" id="L100">                    DropdownMenuItem(</span>
+<span class="nc" id="L101">                        text = { Text(s.wirelessDebug) },</span>
+<span class="nc" id="L102">                        onClick = { onDebugModeChange(DebugMode.WIRELESS); menuExpanded = false },</span>
+<span class="nc" id="L103">                        leadingIcon = { Icon(Icons.Filled.Wifi, null) },</span>
+                    )
+<span class="nc" id="L105">                    DropdownMenuItem(</span>
+<span class="nc" id="L106">                        text = { Text(s.wiredDebug) },</span>
+<span class="nc" id="L107">                        onClick = { onDebugModeChange(DebugMode.WIRED); menuExpanded = false },</span>
+<span class="nc" id="L108">                        leadingIcon = { Icon(Icons.Filled.Usb, null) },</span>
+                    )
+<span class="nc" id="L110">                    DropdownMenuItem(</span>
+<span class="nc" id="L111">                        text = { Text(s.fastbootDebug) },</span>
+<span class="nc" id="L112">                        onClick = { onDebugModeChange(DebugMode.FASTBOOT); menuExpanded = false },</span>
+<span class="nc" id="L113">                        leadingIcon = { Icon(Icons.Filled.FlashOn, null) },</span>
+                    )
+                }
+            },
+<span class="nc" id="L117">            actions = {</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">                Text(if (connected) s.statusConnected else s.statusDisconnected,</span>
+<span class="nc" id="L119">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L121">                Spacer(Modifier.width(12.dp))</span>
+            },
+        )
+
+<span class="nc bnc" id="L125" title="All 4 branches missed.">        when (debugMode) {</span>
+<span class="nc" id="L126">            DebugMode.WIRED -&gt; WiredDebugContent(s, onConnectUsb)</span>
+<span class="nc" id="L127">            DebugMode.WIRELESS -&gt; WirelessDebugContent(s, onSelfPairing)</span>
+<span class="nc" id="L128">            DebugMode.FASTBOOT -&gt; FastbootDebugContent(s, onConnectFastboot)</span>
+        }
+<span class="nc" id="L130">    }</span>
+}
+
+@Composable
+internal fun WiredDebugContent(
+    s: com.aoooa.adb.ui.i18n.Strings,
+    onConnectUsb: () -&gt; Unit,
+<span class="nc" id="L137">) {</span>
+<span class="nc" id="L138">    val connected by AdbManager.connected</span>
+
+<span class="nc" id="L140">    LazyColumn(</span>
+<span class="nc" id="L141">        modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L142">        contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L143">        verticalArrangement = Arrangement.spacedBy(12.dp),</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">    ) {</span>
+<span class="nc" id="L145">        item {</span>
+<span class="nc" id="L146">            Button(</span>
+<span class="nc bnc" id="L147" title="All 2 branches missed.">                onClick = { if (connected) AdbManager.disconnect() else onConnectUsb() },</span>
+<span class="nc" id="L148">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L149">            ) {</span>
+<span class="nc bnc" id="L150" title="All 2 branches missed.">                Icon(if (connected) Icons.Filled.LinkOff else Icons.Filled.Usb, null)</span>
+<span class="nc" id="L151">                Spacer(Modifier.width(8.dp))</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">                Text(if (connected) s.disconnect else s.connectUsb)</span>
+            }
+        }
+<span class="nc" id="L155">        item { LogPanel(s) }</span>
+<span class="nc" id="L156">    }</span>
+}
+
+@Composable
+internal fun FastbootDebugContent(
+    s: com.aoooa.adb.ui.i18n.Strings,
+    onConnectUsb: () -&gt; Unit,
+<span class="nc" id="L163">) {</span>
+<span class="nc" id="L164">    val connected by AdbManager.connected</span>
+
+<span class="nc" id="L166">    LazyColumn(</span>
+<span class="nc" id="L167">        modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L168">        contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L169">        verticalArrangement = Arrangement.spacedBy(12.dp),</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">    ) {</span>
+<span class="nc" id="L171">        item {</span>
+<span class="nc" id="L172">            Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L173">                Column(Modifier.padding(14.dp)) {</span>
+<span class="nc" id="L174">                    Text(s.fastbootTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L175">                    Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L176">                    Text(s.fastbootHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L177">                    Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L178">                    Button(</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">                        onClick = { if (connected) AdbManager.disconnect() else onConnectUsb() },</span>
+<span class="nc" id="L180">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L181">                    ) {</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">                        Icon(if (connected) Icons.Filled.LinkOff else Icons.Filled.FlashOn, null)</span>
+<span class="nc" id="L183">                        Spacer(Modifier.width(8.dp))</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">                        Text(if (connected) s.disconnect else s.fastbootConnectBtn)</span>
+                    }
+<span class="nc" id="L186">                }</span>
+            }
+        }
+<span class="nc" id="L189">        item { LogPanel(s) }</span>
+<span class="nc" id="L190">    }</span>
+}
+
+<span class="nc" id="L193">private val wirelessAddressDraft = mutableStateOf(&quot;&quot;)</span>
+
+@Composable
+internal fun WirelessDebugContent(
+    s: com.aoooa.adb.ui.i18n.Strings,
+<span class="nc" id="L198">    onSelfPairing: () -&gt; Unit = {},</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L200">    var ipInput by wirelessAddressDraft</span>
+<span class="nc" id="L201">    val recentAddresses by AdbManager.tcpHistory.recent.collectAsState()</span>
+<span class="nc" id="L202">    val connected by AdbManager.connected</span>
+<span class="nc" id="L203">    val context = LocalContext.current</span>
+
+    fun connectAddress(endpoint: TcpEndpoint) {
+<span class="nc bnc" id="L206" title="All 2 branches missed.">        if (connected) AdbManager.disconnect()</span>
+<span class="nc" id="L207">        AdbManager.connectTcp(context, endpoint.host, endpoint.port)</span>
+<span class="nc" id="L208">    }</span>
+
+<span class="nc" id="L210">    val discoveredPort by AdbManager.discoveredDebugPort</span>
+<span class="nc" id="L211">    val discoveredHost by AdbManager.discoveredDebugHost</span>
+
+    // 配对其他设备弹窗状态
+<span class="nc" id="L214">    var showPairOtherDialog by remember { mutableStateOf(false) }</span>
+
+    // 局域网扫描相关状态与协程
+<span class="nc" id="L217">    var showScanDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L218">    var isScanning by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L219">    var scannedDevices by remember { mutableStateOf&lt;List&lt;String&gt;&gt;(emptyList()) }</span>
+<span class="nc" id="L220">    val coroutineScope = rememberCoroutineScope()</span>
+
+    fun startLanScan() {
+<span class="nc" id="L223">        showScanDialog = true</span>
+<span class="nc" id="L224">        isScanning = true</span>
+<span class="nc" id="L225">        scannedDevices = emptyList()</span>
+<span class="nc bnc" id="L226" title="All 6 branches missed.">        coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager</span>
+<span class="nc bnc" id="L228" title="All 4 branches missed.">            val multicastLock = wifiManager?.createMulticastLock(&quot;aoooa_lan_scan&quot;)?.apply {</span>
+<span class="nc" id="L229">                setReferenceCounted(true)</span>
+<span class="nc" id="L230">                runCatching { acquire() }</span>
+<span class="nc" id="L231">            }</span>
+
+<span class="nc bnc" id="L233" title="All 2 branches missed.">            val nsdManager = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager</span>
+<span class="nc" id="L234">            val found = Collections.synchronizedList(mutableListOf&lt;String&gt;())</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">            if (discoveredPort &gt; 0) {</span>
+<span class="nc bnc" id="L236" title="All 2 branches missed.">                found.add(TcpEndpoint(discoveredHost.ifBlank { &quot;127.0.0.1&quot; }, discoveredPort).display)</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">                withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L238">                    scannedDevices = found.toList().distinct()</span>
+<span class="nc" id="L239">                }</span>
+            }
+
+            // 启动 mDNS 动态监听 Android 11+ 无线调试广播 (_adb-tls-connect._tcp)
+<span class="nc" id="L243">            var nsdListener: NsdManager.DiscoveryListener? = null</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">            if (nsdManager != null) {</span>
+<span class="nc" id="L245">                val resolveQueue = java.util.ArrayDeque&lt;NsdServiceInfo&gt;()</span>
+<span class="nc" id="L246">                var isResolving = false</span>
+<span class="nc" id="L247">                val resolveLock = Any()</span>
+
+                fun resolveNext() {
+<span class="nc" id="L250">                    val nextService: NsdServiceInfo</span>
+<span class="nc" id="L251">                    synchronized(resolveLock) {</span>
+<span class="nc bnc" id="L252" title="All 4 branches missed.">                        if (isResolving || resolveQueue.isEmpty()) return</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">                        nextService = resolveQueue.pollFirst() ?: return</span>
+<span class="nc" id="L254">                        isResolving = true</span>
+<span class="nc" id="L255">                    }</span>
+
+<span class="nc" id="L257">                    try {</span>
+<span class="nc" id="L258">                        nsdManager.resolveService(nextService, object : NsdManager.ResolveListener {</span>
+                            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+<span class="nc" id="L260">                                synchronized(resolveLock) { isResolving = false }</span>
+<span class="nc" id="L261">                                resolveNext()</span>
+<span class="nc" id="L262">                            }</span>
+                            override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+<span class="nc" id="L264">                                try {</span>
+<span class="nc bnc" id="L265" title="All 4 branches missed.">                                    val host = serviceInfo.host?.hostAddress ?: &quot;127.0.0.1&quot;</span>
+<span class="nc" id="L266">                                    val port = serviceInfo.port</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">                                    if (port &gt; 0) {</span>
+<span class="nc" id="L268">                                        val entry = TcpEndpoint(host, port).display</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">                                        if (!found.contains(entry)) {</span>
+<span class="nc" id="L270">                                            found.add(entry)</span>
+<span class="nc" id="L271">                                            coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L272">                                                scannedDevices = found.toList().distinct()</span>
+<span class="nc" id="L273">                                            }</span>
+                                        }
+                                    }
+                                } finally {
+<span class="nc" id="L277">                                    synchronized(resolveLock) { isResolving = false }</span>
+<span class="nc" id="L278">                                    resolveNext()</span>
+                                }
+<span class="nc" id="L280">                            }</span>
+                        })
+<span class="nc" id="L282">                    } catch (_: Exception) {</span>
+<span class="nc" id="L283">                        synchronized(resolveLock) { isResolving = false }</span>
+<span class="nc" id="L284">                        resolveNext()</span>
+                    }
+<span class="nc" id="L286">                }</span>
+
+<span class="nc" id="L288">                nsdListener = object : NsdManager.DiscoveryListener {</span>
+<span class="nc" id="L289">                    override fun onDiscoveryStarted(regType: String) {}</span>
+                    override fun onServiceFound(service: NsdServiceInfo) {
+<span class="nc" id="L291">                        synchronized(resolveLock) {</span>
+<span class="nc" id="L292">                            resolveQueue.addLast(service)</span>
+<span class="nc" id="L293">                        }</span>
+<span class="nc" id="L294">                        resolveNext()</span>
+<span class="nc" id="L295">                    }</span>
+<span class="nc" id="L296">                    override fun onServiceLost(service: NsdServiceInfo) {}</span>
+<span class="nc" id="L297">                    override fun onDiscoveryStopped(serviceType: String) {}</span>
+<span class="nc" id="L298">                    override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {}</span>
+<span class="nc" id="L299">                    override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}</span>
+                }
+<span class="nc" id="L301">                try {</span>
+<span class="nc" id="L302">                    nsdManager.discoverServices(&quot;_adb-tls-connect._tcp&quot;, NsdManager.PROTOCOL_DNS_SD, nsdListener)</span>
+<span class="nc" id="L303">                } catch (e: Exception) {</span>
+<span class="nc" id="L304">                    AdbManager.debugLog(&quot;mDNS 扫描启动异常: ${e.message}&quot;)</span>
+                }
+            }
+
+<span class="nc" id="L308">            try {</span>
+<span class="nc" id="L309">                var prefix = &quot;&quot;</span>
+<span class="nc" id="L310">                val interfaces = java.net.NetworkInterface.getNetworkInterfaces()</span>
+<span class="nc" id="L311">                val interfaceList = mutableListOf&lt;java.net.NetworkInterface&gt;()</span>
+<span class="nc bnc" id="L312" title="All 2 branches missed.">                while (interfaces.hasMoreElements()) {</span>
+<span class="nc" id="L313">                    interfaceList.add(interfaces.nextElement())</span>
+                }
+
+                // 优先寻找 Wi-Fi 网卡 (wlan)，显式排除蜂窝移动数据 (rmnet) 与虚拟网卡
+<span class="nc" id="L317">                val sortedIfaces = interfaceList.sortedByDescending { iface -&gt;</span>
+<span class="nc" id="L318">                    val name = iface.name.lowercase()</span>
+<span class="nc" id="L319">                    when {</span>
+<span class="nc" id="L320">                        name.startsWith(&quot;wlan&quot;) -&gt; 100</span>
+<span class="nc" id="L321">                        name.startsWith(&quot;eth&quot;) -&gt; 90</span>
+<span class="nc" id="L322">                        name.contains(&quot;wlan&quot;) -&gt; 80</span>
+<span class="nc" id="L323">                        name.contains(&quot;rmnet&quot;) || name.contains(&quot;dummy&quot;) || name.contains(&quot;p2p&quot;) || name.contains(&quot;tun&quot;) -&gt; -100</span>
+<span class="nc" id="L324">                        else -&gt; 10</span>
+<span class="nc" id="L325">                    }</span>
+                }
+
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                for (iface in sortedIfaces) {</span>
+<span class="nc bnc" id="L329" title="All 4 branches missed.">                    if (iface.isLoopback || !iface.isUp) continue</span>
+<span class="nc" id="L330">                    val name = iface.name.lowercase()</span>
+<span class="nc bnc" id="L331" title="All 8 branches missed.">                    if (name.contains(&quot;rmnet&quot;) || name.contains(&quot;dummy&quot;) || name.contains(&quot;p2p&quot;) || name.contains(&quot;tun&quot;)) continue</span>
+
+<span class="nc" id="L333">                    val addrs = iface.inetAddresses</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">                    while (addrs.hasMoreElements()) {</span>
+<span class="nc" id="L335">                        val addr = addrs.nextElement()</span>
+<span class="nc bnc" id="L336" title="All 4 branches missed.">                        if (addr is java.net.Inet4Address &amp;&amp; !addr.isLoopbackAddress) {</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">                            val hostAddr = addr.hostAddress ?: &quot;&quot;</span>
+<span class="nc" id="L338">                            val parts = hostAddr.split(&quot;.&quot;)</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">                            if (parts.size == 4) {</span>
+<span class="nc" id="L340">                                prefix = &quot;${parts[0]}.${parts[1]}.${parts[2]}.&quot;</span>
+<span class="nc" id="L341">                                break</span>
+                            }
+                        }
+                    }
+<span class="nc bnc" id="L345" title="All 4 branches missed.">                    if (prefix.isNotEmpty()) break</span>
+                }
+
+<span class="nc bnc" id="L348" title="All 4 branches missed.">                if (prefix.isNotEmpty()) {</span>
+<span class="nc" id="L349">                    val semaphore = Semaphore(32)</span>
+<span class="nc" id="L350">                    val jobs = (1..254).map { i -&gt;</span>
+<span class="nc" id="L351">                        async(Dispatchers.IO) {</span>
+<span class="nc" id="L352">                            semaphore.withPermit {</span>
+<span class="nc" id="L353">                                val target = &quot;$prefix$i&quot;</span>
+<span class="nc" id="L354">                                try {</span>
+<span class="nc" id="L355">                                    java.net.Socket().use { socket -&gt;</span>
+                                        // 提高单次连接超时至 800ms，保证真实设备 SYN 握手不超时
+<span class="nc" id="L357">                                        socket.connect(java.net.InetSocketAddress(target, 5555), 800)</span>
+<span class="nc" id="L358">                                        val entry = &quot;$target:5555&quot;</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">                                        if (!found.contains(entry)) {</span>
+<span class="nc" id="L360">                                            found.add(entry)</span>
+<span class="nc" id="L361">                                            coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L362">                                                scannedDevices = found.toList().distinct()</span>
+<span class="nc" id="L363">                                            }</span>
+                                        }
+<span class="nc" id="L365">                                    }</span>
+<span class="nc" id="L366">                                } catch (_: Exception) {}</span>
+<span class="nc" id="L367">                            }</span>
+<span class="nc" id="L368">                        }</span>
+                    }
+<span class="nc bnc" id="L370" title="All 2 branches missed.">                    jobs.awaitAll()</span>
+                }
+                // 为保证 mDNS 异步回包完全收拢，额外等待 1 秒
+<span class="nc bnc" id="L373" title="All 2 branches missed.">                kotlinx.coroutines.delay(1000)</span>
+<span class="nc" id="L374">            } catch (_: Exception) {</span>
+            } finally {
+<span class="nc" id="L376">                try {</span>
+<span class="nc bnc" id="L377" title="All 4 branches missed.">                    nsdListener?.let { nsdManager?.stopServiceDiscovery(it) }</span>
+<span class="nc" id="L378">                } catch (_: Exception) {}</span>
+<span class="nc" id="L379">                try {</span>
+<span class="nc bnc" id="L380" title="All 6 branches missed.">                    if (multicastLock?.isHeld == true) multicastLock.release()</span>
+<span class="nc" id="L381">                } catch (_: Exception) {}</span>
+            }
+<span class="nc bnc" id="L383" title="All 2 branches missed.">            withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L384">                scannedDevices = found.toList().distinct()</span>
+<span class="nc" id="L385">                isScanning = false</span>
+<span class="nc" id="L386">            }</span>
+<span class="nc" id="L387">        }</span>
+<span class="nc" id="L388">    }</span>
+
+<span class="nc" id="L390">    LazyColumn(</span>
+<span class="nc" id="L391">        modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L392">        contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L393">        verticalArrangement = Arrangement.spacedBy(12.dp),</span>
+<span class="nc bnc" id="L394" title="All 2 branches missed.">    ) {</span>
+<span class="nc" id="L395">        item {</span>
+<span class="nc" id="L396">            Text(s.wirelessIpLabel, style = MaterialTheme.typography.labelMedium)</span>
+<span class="nc" id="L397">            TcpAddressInput(</span>
+<span class="nc" id="L398">                value = ipInput,</span>
+<span class="nc" id="L399">                onChange = { ipInput = it },</span>
+<span class="nc" id="L400">                labels = s.tcpConnect,</span>
+<span class="nc" id="L401">                recent = recentAddresses,</span>
+<span class="nc" id="L402">                onSelect = { endpoint -&gt;</span>
+<span class="nc" id="L403">                    ipInput = endpoint.display</span>
+<span class="nc" id="L404">                    connectAddress(endpoint)</span>
+<span class="nc" id="L405">                },</span>
+<span class="nc" id="L406">                trailingIcon = {</span>
+<span class="nc" id="L407">                    IconButton(onClick = { startLanScan() }) {</span>
+<span class="nc" id="L408">                        Icon(</span>
+<span class="nc" id="L409">                            imageVector = Icons.Filled.Search,</span>
+<span class="nc" id="L410">                            contentDescription = s.lanScanDialogTitle,</span>
+<span class="nc" id="L411">                            tint = MaterialTheme.colorScheme.primary</span>
+                        )
+                    }
+                }
+            )
+<span class="nc" id="L416">            Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L417">            Button(</span>
+<span class="nc" id="L418">                onClick = {</span>
+<span class="nc" id="L419">                    val endpoint = TcpEndpoint.parse(ipInput)</span>
+<span class="nc bnc" id="L420" title="All 2 branches missed.">                    if (endpoint != null) connectAddress(endpoint)</span>
+<span class="nc bnc" id="L421" title="All 4 branches missed.">                    else if (ipInput.isNotBlank()) Toast.makeText(context, s.tcpConnect.invalid, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L422">                },</span>
+<span class="nc" id="L423">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L424">            ) {</span>
+<span class="nc" id="L425">                Text(s.connectTcp)</span>
+            }
+        }
+
+<span class="nc" id="L429">        item {</span>
+<span class="nc" id="L430">            Text(s.pairingTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L431">            Text(s.pairingHint, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L432">            Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L433">            Row(</span>
+<span class="nc" id="L434">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L435">                horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+            ) {
+<span class="nc" id="L437">                Button(</span>
+<span class="nc" id="L438">                    onClick = { onSelfPairing() },</span>
+<span class="nc" id="L439">                    modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L440">                ) {</span>
+<span class="nc" id="L441">                    Icon(Icons.Filled.NotificationsActive, null)</span>
+<span class="nc" id="L442">                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L443">                    Text(s.pairingSelf)</span>
+                }
+<span class="nc" id="L445">                OutlinedButton(</span>
+<span class="nc" id="L446">                    onClick = { showPairOtherDialog = true },</span>
+<span class="nc" id="L447">                    modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L448">                ) {</span>
+<span class="nc" id="L449">                    Icon(Icons.Filled.Devices, null)</span>
+<span class="nc" id="L450">                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L451">                    Text(s.pairingOther)</span>
+                }
+<span class="nc" id="L453">            }</span>
+        }
+<span class="nc" id="L455">        item { LogPanel(s) }</span>
+<span class="nc" id="L456">    }</span>
+
+<span class="nc bnc" id="L458" title="All 2 branches missed.">    if (showPairOtherDialog) {</span>
+<span class="nc" id="L459">        PairOtherDeviceDialog(</span>
+<span class="nc" id="L460">            s = s,</span>
+<span class="nc" id="L461">            onDismissRequest = { showPairOtherDialog = false }</span>
+        )
+    }
+
+<span class="nc bnc" id="L465" title="All 2 branches missed.">    if (showScanDialog) {</span>
+<span class="nc" id="L466">        AlertDialog(</span>
+<span class="nc" id="L467">            onDismissRequest = { showScanDialog = false },</span>
+<span class="nc" id="L468">            title = { Text(s.lanScanDialogTitle) },</span>
+<span class="nc" id="L469">            text = {</span>
+<span class="nc" id="L470">                Column(</span>
+<span class="nc" id="L471">                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),</span>
+<span class="nc" id="L472">                    verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+                ) {
+<span class="nc bnc" id="L474" title="All 2 branches missed.">                    if (isScanning) {</span>
+<span class="nc" id="L475">                        Row(</span>
+<span class="nc" id="L476">                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),</span>
+<span class="nc" id="L477">                            verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L478">                            horizontalArrangement = Arrangement.Center</span>
+                        ) {
+<span class="nc" id="L480">                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)</span>
+<span class="nc" id="L481">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L482">                            Text(s.lanScanning, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="nc" id="L483">                        }</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">                    } else if (scannedDevices.isEmpty()) {</span>
+<span class="nc" id="L485">                        Text(</span>
+<span class="nc" id="L486">                            s.lanScanEmpty,</span>
+<span class="nc" id="L487">                            style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L488">                            color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L489">                            modifier = Modifier.padding(vertical = 12.dp)</span>
+                        )
+<span class="nc" id="L491">                    } else {</span>
+<span class="nc" id="L492">                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L493">                            items(scannedDevices) { dev -&gt;</span>
+<span class="nc" id="L494">                                Card(</span>
+<span class="nc" id="L495">                                    modifier = Modifier.fillMaxWidth().clickable {</span>
+<span class="nc" id="L496">                                        ipInput = dev</span>
+<span class="nc" id="L497">                                        showScanDialog = false</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">                                        if (Prefs.lanScanAction == 1) {</span>
+<span class="nc bnc" id="L499" title="All 2 branches missed.">                                            TcpEndpoint.parse(dev)?.let(::connectAddress)</span>
+                                        }
+<span class="nc" id="L501">                                    },</span>
+<span class="nc" id="L502">                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)</span>
+<span class="nc" id="L503">                                ) {</span>
+<span class="nc" id="L504">                                    Row(</span>
+<span class="nc" id="L505">                                        modifier = Modifier.padding(12.dp).fillMaxWidth(),</span>
+<span class="nc" id="L506">                                        horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L507">                                        verticalAlignment = Alignment.CenterVertically</span>
+                                    ) {
+<span class="nc" id="L509">                                        Text(dev, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L510">                                        Icon(Icons.Filled.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L511">                                    }</span>
+                                }
+<span class="nc" id="L513">                            }</span>
+<span class="nc" id="L514">                        }</span>
+                    }
+<span class="nc" id="L516">                }</span>
+            },
+<span class="nc" id="L518">            confirmButton = {</span>
+<span class="nc bnc" id="L519" title="All 2 branches missed.">                TextButton(onClick = { if (isScanning) isScanning = false; showScanDialog = false }) {</span>
+<span class="nc" id="L520">                    Text(s.pairingCancel)</span>
+                }
+            }
+        )
+    }
+}
+
+/**
+ * 连接日志面板，支持长按自由选取复制与全文复制
+ */
+@Composable
+internal fun LogPanel(
+    s: com.aoooa.adb.ui.i18n.Strings,
+<span class="nc" id="L533">    bottomContent: @Composable (() -&gt; Unit)? = null</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L535">    val logs = AdbManager.logs</span>
+<span class="nc" id="L536">    val context = LocalContext.current</span>
+<span class="nc" id="L537">    val logListState = androidx.compose.foundation.lazy.rememberLazyListState()</span>
+
+<span class="nc" id="L539">    Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L540">        Column(Modifier.padding(12.dp)) {</span>
+<span class="nc" id="L541">            Row(</span>
+<span class="nc" id="L542">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L543">                horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L544">                verticalAlignment = Alignment.CenterVertically,</span>
+            ) {
+<span class="nc" id="L546">                Text(s.logTitle, style = MaterialTheme.typography.labelMedium)</span>
+<span class="nc" id="L547">                Row {</span>
+<span class="nc" id="L548">                    TextButton(onClick = {</span>
+<span class="nc" id="L549">                        val text = logs.joinToString(&quot;\n&quot;)</span>
+<span class="nc bnc" id="L550" title="All 4 branches missed.">                        if (text.isNotBlank()) {</span>
+<span class="nc" id="L551">                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE)</span>
+                                    as android.content.ClipboardManager
+<span class="nc" id="L553">                            cm.setPrimaryClip(android.content.ClipData.newPlainText(&quot;aoooa-adb log&quot;, text))</span>
+<span class="nc" id="L554">                            AdbManager.log(s.copyLog + &quot; ✓&quot;)</span>
+                        }
+<span class="nc" id="L556">                    }) { Text(s.copyLog) }</span>
+<span class="nc" id="L557">                    TextButton(onClick = { AdbManager.logs.clear() }) { Text(s.clear) }</span>
+<span class="nc" id="L558">                }</span>
+<span class="nc" id="L559">            }</span>
+            // 按列表内容变化重建快照，覆盖达到容量上限后行数不变的更新。
+<span class="nc" id="L561">            val logSnapshot by remember {</span>
+<span class="nc" id="L562">                derivedStateOf { logs.toList().takeLast(40) }</span>
+            }
+<span class="nc" id="L564">            FollowLatestEffect(</span>
+<span class="nc" id="L565">                state = logListState,</span>
+<span class="nc" id="L566">                enabled = true,</span>
+<span class="nc" id="L567">                itemCount = logSnapshot.size,</span>
+<span class="nc" id="L568">                contentVersion = logSnapshot</span>
+            )
+<span class="nc bnc" id="L570" title="All 2 branches missed.">            if (logSnapshot.isEmpty()) {</span>
+<span class="nc" id="L571">                Text(s.statusDisconnected, style = MaterialTheme.typography.bodySmall)</span>
+            } else {
+<span class="nc" id="L573">                LazyColumn(</span>
+<span class="nc" id="L574">                    state = logListState,</span>
+<span class="nc" id="L575">                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)</span>
+<span class="nc" id="L576">                ) {</span>
+<span class="nc" id="L577">                    items(logSnapshot.size) { idx -&gt;</span>
+<span class="nc" id="L578">                        Text(</span>
+<span class="nc" id="L579">                            logSnapshot[idx],</span>
+<span class="nc" id="L580">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L581">                            fontFamily = FontFamily.Monospace,</span>
+<span class="nc bnc" id="L582" title="All 2 branches missed.">                            color = if (com.aoooa.adb.log.UiLogStyle.isError(logSnapshot[idx])) {</span>
+<span class="nc" id="L583">                                MaterialTheme.colorScheme.error</span>
+<span class="nc" id="L584">                            } else {</span>
+<span class="nc" id="L585">                                MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            },
+                        )
+                    }
+<span class="nc" id="L589">                }</span>
+            }
+<span class="nc bnc" id="L591" title="All 2 branches missed.">            if (bottomContent != null) {</span>
+<span class="nc" id="L592">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L593">                HorizontalDivider()</span>
+<span class="nc" id="L594">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L595">                bottomContent()</span>
+            }
+<span class="nc" id="L597">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

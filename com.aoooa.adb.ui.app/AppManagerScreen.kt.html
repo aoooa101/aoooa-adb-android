@@ -1,0 +1,1184 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppManagerScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.app</a> &gt; <span class="el_source">AppManagerScreen.kt</span></div><h1>AppManagerScreen.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.app
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.documentfile.provider.DocumentFile
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.files.RemoteFiles
+import com.aoooa.adb.adb.installStream
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 被控端应用实体
+ */
+<span class="nc" id="L58">data class ManagedAppItem(</span>
+<span class="nc" id="L59">    val packageName: String,</span>
+<span class="nc" id="L60">    val label: String,</span>
+<span class="nc" id="L61">    val isSystem: Boolean,</span>
+<span class="nc" id="L62">    val isDisabled: Boolean,</span>
+<span class="nc" id="L63">    val isRunning: Boolean,</span>
+<span class="nc" id="L64">    val isUninstalled: Boolean = false</span>
+<span class="nc" id="L65">)</span>
+
+/**
+ * 本机已安装应用实体（用于从本机直装至被控端）
+ */
+<span class="nc" id="L70">data class LocalAppItem(</span>
+<span class="nc" id="L71">    val packageName: String,</span>
+<span class="nc" id="L72">    val label: String,</span>
+<span class="nc" id="L73">    val apkFile: File,</span>
+<span class="nc" id="L74">    val isUserApp: Boolean</span>
+)
+
+/**
+ * 安装来源类型（本机已装应用 vs 本地存储 APK 文件）
+ */
+sealed class InstallSource {
+<span class="nc" id="L81">    data class LocalApp(val label: String, val file: File) : InstallSource()</span>
+<span class="nc" id="L82">    data class StorageFile(val fileName: String, val uri: Uri) : InstallSource()</span>
+}
+
+/**
+ * 筛选器枚举
+ */
+enum class AppFilter {
+<span class="fc" id="L89">    ALL, UNINSTALLED, RUNNING, DISABLED, USER, SYSTEM</span>
+}
+
+@Composable
+fun AppManagerScreen(
+    s: Strings,
+<span class="nc" id="L95">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L97">    val context = LocalContext.current</span>
+<span class="nc" id="L98">    val coroutineScope = rememberCoroutineScope()</span>
+<span class="nc" id="L99">    val connected by AdbManager.connected</span>
+
+<span class="nc bnc" id="L101" title="All 8 branches missed.">    val session = AdbManager.connection?.takeIf { connected &amp;&amp; it.isAuthenticated }</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">    val cache = session?.managerCache</span>
+<span class="nc bnc" id="L103" title="All 6 branches missed.">    val snapshot = cache?.apps?.state?.value</span>
+<span class="nc" id="L104">    var visibleResult by remember(session) { mutableStateOf&lt;com.aoooa.adb.ui.AppListing?&gt;(null) }</span>
+<span class="nc bnc" id="L105" title="All 6 branches missed.">    val appList = (visibleResult ?: snapshot)?.apps.orEmpty()</span>
+<span class="nc bnc" id="L106" title="All 4 branches missed.">    val ramUsage = (visibleResult ?: snapshot)?.ram</span>
+<span class="nc bnc" id="L107" title="All 8 branches missed.">    val isLoading = cache?.apps?.loading?.value == true</span>
+<span class="nc bnc" id="L108" title="All 4 branches missed.">    val searchQueryState: MutableState&lt;String&gt; = cache?.appQuery ?: remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc bnc" id="L109" title="All 4 branches missed.">    val filterState: MutableState&lt;AppFilter&gt; = cache?.appFilter ?: remember { mutableStateOf(AppFilter.ALL) }</span>
+<span class="nc" id="L110">    val searchQuery = searchQueryState.value</span>
+<span class="nc" id="L111">    val currentFilter = filterState.value</span>
+<span class="nc" id="L112">    var filterMenuExpanded by remember { mutableStateOf(false) }</span>
+<span class="nc bnc" id="L113" title="All 6 branches missed.">    val position = cache?.appScroll?.value ?: (0 to 0)</span>
+<span class="nc" id="L114">    val listState = androidx.compose.runtime.key(session) { androidx.compose.foundation.lazy.rememberLazyListState(position.first, position.second) }</span>
+
+<span class="nc" id="L116">    suspend fun refreshApps(force: Boolean) {</span>
+<span class="nc bnc" id="L117" title="All 2 branches missed.">        val current = session ?: return</span>
+<span class="nc" id="L118">        val box = current.managerCache.apps</span>
+<span class="nc bnc" id="L119" title="All 6 branches missed.">        if (AdbManager.connection !== current || !box.start(force)) return</span>
+<span class="nc" id="L120">        var result: com.aoooa.adb.ui.AppListing? = null</span>
+<span class="nc" id="L121">        try {</span>
+<span class="nc" id="L122">            result = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { loadApps(context, current) }</span>
+<span class="nc" id="L123">        } catch (e: kotlinx.coroutines.CancellationException) {</span>
+<span class="nc" id="L124">            throw e</span>
+<span class="nc" id="L125">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">            if (AdbManager.connection === current) Toast.makeText(context, s.fileOpFailed, Toast.LENGTH_SHORT).show()</span>
+        } finally {
+<span class="nc bnc" id="L128" title="All 6 branches missed.">            if (box.finish(result) &amp;&amp; result != null &amp;&amp; AdbManager.connection === current) visibleResult = result</span>
+<span class="nc" id="L129">        }</span>
+<span class="nc" id="L130">    }</span>
+
+    // 卡片交互弹窗状态
+<span class="nc" id="L133">    var selectedApp by remember { mutableStateOf&lt;ManagedAppItem?&gt;(null) }</span>
+<span class="nc" id="L134">    var showActionDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L135">    var showAppInfoDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L136">    var appInfoText by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L137">    var showClearDataConfirm by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L138">    var pendingDanger by remember { mutableStateOf&lt;Triple&lt;ManagedAppItem, String, String&gt;?&gt;(null) }</span>
+
+    // 全局模态传输进度指示窗状态
+<span class="nc" id="L141">    var isProgressModalVisible by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L142">    var progressModalTitle by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L143">    var progressModalPercent by remember { mutableFloatStateOf(0f) }</span>
+
+    // 首次导出引导配置状态
+<span class="nc" id="L146">    var showExportGuideDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L147">    var pendingExtractApp by remember { mutableStateOf&lt;ManagedAppItem?&gt;(null) }</span>
+<span class="nc" id="L148">    var chosenDirUri by remember { mutableStateOf&lt;Uri?&gt;(null) }</span>
+<span class="nc" id="L149">    var chosenDirDisplay by remember { mutableStateOf(Prefs.appDownloadDirDisplay) }</span>
+
+    // 安装流程状态
+<span class="nc" id="L152">    var showLocalAppPickerDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L153">    var localAppSearchQuery by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L154">    var localAppList by remember { mutableStateOf&lt;List&lt;LocalAppItem&gt;&gt;(emptyList()) }</span>
+<span class="nc" id="L155">    var isLoadingLocalApps by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L156">    var showSwitchToFileConfirm by remember { mutableStateOf(false) }</span>
+
+    // 待安装目标源与模式弹窗
+<span class="nc" id="L159">    var pendingInstallSource by remember { mutableStateOf&lt;InstallSource?&gt;(null) }</span>
+<span class="nc" id="L160">    var showInstallModeDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L161">    var autoDeleteTempApk by remember { mutableStateOf(true) }</span>
+
+    // SAF 目录树授权 Launcher
+<span class="nc" id="L164">    val dirPickerLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L165">        contract = ActivityResultContracts.OpenDocumentTree()</span>
+<span class="nc" id="L166">    ) { uri -&gt;</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L168">            try {</span>
+<span class="nc" id="L169">                val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION</span>
+<span class="nc" id="L170">                context.contentResolver.takePersistableUriPermission(uri, takeFlags)</span>
+<span class="nc" id="L171">                chosenDirUri = uri</span>
+<span class="nc" id="L172">                val doc = DocumentFile.fromTreeUri(context, uri)</span>
+<span class="nc bnc" id="L173" title="All 4 branches missed.">                chosenDirDisplay = doc?.name ?: &quot;Download&quot;</span>
+<span class="nc" id="L174">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">                Toast.makeText(context, String.format(s.appPermissionDirFailed, e.message ?: &quot;&quot;), Toast.LENGTH_SHORT).show()</span>
+            }
+        }
+<span class="nc" id="L178">    }</span>
+
+    // 安装包文件选择 Launcher
+<span class="nc" id="L181">    val apkPickerLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L182">        contract = ActivityResultContracts.GetContent()</span>
+<span class="nc" id="L183">    ) { uri -&gt;</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">            val fileName = queryFileName(context, uri) ?: &quot;app.apk&quot;</span>
+<span class="nc" id="L186">            pendingInstallSource = InstallSource.StorageFile(fileName, uri)</span>
+<span class="nc" id="L187">            showInstallModeDialog = true</span>
+        }
+<span class="nc" id="L189">    }</span>
+
+    // 执行安装核心逻辑（统一分发流式与推包）
+    fun startInstall(source: InstallSource, isStream: Boolean) {
+<span class="nc bnc" id="L193" title="All 2 branches missed.">        if (!connected) {</span>
+<span class="nc" id="L194">            Toast.makeText(context, s.terminalNotConnected, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L195">            return</span>
+        }
+
+<span class="nc" id="L198">        isProgressModalVisible = true</span>
+<span class="nc" id="L199">        progressModalTitle = s.appProgressInstalling</span>
+<span class="nc" id="L200">        progressModalPercent = 0f</span>
+
+<span class="nc" id="L202">        when (source) {</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">            is InstallSource.LocalApp -&gt; {</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                if (isStream) {</span>
+<span class="nc" id="L205">                    Thread {</span>
+<span class="nc" id="L206">                        val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L207" title="All 4 branches missed.">                        val res = conn?.installStream(source.file, false) { pct -&gt;</span>
+<span class="nc" id="L208">                            progressModalPercent = pct</span>
+<span class="nc" id="L209">                        } ?: s.terminalNotConnected</span>
+
+<span class="nc" id="L211">                        coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L212">                            isProgressModalVisible = false</span>
+<span class="nc" id="L213">                            Toast.makeText(context, res, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L214">                            refreshApps(true)</span>
+<span class="nc" id="L215">                        }</span>
+<span class="nc" id="L216">                    }.start()</span>
+                } else {
+<span class="nc" id="L218">                    AdbManager.installApkDefault(</span>
+<span class="nc" id="L219">                        file = source.file,</span>
+<span class="nc" id="L220">                        fileName = &quot;${source.file.name}.apk&quot;,</span>
+<span class="nc" id="L221">                        autoDelete = autoDeleteTempApk,</span>
+<span class="nc" id="L222">                        onProgress = { pct, _ -&gt; progressModalPercent = pct },</span>
+                        onResult = { ok, msg -&gt;
+<span class="nc" id="L224">                            coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L225">                                isProgressModalVisible = false</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">                                val hint = if (ok) {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                                    if (autoDeleteTempApk) s.appInstallSuccessCleaned else s.appInstallSuccessRetained</span>
+<span class="nc" id="L228">                                } else String.format(s.appInstallFailed, msg)</span>
+<span class="nc" id="L229">                                Toast.makeText(context, hint, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L230">                                refreshApps(true)</span>
+<span class="nc" id="L231">                            }</span>
+<span class="nc" id="L232">                        }</span>
+                    )
+                }
+            }
+<span class="nc" id="L236">            is InstallSource.StorageFile -&gt; {</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">                if (isStream) {</span>
+<span class="nc" id="L238">                    Thread {</span>
+<span class="nc" id="L239">                        val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L240" title="All 4 branches missed.">                        val res = conn?.installStream(context, source.uri, false) { pct -&gt;</span>
+<span class="nc" id="L241">                            progressModalPercent = pct</span>
+<span class="nc" id="L242">                        } ?: s.terminalNotConnected</span>
+
+<span class="nc" id="L244">                        coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L245">                            isProgressModalVisible = false</span>
+<span class="nc" id="L246">                            Toast.makeText(context, res, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L247">                            refreshApps(true)</span>
+<span class="nc" id="L248">                        }</span>
+<span class="nc" id="L249">                    }.start()</span>
+                } else {
+<span class="nc" id="L251">                    AdbManager.installApkDefault(</span>
+<span class="nc" id="L252">                        context = context,</span>
+<span class="nc" id="L253">                        uri = source.uri,</span>
+<span class="nc" id="L254">                        fileName = source.fileName,</span>
+<span class="nc" id="L255">                        autoDelete = autoDeleteTempApk,</span>
+<span class="nc" id="L256">                        onProgress = { pct, _ -&gt; progressModalPercent = pct },</span>
+                        onResult = { ok, msg -&gt;
+<span class="nc" id="L258">                            coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L259">                                isProgressModalVisible = false</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                                val hint = if (ok) {</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">                                    if (autoDeleteTempApk) s.appInstallSuccessCleaned else s.appInstallSuccessRetained</span>
+<span class="nc" id="L262">                                } else String.format(s.appInstallFailed, msg)</span>
+<span class="nc" id="L263">                                Toast.makeText(context, hint, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L264">                                refreshApps(true)</span>
+<span class="nc" id="L265">                            }</span>
+<span class="nc" id="L266">                        }</span>
+                    )
+                }
+            }
+        }
+<span class="nc" id="L271">    }</span>
+
+    // 执行应用导出备份逻辑
+    fun triggerExtractApp(app: ManagedAppItem) {
+<span class="nc" id="L275">        val savedTree = Prefs.appDownloadDirUri</span>
+<span class="nc bnc" id="L276" title="All 2 branches missed.">        if (savedTree.isBlank()) {</span>
+<span class="nc" id="L277">            pendingExtractApp = app</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">            chosenDirDisplay = Prefs.appDownloadDirDisplay.ifBlank { &quot;Download&quot; }</span>
+<span class="nc" id="L279">            showExportGuideDialog = true</span>
+        } else {
+<span class="nc" id="L281">            isProgressModalVisible = true</span>
+<span class="nc" id="L282">            progressModalTitle = s.appProgressDownloading</span>
+<span class="nc" id="L283">            progressModalPercent = 0f</span>
+
+<span class="nc" id="L285">            AdbManager.extractAppApk(</span>
+<span class="nc" id="L286">                context = context,</span>
+<span class="nc" id="L287">                packageName = app.packageName,</span>
+<span class="nc" id="L288">                appLabel = app.label,</span>
+                onProgress = { pct -&gt;
+<span class="nc" id="L290">                    progressModalPercent = pct</span>
+<span class="nc" id="L291">                },</span>
+                onResult = { ok, fileName, msg -&gt;
+<span class="nc" id="L293">                    coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L294">                        isProgressModalVisible = false</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">                        if (ok) {</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                            val disp = Prefs.appDownloadDirDisplay.ifBlank { &quot;Download&quot; }</span>
+<span class="nc" id="L297">                            Toast.makeText(context, String.format(s.appDownloadComplete, &quot;$disp/$fileName&quot;), Toast.LENGTH_LONG).show()</span>
+                        } else {
+<span class="nc" id="L299">                            Toast.makeText(context, String.format(s.appExtractFailed, msg), Toast.LENGTH_LONG).show()</span>
+                        }
+<span class="nc" id="L301">                    }</span>
+<span class="nc" id="L302">                }</span>
+            )
+        }
+<span class="nc" id="L305">    }</span>
+
+<span class="nc" id="L307">    LaunchedEffect(session) { refreshApps(false) }</span>
+<span class="nc" id="L308">    LaunchedEffect(session, listState) {</span>
+<span class="nc" id="L309">        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }</span>
+<span class="nc bnc" id="L310" title="All 4 branches missed.">            .collect { cache?.appScroll?.value = it }</span>
+<span class="nc" id="L311">    }</span>
+
+    // 本地已安装应用检索（懒加载）
+<span class="nc" id="L314">    LaunchedEffect(showLocalAppPickerDialog) {</span>
+<span class="nc bnc" id="L315" title="All 4 branches missed.">        if (showLocalAppPickerDialog &amp;&amp; localAppList.isEmpty()) {</span>
+<span class="nc" id="L316">            isLoadingLocalApps = true</span>
+<span class="nc" id="L317">            withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L318">                val list = loadLocalInstalledApps(context)</span>
+<span class="nc" id="L319">                withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L320">                    localAppList = list</span>
+<span class="nc" id="L321">                    isLoadingLocalApps = false</span>
+<span class="nc" id="L322">                }</span>
+<span class="nc" id="L323">            }</span>
+        }
+<span class="nc" id="L325">    }</span>
+
+    // 过滤与搜索
+<span class="nc" id="L328">    val filteredList = remember(appList, searchQuery, currentFilter) {</span>
+<span class="nc" id="L329">        appList.filter { item -&gt;</span>
+<span class="nc bnc" id="L330" title="All 6 branches missed.">            val matchFilter = when (currentFilter) {</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">                AppFilter.ALL -&gt; !item.isUninstalled</span>
+<span class="nc" id="L332">                AppFilter.UNINSTALLED -&gt; item.isUninstalled</span>
+<span class="nc bnc" id="L333" title="All 4 branches missed.">                AppFilter.RUNNING -&gt; !item.isUninstalled &amp;&amp; item.isRunning</span>
+<span class="nc bnc" id="L334" title="All 4 branches missed.">                AppFilter.DISABLED -&gt; !item.isUninstalled &amp;&amp; item.isDisabled</span>
+<span class="nc bnc" id="L335" title="All 4 branches missed.">                AppFilter.USER -&gt; !item.isUninstalled &amp;&amp; !item.isSystem</span>
+<span class="nc bnc" id="L336" title="All 4 branches missed.">                AppFilter.SYSTEM -&gt; !item.isUninstalled &amp;&amp; item.isSystem</span>
+            }
+<span class="nc bnc" id="L338" title="All 2 branches missed.">            val matchSearch = if (searchQuery.isBlank()) true else {</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">                item.label.contains(searchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L340" title="All 2 branches missed.">                        item.packageName.contains(searchQuery, ignoreCase = true)</span>
+            }
+<span class="nc bnc" id="L342" title="All 4 branches missed.">            matchFilter &amp;&amp; matchSearch</span>
+<span class="nc" id="L343">        }</span>
+    }
+
+    // 本机应用过滤列表
+<span class="nc" id="L347">    val filteredLocalApps = remember(localAppList, localAppSearchQuery) {</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">        if (localAppSearchQuery.isBlank()) localAppList</span>
+<span class="nc" id="L349">        else localAppList.filter {</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">            it.label.contains(localAppSearchQuery, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L351" title="All 2 branches missed.">                    it.packageName.contains(localAppSearchQuery, ignoreCase = true)</span>
+<span class="nc" id="L352">        }</span>
+    }
+
+<span class="nc" id="L355">    Box(modifier = modifier.fillMaxSize()) {</span>
+        // 主界面内容（带高斯模糊响应）
+<span class="nc" id="L357">        Column(</span>
+<span class="nc" id="L358">            modifier = Modifier</span>
+<span class="nc" id="L359">                .fillMaxSize()</span>
+<span class="nc bnc" id="L360" title="All 2 branches missed.">                .then(if (isProgressModalVisible) Modifier.blur(16.dp) else Modifier)</span>
+<span class="nc" id="L361">                .padding(horizontal = 12.dp, vertical = 6.dp)</span>
+        ) {
+            // 1. 顶部搜索框 + 右上角三条杠筛选菜单
+<span class="nc" id="L364">            Row(</span>
+<span class="nc" id="L365">                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L366">                verticalAlignment = Alignment.CenterVertically</span>
+            ) {
+<span class="nc" id="L368">                OutlinedTextField(</span>
+<span class="nc" id="L369">                    value = searchQuery,</span>
+<span class="nc" id="L370">                    onValueChange = { searchQueryState.value = it },</span>
+<span class="nc" id="L371">                    placeholder = { Text(s.appSearchHint, fontSize = 13.sp) },</span>
+<span class="nc" id="L372">                    leadingIcon = {</span>
+<span class="nc" id="L373">                        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+                    },
+<span class="nc" id="L375">                    trailingIcon = {</span>
+<span class="nc bnc" id="L376" title="All 4 branches missed.">                        if (searchQuery.isNotEmpty()) {</span>
+<span class="nc" id="L377">                            IconButton(onClick = { searchQueryState.value = &quot;&quot; }) {</span>
+<span class="nc" id="L378">                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+                            }
+                        }
+                    },
+<span class="nc" id="L382">                    singleLine = true,</span>
+<span class="nc" id="L383">                    modifier = Modifier</span>
+<span class="nc" id="L384">                        .weight(1f)</span>
+<span class="nc" id="L385">                        .padding(end = 8.dp),</span>
+<span class="nc" id="L386">                    shape = RoundedCornerShape(10.dp),</span>
+<span class="nc" id="L387">                    colors = OutlinedTextFieldDefaults.colors(</span>
+<span class="nc" id="L388">                        focusedBorderColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L389">                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant</span>
+                    )
+                )
+
+                // 筛选菜单入口
+<span class="nc" id="L394">                Box {</span>
+<span class="nc" id="L395">                    IconButton(</span>
+<span class="nc" id="L396">                        onClick = { filterMenuExpanded = true },</span>
+<span class="nc" id="L397">                        modifier = Modifier</span>
+<span class="nc" id="L398">                            .size(44.dp)</span>
+<span class="nc" id="L399">                            .clip(RoundedCornerShape(10.dp))</span>
+<span class="nc" id="L400">                            .background(MaterialTheme.colorScheme.surfaceVariant)</span>
+<span class="nc" id="L401">                    ) {</span>
+<span class="nc" id="L402">                        Icon(</span>
+<span class="nc" id="L403">                            imageVector = Icons.Filled.FilterList,</span>
+<span class="nc" id="L404">                            contentDescription = &quot;Filter&quot;,</span>
+<span class="nc" id="L405">                            tint = MaterialTheme.colorScheme.primary</span>
+                        )
+                    }
+
+<span class="nc" id="L409">                    DropdownMenu(</span>
+<span class="nc" id="L410">                        expanded = filterMenuExpanded,</span>
+<span class="nc" id="L411">                        onDismissRequest = { filterMenuExpanded = false }</span>
+<span class="nc" id="L412">                    ) {</span>
+<span class="nc" id="L413">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L414" title="All 2 branches missed.">                            text = { Text(s.appFilterAll, fontWeight = if (currentFilter == AppFilter.ALL) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L415">                            onClick = { filterState.value = AppFilter.ALL; filterMenuExpanded = false },</span>
+<span class="nc" id="L416">                            leadingIcon = { Icon(Icons.Filled.Apps, null) }</span>
+                        )
+<span class="nc" id="L418">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L419" title="All 2 branches missed.">                            text = { Text(s.appFilterUninstalled, fontWeight = if (currentFilter == AppFilter.UNINSTALLED) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L420">                            onClick = { filterState.value = AppFilter.UNINSTALLED; filterMenuExpanded = false },</span>
+<span class="nc" id="L421">                            leadingIcon = { Icon(Icons.Filled.Restore, null) }</span>
+                        )
+<span class="nc" id="L423">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L424" title="All 2 branches missed.">                            text = { Text(s.appFilterRunning, fontWeight = if (currentFilter == AppFilter.RUNNING) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L425">                            onClick = { filterState.value = AppFilter.RUNNING; filterMenuExpanded = false },</span>
+<span class="nc" id="L426">                            leadingIcon = { Icon(Icons.Filled.PlayArrow, null) }</span>
+                        )
+<span class="nc" id="L428">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">                            text = { Text(s.appFilterDisabled, fontWeight = if (currentFilter == AppFilter.DISABLED) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L430">                            onClick = { filterState.value = AppFilter.DISABLED; filterMenuExpanded = false },</span>
+<span class="nc" id="L431">                            leadingIcon = { Icon(Icons.Filled.Block, null) }</span>
+                        )
+<span class="nc" id="L433">                        HorizontalDivider()</span>
+<span class="nc" id="L434">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L435" title="All 2 branches missed.">                            text = { Text(s.appFilterUser, fontWeight = if (currentFilter == AppFilter.USER) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L436">                            onClick = { filterState.value = AppFilter.USER; filterMenuExpanded = false },</span>
+<span class="nc" id="L437">                            leadingIcon = { Icon(Icons.Filled.Person, null) }</span>
+                        )
+<span class="nc" id="L439">                        DropdownMenuItem(</span>
+<span class="nc bnc" id="L440" title="All 2 branches missed.">                            text = { Text(s.appFilterSystem, fontWeight = if (currentFilter == AppFilter.SYSTEM) FontWeight.Bold else FontWeight.Normal) },</span>
+<span class="nc" id="L441">                            onClick = { filterState.value = AppFilter.SYSTEM; filterMenuExpanded = false },</span>
+<span class="nc" id="L442">                            leadingIcon = { Icon(Icons.Filled.Settings, null) }</span>
+                        )
+                    }
+<span class="nc" id="L445">                }</span>
+<span class="nc" id="L446">            }</span>
+
+<span class="nc" id="L448">            Spacer(Modifier.height(8.dp))</span>
+
+            // 2. 运行内存监控条（纯已用大小，无百分比）
+<span class="nc bnc" id="L451" title="All 2 branches missed.">            ramUsage?.let { (usedBytes, totalBytes) -&gt;</span>
+<span class="nc bnc" id="L452" title="All 2 branches missed.">                val progress = if (totalBytes &gt; 0) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f</span>
+<span class="nc" id="L453">                val usedStr = AdbManager.formatRamSize(usedBytes)</span>
+<span class="nc" id="L454">                val totalStr = AdbManager.formatRamSize(totalBytes)</span>
+
+<span class="nc" id="L456">                Card(</span>
+<span class="nc" id="L457">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L458">                    shape = RoundedCornerShape(10.dp),</span>
+<span class="nc" id="L459">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="nc" id="L460">                ) {</span>
+<span class="nc" id="L461">                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {</span>
+<span class="nc" id="L462">                        Row(</span>
+<span class="nc" id="L463">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L464">                            horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L465">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc" id="L467">                            Text(</span>
+<span class="nc" id="L468">                                text = String.format(s.appRamUsed, usedStr),</span>
+<span class="nc" id="L469">                                style = MaterialTheme.typography.labelMedium,</span>
+<span class="nc" id="L470">                                fontWeight = FontWeight.SemiBold,</span>
+<span class="nc" id="L471">                                color = MaterialTheme.colorScheme.primary</span>
+                            )
+<span class="nc" id="L473">                            Text(</span>
+<span class="nc" id="L474">                                text = String.format(s.appRamTotal, totalStr),</span>
+<span class="nc" id="L475">                                style = MaterialTheme.typography.labelMedium,</span>
+<span class="nc" id="L476">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+<span class="nc" id="L478">                        }</span>
+<span class="nc" id="L479">                        Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L480">                        LinearProgressIndicator(</span>
+<span class="nc" id="L481">                            progress = { progress },</span>
+<span class="nc" id="L482">                            modifier = Modifier</span>
+<span class="nc" id="L483">                                .fillMaxWidth()</span>
+<span class="nc" id="L484">                                .height(6.dp)</span>
+<span class="nc" id="L485">                                .clip(RoundedCornerShape(3.dp)),</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">                            color = if (progress &gt; 0.85f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L487">                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)</span>
+                        )
+<span class="nc" id="L489">                    }</span>
+                }
+<span class="nc" id="L491">            }</span>
+
+<span class="nc" id="L493">            Spacer(Modifier.height(8.dp))</span>
+
+            // 状态标签与刷新
+<span class="nc" id="L496">            Row(</span>
+<span class="nc" id="L497">                modifier = Modifier</span>
+<span class="nc" id="L498">                    .fillMaxWidth()</span>
+<span class="nc" id="L499">                    .padding(horizontal = 4.dp, vertical = 2.dp),</span>
+<span class="nc" id="L500">                horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L501">                verticalAlignment = Alignment.CenterVertically</span>
+            ) {
+<span class="nc" id="L503">                Text(</span>
+<span class="nc bnc" id="L504" title="All 6 branches missed.">                    text = when (currentFilter) {</span>
+<span class="nc" id="L505">                        AppFilter.ALL -&gt; s.appFilterAll</span>
+<span class="nc" id="L506">                        AppFilter.UNINSTALLED -&gt; s.appFilterUninstalled</span>
+<span class="nc" id="L507">                        AppFilter.RUNNING -&gt; s.appFilterRunning</span>
+<span class="nc" id="L508">                        AppFilter.DISABLED -&gt; s.appFilterDisabled</span>
+<span class="nc" id="L509">                        AppFilter.USER -&gt; s.appFilterUser</span>
+<span class="nc" id="L510">                        AppFilter.SYSTEM -&gt; s.appFilterSystem</span>
+<span class="nc" id="L511">                    } + &quot; (${filteredList.size})&quot;,</span>
+<span class="nc" id="L512">                    style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L513">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                )
+<span class="nc" id="L515">                IconButton(</span>
+<span class="nc" id="L516">                    onClick = {</span>
+<span class="nc" id="L517">                        coroutineScope.launch { refreshApps(true) }</span>
+<span class="nc" id="L518">                    },</span>
+<span class="nc" id="L519">                    modifier = Modifier.size(24.dp)</span>
+<span class="nc" id="L520">                ) {</span>
+<span class="nc" id="L521">                    Icon(Icons.Filled.Refresh, contentDescription = &quot;Refresh&quot;, modifier = Modifier.size(16.dp))</span>
+                }
+<span class="nc" id="L523">            }</span>
+
+<span class="nc" id="L525">            Spacer(Modifier.height(4.dp))</span>
+
+            // 3. 应用列表视窗
+<span class="nc bnc" id="L528" title="All 4 branches missed.">            if (isLoading &amp;&amp; appList.isEmpty()) {</span>
+<span class="nc" id="L529">                Box(</span>
+<span class="nc" id="L530">                    modifier = Modifier</span>
+<span class="nc" id="L531">                        .fillMaxWidth()</span>
+<span class="nc" id="L532">                        .weight(1f),</span>
+<span class="nc" id="L533">                    contentAlignment = Alignment.Center</span>
+                ) {
+<span class="nc" id="L535">                    CircularProgressIndicator(modifier = Modifier.size(36.dp))</span>
+<span class="nc" id="L536">                }</span>
+<span class="nc bnc" id="L537" title="All 2 branches missed.">            } else if (!connected) {</span>
+<span class="nc" id="L538">                Box(</span>
+<span class="nc" id="L539">                    modifier = Modifier</span>
+<span class="nc" id="L540">                        .fillMaxWidth()</span>
+<span class="nc" id="L541">                        .weight(1f),</span>
+<span class="nc" id="L542">                    contentAlignment = Alignment.Center</span>
+                ) {
+<span class="nc" id="L544">                    Text(s.terminalNotConnected, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L545">                }</span>
+<span class="nc bnc" id="L546" title="All 2 branches missed.">            } else if (filteredList.isEmpty()) {</span>
+<span class="nc" id="L547">                Box(</span>
+<span class="nc" id="L548">                    modifier = Modifier</span>
+<span class="nc" id="L549">                        .fillMaxWidth()</span>
+<span class="nc" id="L550">                        .weight(1f),</span>
+<span class="nc" id="L551">                    contentAlignment = Alignment.Center</span>
+                ) {
+<span class="nc" id="L553">                        Text(I18n.current.appNoMatchingApp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L554">                }</span>
+            } else {
+<span class="nc" id="L556">                LazyColumn(</span>
+<span class="nc" id="L557">                    state = listState,</span>
+<span class="nc" id="L558">                    modifier = Modifier</span>
+<span class="nc" id="L559">                        .fillMaxWidth()</span>
+<span class="nc" id="L560">                        .weight(1f),</span>
+<span class="nc" id="L561">                    verticalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L562">                    contentPadding = PaddingValues(bottom = 80.dp)</span>
+<span class="nc" id="L563">                ) {</span>
+<span class="nc" id="L564">                    items(filteredList, key = { it.packageName }) { app -&gt;</span>
+<span class="nc" id="L565">                        AppListItem(</span>
+<span class="nc" id="L566">                            context = context,</span>
+<span class="nc" id="L567">                            app = app,</span>
+<span class="nc" id="L568">                            s = s,</span>
+<span class="nc" id="L569">                            onClick = {</span>
+<span class="nc" id="L570">                                selectedApp = app</span>
+<span class="nc" id="L571">                                showActionDialog = true</span>
+<span class="nc" id="L572">                            }</span>
+                        )
+<span class="nc" id="L574">                    }</span>
+<span class="nc" id="L575">                }</span>
+            }
+<span class="nc" id="L577">        }</span>
+
+        // 4. 右下角圆圈加号悬浮安装按钮 (FAB)：默认弹本机应用选择
+<span class="nc" id="L580">        FloatingActionButton(</span>
+<span class="nc" id="L581">            onClick = { showLocalAppPickerDialog = true },</span>
+<span class="nc" id="L582">            shape = CircleShape,</span>
+<span class="nc" id="L583">            containerColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L584">            contentColor = MaterialTheme.colorScheme.onPrimary,</span>
+<span class="nc" id="L585">            modifier = Modifier</span>
+<span class="nc" id="L586">                .align(Alignment.BottomEnd)</span>
+<span class="nc" id="L587">                .padding(20.dp)</span>
+<span class="nc bnc" id="L588" title="All 2 branches missed.">                .then(if (isProgressModalVisible) Modifier.blur(16.dp) else Modifier)</span>
+<span class="nc" id="L589">        ) {</span>
+<span class="nc" id="L590">            Icon(Icons.Filled.Add, contentDescription = &quot;Install App&quot;)</span>
+        }
+
+        // 5. 居中全屏毛玻璃百分比进度弹窗 (模糊遮罩)
+<span class="nc bnc" id="L594" title="All 2 branches missed.">        if (isProgressModalVisible) {</span>
+<span class="nc" id="L595">            Box(</span>
+<span class="nc" id="L596">                modifier = Modifier</span>
+<span class="nc" id="L597">                    .fillMaxSize()</span>
+<span class="nc" id="L598">                    .background(Color.Black.copy(alpha = 0.5f))</span>
+<span class="nc" id="L599">                    .clickable(enabled = false) {},</span>
+<span class="nc" id="L600">                contentAlignment = Alignment.Center</span>
+            ) {
+<span class="nc" id="L602">                Card(</span>
+<span class="nc" id="L603">                    shape = RoundedCornerShape(16.dp),</span>
+<span class="nc" id="L604">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),</span>
+<span class="nc" id="L605">                    modifier = Modifier</span>
+<span class="nc" id="L606">                        .fillMaxWidth(0.82f)</span>
+<span class="nc" id="L607">                        .padding(16.dp),</span>
+<span class="nc" id="L608">                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)</span>
+<span class="nc" id="L609">                ) {</span>
+<span class="nc" id="L610">                    Column(</span>
+<span class="nc" id="L611">                        modifier = Modifier.padding(20.dp),</span>
+<span class="nc" id="L612">                        horizontalAlignment = Alignment.CenterHorizontally</span>
+                    ) {
+<span class="nc" id="L614">                        Text(</span>
+<span class="nc" id="L615">                            text = progressModalTitle,</span>
+<span class="nc" id="L616">                            style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L617">                            fontWeight = FontWeight.Bold</span>
+                        )
+<span class="nc" id="L619">                        Spacer(Modifier.height(16.dp))</span>
+<span class="nc" id="L620">                        LinearProgressIndicator(</span>
+<span class="nc" id="L621">                            progress = { progressModalPercent.coerceIn(0f, 1f) },</span>
+<span class="nc" id="L622">                            modifier = Modifier</span>
+<span class="nc" id="L623">                                .fillMaxWidth()</span>
+<span class="nc" id="L624">                                .height(8.dp)</span>
+<span class="nc" id="L625">                                .clip(RoundedCornerShape(4.dp)),</span>
+<span class="nc" id="L626">                            color = MaterialTheme.colorScheme.primary</span>
+                        )
+<span class="nc" id="L628">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L629">                        Text(</span>
+<span class="nc" id="L630">                            text = &quot;${(progressModalPercent * 100).toInt()}%&quot;,</span>
+<span class="nc" id="L631">                            style = MaterialTheme.typography.titleLarge,</span>
+<span class="nc" id="L632">                            fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L633">                            color = MaterialTheme.colorScheme.primary</span>
+                        )
+<span class="nc" id="L635">                    }</span>
+                }
+<span class="nc" id="L637">            }</span>
+        }
+<span class="nc" id="L639">    }</span>
+
+    // 弹窗 1：【选择要安装的本机应用】（右上角带切换图标）
+<span class="nc bnc" id="L642" title="All 2 branches missed.">    if (showLocalAppPickerDialog) {</span>
+<span class="nc" id="L643">        Dialog(onDismissRequest = { showLocalAppPickerDialog = false }) {</span>
+<span class="nc" id="L644">            Card(</span>
+<span class="nc" id="L645">                modifier = Modifier</span>
+<span class="nc" id="L646">                    .fillMaxWidth()</span>
+<span class="nc" id="L647">                    .fillMaxHeight(0.82f)</span>
+<span class="nc" id="L648">                    .padding(8.dp),</span>
+<span class="nc" id="L649">                shape = RoundedCornerShape(16.dp),</span>
+<span class="nc" id="L650">                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L651">            ) {</span>
+<span class="nc" id="L652">                Column(modifier = Modifier.padding(16.dp)) {</span>
+                    // 标题栏：左侧标题，右侧极简切换图标按钮
+<span class="nc" id="L654">                    Row(</span>
+<span class="nc" id="L655">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L656">                        horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L657">                        verticalAlignment = Alignment.CenterVertically</span>
+                    ) {
+<span class="nc" id="L659">                        Text(</span>
+<span class="nc" id="L660">                            text = s.appInstallPickLocalAppTitle,</span>
+<span class="nc" id="L661">                            style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L662">                            fontWeight = FontWeight.Bold</span>
+                        )
+<span class="nc" id="L664">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L665">                            IconButton(</span>
+<span class="nc" id="L666">                                onClick = { showSwitchToFileConfirm = true },</span>
+<span class="nc" id="L667">                                modifier = Modifier.size(32.dp)</span>
+<span class="nc" id="L668">                            ) {</span>
+<span class="nc" id="L669">                                Icon(</span>
+<span class="nc" id="L670">                                    imageVector = Icons.Filled.SwapHoriz,</span>
+<span class="nc" id="L671">                                    contentDescription = &quot;Switch Mode&quot;,</span>
+<span class="nc" id="L672">                                    tint = MaterialTheme.colorScheme.primary</span>
+                                )
+                            }
+<span class="nc" id="L675">                            IconButton(</span>
+<span class="nc" id="L676">                                onClick = { showLocalAppPickerDialog = false },</span>
+<span class="nc" id="L677">                                modifier = Modifier.size(32.dp)</span>
+<span class="nc" id="L678">                            ) {</span>
+<span class="nc" id="L679">                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+                            }
+<span class="nc" id="L681">                        }</span>
+<span class="nc" id="L682">                    }</span>
+
+<span class="nc" id="L684">                    Spacer(Modifier.height(10.dp))</span>
+
+                    // 检索输入框
+<span class="nc" id="L687">                    OutlinedTextField(</span>
+<span class="nc" id="L688">                        value = localAppSearchQuery,</span>
+<span class="nc" id="L689">                        onValueChange = { localAppSearchQuery = it },</span>
+<span class="nc" id="L690">                        placeholder = { Text(s.appSearchHint, fontSize = 12.sp) },</span>
+<span class="nc" id="L691">                        leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp)) },</span>
+<span class="nc" id="L692">                        trailingIcon = {</span>
+<span class="nc bnc" id="L693" title="All 4 branches missed.">                            if (localAppSearchQuery.isNotEmpty()) {</span>
+<span class="nc" id="L694">                                IconButton(onClick = { localAppSearchQuery = &quot;&quot; }) {</span>
+<span class="nc" id="L695">                                    Icon(Icons.Filled.Close, null, modifier = Modifier.size(14.dp))</span>
+                                }
+                            }
+                        },
+<span class="nc" id="L699">                        singleLine = true,</span>
+<span class="nc" id="L700">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L701">                        shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L702">                        colors = OutlinedTextFieldDefaults.colors(</span>
+<span class="nc" id="L703">                            focusedBorderColor = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L704">                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant</span>
+                        )
+                    )
+
+<span class="nc" id="L708">                    Spacer(Modifier.height(10.dp))</span>
+
+<span class="nc bnc" id="L710" title="All 2 branches missed.">                    if (isLoadingLocalApps) {</span>
+<span class="nc" id="L711">                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L712">                            CircularProgressIndicator(modifier = Modifier.size(32.dp))</span>
+<span class="nc" id="L713">                        }</span>
+<span class="nc bnc" id="L714" title="All 2 branches missed.">                    } else if (filteredLocalApps.isEmpty()) {</span>
+<span class="nc" id="L715">                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L716">                                Text(I18n.current.appNoLocalApps, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)</span>
+<span class="nc" id="L717">                        }</span>
+<span class="nc" id="L718">                    } else {</span>
+<span class="nc" id="L719">                        LazyColumn(</span>
+<span class="nc" id="L720">                            modifier = Modifier.weight(1f).fillMaxWidth(),</span>
+<span class="nc" id="L721">                            verticalArrangement = Arrangement.spacedBy(6.dp)</span>
+<span class="nc" id="L722">                        ) {</span>
+<span class="nc" id="L723">                            items(filteredLocalApps, key = { it.packageName }) { localApp -&gt;</span>
+<span class="nc" id="L724">                                Card(</span>
+<span class="nc" id="L725">                                    modifier = Modifier</span>
+<span class="nc" id="L726">                                        .fillMaxWidth()</span>
+<span class="nc" id="L727">                                        .clickable {</span>
+<span class="nc" id="L728">                                            pendingInstallSource = InstallSource.LocalApp(localApp.label, localApp.apkFile)</span>
+<span class="nc" id="L729">                                            showLocalAppPickerDialog = false</span>
+<span class="nc" id="L730">                                            showInstallModeDialog = true</span>
+<span class="nc" id="L731">                                        },</span>
+<span class="nc" id="L732">                                    shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L733">                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))</span>
+<span class="nc" id="L734">                                ) {</span>
+<span class="nc" id="L735">                                    Row(</span>
+<span class="nc" id="L736">                                        modifier = Modifier</span>
+<span class="nc" id="L737">                                            .fillMaxWidth()</span>
+<span class="nc" id="L738">                                            .padding(8.dp),</span>
+<span class="nc" id="L739">                                        verticalAlignment = Alignment.CenterVertically</span>
+                                    ) {
+<span class="nc" id="L741">                                        AppIconView(context, localApp.packageName, Modifier.size(38.dp))</span>
+<span class="nc" id="L742">                                        Spacer(Modifier.width(10.dp))</span>
+<span class="nc" id="L743">                                        Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L744">                                            Text(</span>
+<span class="nc" id="L745">                                                text = localApp.label,</span>
+<span class="nc" id="L746">                                                fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L747">                                                style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L748">                                                maxLines = 1,</span>
+<span class="nc" id="L749">                                                overflow = TextOverflow.Ellipsis</span>
+                                            )
+<span class="nc" id="L751">                                            Text(</span>
+<span class="nc" id="L752">                                                text = localApp.packageName,</span>
+<span class="nc" id="L753">                                                fontSize = 11.sp,</span>
+<span class="nc" id="L754">                                                color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L755">                                                maxLines = 1,</span>
+<span class="nc" id="L756">                                                overflow = TextOverflow.Ellipsis</span>
+                                            )
+<span class="nc" id="L758">                                        }</span>
+<span class="nc" id="L759">                                    }</span>
+                                }
+<span class="nc" id="L761">                            }</span>
+<span class="nc" id="L762">                        }</span>
+                    }
+<span class="nc" id="L764">                }</span>
+            }
+        }
+    }
+
+    // 弹窗 2：切换到选择安装包模式提示确认框
+<span class="nc bnc" id="L770" title="All 2 branches missed.">    if (showSwitchToFileConfirm) {</span>
+<span class="nc" id="L771">        AlertDialog(</span>
+<span class="nc" id="L772">            onDismissRequest = { showSwitchToFileConfirm = false },</span>
+<span class="nc" id="L773">            title = { Text(I18n.current.appSwitchMode) },</span>
+<span class="nc" id="L774">            text = { Text(s.appInstallSwitchToFileHint) },</span>
+<span class="nc" id="L775">            confirmButton = {</span>
+<span class="nc" id="L776">                Button(</span>
+<span class="nc" id="L777">                    onClick = {</span>
+<span class="nc" id="L778">                        showSwitchToFileConfirm = false</span>
+<span class="nc" id="L779">                        showLocalAppPickerDialog = false</span>
+<span class="nc" id="L780">                        apkPickerLauncher.launch(&quot;application/vnd.android.package-archive&quot;)</span>
+<span class="nc" id="L781">                    }</span>
+<span class="nc" id="L782">                ) {</span>
+<span class="nc" id="L783">                    Text(I18n.current.labelYes)</span>
+                }
+            },
+<span class="nc" id="L786">            dismissButton = {</span>
+<span class="nc" id="L787">                OutlinedButton(onClick = { showSwitchToFileConfirm = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 3：安装模式选择对话框 (流式安装 vs 默认安装 + 自动删除勾选)
+<span class="nc bnc" id="L793" title="All 4 branches missed.">    if (showInstallModeDialog &amp;&amp; pendingInstallSource != null) {</span>
+<span class="nc" id="L794">        val source = pendingInstallSource!!</span>
+<span class="nc" id="L795">        val targetName = when (source) {</span>
+<span class="nc bnc" id="L796" title="All 2 branches missed.">            is InstallSource.LocalApp -&gt; source.label</span>
+<span class="nc" id="L797">            is InstallSource.StorageFile -&gt; source.fileName</span>
+        }
+
+<span class="nc" id="L800">        AlertDialog(</span>
+<span class="nc" id="L801">            onDismissRequest = { showInstallModeDialog = false },</span>
+<span class="nc" id="L802">            title = { Text(s.appInstallChooseMethod) },</span>
+<span class="nc" id="L803">            text = {</span>
+<span class="nc" id="L804">                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L805">                    Text(String.format(I18n.current.installTargetLabel, targetName), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)</span>
+
+<span class="nc" id="L807">                    Card(</span>
+<span class="nc" id="L808">                        modifier = Modifier</span>
+<span class="nc" id="L809">                            .fillMaxWidth()</span>
+<span class="nc" id="L810">                            .clickable {</span>
+<span class="nc" id="L811">                                showInstallModeDialog = false</span>
+<span class="nc" id="L812">                                startInstall(source, isStream = true)</span>
+<span class="nc" id="L813">                            },</span>
+<span class="nc" id="L814">                        shape = RoundedCornerShape(10.dp),</span>
+<span class="nc" id="L815">                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="nc" id="L816">                    ) {</span>
+<span class="nc" id="L817">                        Column(modifier = Modifier.padding(12.dp)) {</span>
+<span class="nc" id="L818">                            Text(s.appInstallModeStream, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="nc" id="L819">                            Text(s.appInstallModeStreamDesc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L820">                        }</span>
+                    }
+
+<span class="nc" id="L823">                    Card(</span>
+<span class="nc" id="L824">                        modifier = Modifier</span>
+<span class="nc" id="L825">                            .fillMaxWidth()</span>
+<span class="nc" id="L826">                            .clickable {</span>
+<span class="nc" id="L827">                                showInstallModeDialog = false</span>
+<span class="nc" id="L828">                                startInstall(source, isStream = false)</span>
+<span class="nc" id="L829">                            },</span>
+<span class="nc" id="L830">                        shape = RoundedCornerShape(10.dp),</span>
+<span class="nc" id="L831">                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="nc" id="L832">                    ) {</span>
+<span class="nc" id="L833">                        Column(modifier = Modifier.padding(12.dp)) {</span>
+<span class="nc" id="L834">                            Text(s.appInstallModeDefault, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="nc" id="L835">                            Text(s.appInstallModeDefaultDesc, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L836">                        }</span>
+                    }
+
+                    // 自动删除勾选框
+<span class="nc" id="L840">                    Row(</span>
+<span class="nc" id="L841">                        verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L842">                        modifier = Modifier</span>
+<span class="nc" id="L843">                            .fillMaxWidth()</span>
+<span class="nc bnc" id="L844" title="All 2 branches missed.">                            .clickable { autoDeleteTempApk = !autoDeleteTempApk }</span>
+<span class="nc" id="L845">                            .padding(horizontal = 4.dp, vertical = 2.dp)</span>
+                    ) {
+<span class="nc" id="L847">                        Checkbox(</span>
+<span class="nc" id="L848">                            checked = autoDeleteTempApk,</span>
+<span class="nc" id="L849">                            onCheckedChange = { autoDeleteTempApk = it }</span>
+                        )
+<span class="nc" id="L851">                        Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L852">                        Text(s.appInstallAutoDelete, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L853">                    }</span>
+<span class="nc" id="L854">                }</span>
+            },
+<span class="nc" id="L856">            confirmButton = {},</span>
+<span class="nc" id="L857">            dismissButton = {</span>
+<span class="nc" id="L858">                TextButton(onClick = { showInstallModeDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 4：应用操作菜单对话框
+<span class="nc bnc" id="L864" title="All 4 branches missed.">    if (showActionDialog &amp;&amp; selectedApp != null) {</span>
+<span class="nc" id="L865">        val app = selectedApp!!</span>
+
+<span class="nc" id="L867">        AlertDialog(</span>
+<span class="nc" id="L868">            onDismissRequest = { showActionDialog = false },</span>
+<span class="nc" id="L869">            title = {</span>
+<span class="nc" id="L870">                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L871">                    AppIconView(context, app.packageName, Modifier.size(36.dp))</span>
+<span class="nc" id="L872">                    Spacer(Modifier.width(10.dp))</span>
+<span class="nc" id="L873">                    Column {</span>
+<span class="nc" id="L874">                        Text(app.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</span>
+<span class="nc" id="L875">                        Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L876">                    }</span>
+<span class="nc" id="L877">                }</span>
+            },
+<span class="nc" id="L879">            text = {</span>
+<span class="nc bnc" id="L880" title="All 2 branches missed.">                if (app.isUninstalled) {</span>
+<span class="nc" id="L881">                    Column(</span>
+<span class="nc" id="L882">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L883">                        horizontalAlignment = Alignment.CenterHorizontally</span>
+                    ) {
+<span class="nc" id="L885">                        Text(s.appUninstalledRestoreHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L886">                        Spacer(Modifier.height(16.dp))</span>
+<span class="nc" id="L887">                        Button(</span>
+<span class="nc" id="L888">                            onClick = {</span>
+<span class="nc" id="L889">                                showActionDialog = false</span>
+<span class="nc" id="L890">                                AdbManager.restoreUninstalledApp(app.packageName) { success, msg -&gt;</span>
+<span class="nc" id="L891">                                    coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc bnc" id="L892" title="All 2 branches missed.">                                        val hint = if (success) s.appActionRestoreSuccess else String.format(s.appActionRestoreFail, msg)</span>
+<span class="nc" id="L893">                                        Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L894">                                        refreshApps(true)</span>
+<span class="nc" id="L895">                                    }</span>
+<span class="nc" id="L896">                                }</span>
+<span class="nc" id="L897">                            },</span>
+<span class="nc" id="L898">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L899">                            shape = RoundedCornerShape(10.dp)</span>
+<span class="nc" id="L900">                        ) {</span>
+<span class="nc" id="L901">                            Icon(Icons.Filled.Restore, contentDescription = null)</span>
+<span class="nc" id="L902">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L903">                            Text(s.appActionRestore, fontWeight = FontWeight.Bold)</span>
+                        }
+<span class="nc" id="L905">                    }</span>
+<span class="nc" id="L906">                } else {</span>
+<span class="nc" id="L907">                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L908">                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+                            // 启动
+<span class="nc" id="L910">                            OutlinedButton(</span>
+<span class="nc" id="L911">                                onClick = {</span>
+<span class="nc" id="L912">                                    showActionDialog = false</span>
+<span class="nc" id="L913">                                    Thread {</span>
+<span class="nc bnc" id="L914" title="All 2 branches missed.">                                        AdbManager.connection?.shell(&quot;monkey -p ${app.packageName} -c android.intent.category.LAUNCHER 1&quot;)</span>
+<span class="nc" id="L915">                                    }.start()</span>
+<span class="nc" id="L916">                                },</span>
+<span class="nc" id="L917">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L918">                            ) {</span>
+<span class="nc" id="L919">                                Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L920">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L921">                                Text(s.appActionLaunch, fontSize = 12.sp)</span>
+                            }
+                            // 停止
+<span class="nc" id="L924">                            OutlinedButton(</span>
+<span class="nc" id="L925">                                onClick = {</span>
+<span class="nc" id="L926">                                    showActionDialog = false</span>
+<span class="nc" id="L927">                                    pendingDanger = Triple(app, s.appActionForceStopTitle, &quot;am force-stop ${app.packageName}&quot;)</span>
+<span class="nc" id="L928">                                },</span>
+<span class="nc" id="L929">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L930">                            ) {</span>
+<span class="nc" id="L931">                                Icon(Icons.Filled.Stop, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L932">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L933">                                Text(s.appActionStop, fontSize = 12.sp)</span>
+                            }
+<span class="nc" id="L935">                        }</span>
+
+<span class="nc" id="L937">                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+                            // 停用 / 启用
+<span class="nc" id="L939">                            OutlinedButton(</span>
+<span class="nc" id="L940">                                onClick = {</span>
+<span class="nc" id="L941">                                    showActionDialog = false</span>
+<span class="nc bnc" id="L942" title="All 4 branches missed.">                                    pendingDanger = Triple(app, if (app.isDisabled) s.appActionEnable else s.appActionDisable, if (app.isDisabled) &quot;pm enable ${app.packageName}&quot; else &quot;pm disable-user --user 0 ${app.packageName}&quot;)</span>
+<span class="nc" id="L943">                                },</span>
+<span class="nc" id="L944">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L945">                            ) {</span>
+<span class="nc bnc" id="L946" title="All 2 branches missed.">                                Icon(if (app.isDisabled) Icons.Filled.CheckCircle else Icons.Filled.Block, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L947">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc bnc" id="L948" title="All 2 branches missed.">                                Text(if (app.isDisabled) s.appActionEnable else s.appActionDisable, fontSize = 12.sp)</span>
+                            }
+                            // 卸载
+<span class="nc" id="L951">                            OutlinedButton(</span>
+<span class="nc" id="L952">                                onClick = {</span>
+<span class="nc" id="L953">                                    showActionDialog = false</span>
+<span class="nc bnc" id="L954" title="All 2 branches missed.">                                    pendingDanger = Triple(app, s.appActionUninstallTitle, if (app.isSystem) &quot;pm uninstall -k --user 0 ${app.packageName}&quot; else &quot;pm uninstall ${app.packageName}&quot;)</span>
+<span class="nc" id="L955">                                },</span>
+<span class="nc" id="L956">                                modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L957">                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L958">                            ) {</span>
+<span class="nc" id="L959">                                Icon(Icons.Filled.Delete, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L960">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L961">                                Text(s.appActionUninstall, fontSize = 12.sp)</span>
+                            }
+<span class="nc" id="L963">                        }</span>
+
+<span class="nc" id="L965">                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+                            // 清除缓存
+<span class="nc" id="L967">                            OutlinedButton(</span>
+<span class="nc" id="L968">                                onClick = {</span>
+<span class="nc" id="L969">                                    showActionDialog = false</span>
+<span class="nc" id="L970">                                    pendingDanger = Triple(app, s.appActionTrimCacheTitle, &quot;pm trim-caches 999G&quot;)</span>
+<span class="nc" id="L971">                                },</span>
+<span class="nc" id="L972">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L973">                            ) {</span>
+<span class="nc" id="L974">                                Icon(Icons.Filled.CleaningServices, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L975">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L976">                                Text(s.appActionClearCache, fontSize = 12.sp)</span>
+                            }
+                            // 清除数据
+<span class="nc" id="L979">                            OutlinedButton(</span>
+<span class="nc" id="L980">                                onClick = {</span>
+<span class="nc" id="L981">                                    showActionDialog = false</span>
+<span class="nc" id="L982">                                    showClearDataConfirm = true</span>
+<span class="nc" id="L983">                                },</span>
+<span class="nc" id="L984">                                modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L985">                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L986">                            ) {</span>
+<span class="nc" id="L987">                                Icon(Icons.Filled.DeleteSweep, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L988">                                Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L989">                                Text(s.appActionClearData, fontSize = 12.sp)</span>
+                            }
+<span class="nc" id="L991">                        }</span>
+
+                        // 提取 APK 安装包 (ADB Sync RECV)
+<span class="nc" id="L994">                        Button(</span>
+<span class="nc" id="L995">                            onClick = {</span>
+<span class="nc" id="L996">                                showActionDialog = false</span>
+<span class="nc" id="L997">                                triggerExtractApp(app)</span>
+<span class="nc" id="L998">                            },</span>
+<span class="nc" id="L999">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L1000">                            shape = RoundedCornerShape(8.dp)</span>
+<span class="nc" id="L1001">                        ) {</span>
+<span class="nc" id="L1002">                            Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L1003">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L1004">                            Text(s.appActionDownload, fontWeight = FontWeight.Bold)</span>
+                        }
+
+                        // 应用详情
+<span class="nc" id="L1008">                        OutlinedButton(</span>
+<span class="nc" id="L1009">                            onClick = {</span>
+<span class="nc" id="L1010">                                showActionDialog = false</span>
+<span class="nc" id="L1011">                                Thread {</span>
+<span class="nc" id="L1012">                                    val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L1013" title="All 2 branches missed.">                                    if (conn != null) {</span>
+<span class="nc" id="L1014">                                        val path = conn.shell(&quot;pm path ${app.packageName}&quot;).trim()</span>
+<span class="nc" id="L1015">                                        val dump = conn.shell(&quot;dumpsys package ${app.packageName} | grep -E 'userId=|firstInstallTime|lastUpdateTime'&quot;).trim()</span>
+<span class="nc" id="L1016">                                        appInfoText = &quot;=== APK Path ===\n$path\n\n=== Package Dumpsys ===\n$dump&quot;</span>
+<span class="nc" id="L1017">                                        coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L1018">                                            showAppInfoDialog = true</span>
+<span class="nc" id="L1019">                                        }</span>
+                                    }
+<span class="nc" id="L1021">                                }.start()</span>
+<span class="nc" id="L1022">                            },</span>
+<span class="nc" id="L1023">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L1024">                        ) {</span>
+<span class="nc" id="L1025">                            Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L1026">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L1027">                            Text(s.appActionInfo, fontSize = 13.sp)</span>
+                        }
+<span class="nc" id="L1029">                    }</span>
+                }
+            },
+<span class="nc" id="L1032">            confirmButton = {},</span>
+<span class="nc" id="L1033">            dismissButton = {</span>
+<span class="nc" id="L1034">                TextButton(onClick = { showActionDialog = false }) { Text(s.close) }</span>
+            }
+        )
+    }
+
+<span class="nc bnc" id="L1039" title="All 2 branches missed.">    pendingDanger?.let { (app, action, command) -&gt;</span>
+<span class="nc" id="L1040">        AlertDialog(</span>
+<span class="nc" id="L1041">            onDismissRequest = { pendingDanger = null },</span>
+<span class="nc" id="L1042">            title = { Text(action + &quot;？&quot;) },</span>
+<span class="nc" id="L1043">            text = { Text(&quot;${app.label}\n${app.packageName}\n\n&quot; + when {</span>
+<span class="nc bnc" id="L1044" title="All 2 branches missed.">                command.startsWith(&quot;pm trim-caches&quot;) -&gt; s.appActionTrimCacheMsg</span>
+<span class="nc bnc" id="L1045" title="All 2 branches missed.">                command.startsWith(&quot;pm uninstall -k&quot;) -&gt; s.appActionUninstallSystemMsg</span>
+<span class="nc bnc" id="L1046" title="All 2 branches missed.">                command.startsWith(&quot;pm uninstall&quot;) -&gt; s.appActionUninstallMsg</span>
+<span class="nc bnc" id="L1047" title="All 2 branches missed.">                command.startsWith(&quot;pm disable&quot;) -&gt; s.appActionDisableMsg</span>
+<span class="nc" id="L1048">                else -&gt; s.appActionForceStopMsg</span>
+            }) },
+<span class="nc" id="L1050">            confirmButton = {</span>
+<span class="nc" id="L1051">                TextButton(onClick = {</span>
+<span class="nc" id="L1052">                    pendingDanger = null</span>
+<span class="nc" id="L1053">                    coroutineScope.launch {</span>
+<span class="nc bnc" id="L1054" title="All 2 branches missed.">                        val result = withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L1055">                            runCatching {</span>
+<span class="nc bnc" id="L1056" title="All 2 branches missed.">                                val conn = AdbManager.connection ?: error(s.terminalNotConnected)</span>
+<span class="nc" id="L1057">                                RemoteFiles(conn).checked(command)</span>
+<span class="nc" id="L1058">                            }</span>
+                        }
+<span class="nc bnc" id="L1060" title="All 2 branches missed.">                        Toast.makeText(context, result.fold(</span>
+<span class="nc" id="L1061">                            onSuccess = { s.fileOpCompleted },</span>
+<span class="nc bnc" id="L1062" title="All 2 branches missed.">                            onFailure = { it.message ?: s.fileOpFailed }</span>
+<span class="nc" id="L1063">                        ), Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L1064">                        refreshApps(true)</span>
+<span class="nc" id="L1065">                    }</span>
+<span class="nc" id="L1066">                }) { Text(s.confirm, color = MaterialTheme.colorScheme.error) }</span>
+            },
+<span class="nc" id="L1068">            dismissButton = { TextButton(onClick = { pendingDanger = null }) { Text(s.cancel) } }</span>
+        )
+<span class="nc" id="L1070">    }</span>
+
+    // 弹窗 5：清除数据二次防误触确认警告
+<span class="nc bnc" id="L1073" title="All 4 branches missed.">    if (showClearDataConfirm &amp;&amp; selectedApp != null) {</span>
+<span class="nc" id="L1074">        val app = selectedApp!!</span>
+<span class="nc" id="L1075">        AlertDialog(</span>
+<span class="nc" id="L1076">            onDismissRequest = { showClearDataConfirm = false },</span>
+<span class="nc" id="L1077">            title = { Text(s.appActionClearDataConfirmTitle) },</span>
+<span class="nc" id="L1078">            text = { Text(&quot;${app.label}\n${app.packageName}\n\n${s.appActionClearDataConfirmMsg}&quot;) },</span>
+<span class="nc" id="L1079">            confirmButton = {</span>
+<span class="nc" id="L1080">                Button(</span>
+<span class="nc" id="L1081">                    onClick = {</span>
+<span class="nc" id="L1082">                        showClearDataConfirm = false</span>
+<span class="nc" id="L1083">                        showActionDialog = false</span>
+<span class="nc" id="L1084">                        Thread {</span>
+<span class="nc bnc" id="L1085" title="All 2 branches missed.">                            AdbManager.connection?.shell(&quot;pm clear ${app.packageName}&quot;)</span>
+<span class="nc" id="L1086">                            coroutineScope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L1087">                                Toast.makeText(context, s.appActionDataCleared, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L1088">                                refreshApps(true)</span>
+<span class="nc" id="L1089">                            }</span>
+<span class="nc" id="L1090">                        }.start()</span>
+<span class="nc" id="L1091">                    },</span>
+<span class="nc" id="L1092">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L1093">                ) {</span>
+<span class="nc" id="L1094">                    Text(s.appConfirmClear)</span>
+                }
+            },
+<span class="nc" id="L1097">            dismissButton = {</span>
+<span class="nc" id="L1098">                OutlinedButton(onClick = { showClearDataConfirm = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 6：应用详细信息展示
+<span class="nc bnc" id="L1104" title="All 2 branches missed.">    if (showAppInfoDialog) {</span>
+<span class="nc" id="L1105">        AlertDialog(</span>
+<span class="nc" id="L1106">            onDismissRequest = { showAppInfoDialog = false },</span>
+<span class="nc" id="L1107">            title = { Text(s.appActionInfo) },</span>
+<span class="nc" id="L1108">            text = {</span>
+<span class="nc" id="L1109">                Text(</span>
+<span class="nc" id="L1110">                    text = appInfoText,</span>
+<span class="nc" id="L1111">                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+                )
+            },
+<span class="nc" id="L1114">            confirmButton = {</span>
+<span class="nc" id="L1115">                Button(onClick = { showAppInfoDialog = false }) { Text(s.confirm) }</span>
+            }
+        )
+    }
+
+    // 弹窗 7：首次导出目录配置引导
+<span class="nc bnc" id="L1121" title="All 2 branches missed.">    if (showExportGuideDialog) {</span>
+<span class="nc" id="L1122">        AlertDialog(</span>
+<span class="nc" id="L1123">            onDismissRequest = { showExportGuideDialog = false },</span>
+<span class="nc" id="L1124">            title = { Text(s.appDownloadDirGuideTitle) },</span>
+<span class="nc" id="L1125">            text = {</span>
+<span class="nc" id="L1126">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L1127">                    Text(s.appDownloadDirGuideMsg, style = MaterialTheme.typography.bodyMedium)</span>
+
+<span class="nc" id="L1129">                    Card(</span>
+<span class="nc" id="L1130">                        modifier = Modifier</span>
+<span class="nc" id="L1131">                            .fillMaxWidth()</span>
+<span class="nc" id="L1132">                            .clickable { dirPickerLauncher.launch(null) },</span>
+<span class="nc" id="L1133">                        shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L1134">                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)</span>
+<span class="nc" id="L1135">                    ) {</span>
+<span class="nc" id="L1136">                        Row(</span>
+<span class="nc" id="L1137">                            modifier = Modifier.padding(12.dp),</span>
+<span class="nc" id="L1138">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc" id="L1140">                            Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary)</span>
+<span class="nc" id="L1141">                            Spacer(Modifier.width(10.dp))</span>
+<span class="nc" id="L1142">                            Column {</span>
+<span class="nc bnc" id="L1143" title="All 2 branches missed.">                                Text(chosenDirDisplay.ifBlank { s.appDownloadDirSelectBtn }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="nc" id="L1144">                                Text(s.appDownloadDirReselectHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L1145">                            }</span>
+<span class="nc" id="L1146">                        }</span>
+                    }
+<span class="nc" id="L1148">                }</span>
+            },
+<span class="nc" id="L1150">            confirmButton = {</span>
+<span class="nc" id="L1151">                Button(</span>
+<span class="nc" id="L1152">                    onClick = {</span>
+<span class="nc" id="L1153">                        val uri = chosenDirUri</span>
+<span class="nc bnc" id="L1154" title="All 2 branches missed.">                        if (uri != null) {</span>
+<span class="nc" id="L1155">                            Prefs.appDownloadDirUri = uri.toString()</span>
+<span class="nc" id="L1156">                            Prefs.appDownloadDirDisplay = chosenDirDisplay</span>
+<span class="nc bnc" id="L1157" title="All 4 branches missed.">                        } else if (Prefs.appDownloadDirUri.isNotBlank()) {</span>
+                            // 保持已有配置
+                        } else {
+<span class="nc" id="L1160">                            Prefs.appDownloadDirDisplay = chosenDirDisplay</span>
+                        }
+<span class="nc" id="L1162">                        showExportGuideDialog = false</span>
+<span class="nc bnc" id="L1163" title="All 2 branches missed.">                        pendingExtractApp?.let { app -&gt;</span>
+<span class="nc" id="L1164">                            triggerExtractApp(app)</span>
+<span class="nc" id="L1165">                        }</span>
+<span class="nc" id="L1166">                    },</span>
+<span class="nc bnc" id="L1167" title="All 6 branches missed.">                    enabled = chosenDirUri != null || Prefs.appDownloadDirUri.isNotBlank()</span>
+<span class="nc" id="L1168">                ) {</span>
+<span class="nc" id="L1169">                    Text(s.confirm)</span>
+                }
+            },
+<span class="nc" id="L1172">            dismissButton = {</span>
+<span class="nc" id="L1173">                OutlinedButton(onClick = { showExportGuideDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+}
+
+
+
+
+
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

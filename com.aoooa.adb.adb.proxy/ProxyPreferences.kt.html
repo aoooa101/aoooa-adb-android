@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProxyPreferences.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.proxy</a> &gt; <span class="el_source">ProxyPreferences.kt</span></div><h1>ProxyPreferences.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.proxy
+
+import android.content.Context
+
+/** 本机 ADB 代理的启用状态与监听端口持久化。 */
+internal object ProxyPreferences {
+    private fun prefs(context: Context) =
+<span class="fc" id="L8">        context.applicationContext.getSharedPreferences(&quot;adb_proxy&quot;, Context.MODE_PRIVATE)</span>
+
+<span class="fc" id="L10">    fun enabled(context: Context): Boolean = prefs(context).getBoolean(&quot;enabled&quot;, false)</span>
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+<span class="nc" id="L13">        prefs(context).edit().putBoolean(&quot;enabled&quot;, enabled).apply()</span>
+<span class="nc" id="L14">    }</span>
+
+<span class="nc" id="L16">    fun allowLan(context: Context): Boolean = prefs(context).getBoolean(&quot;allow_lan&quot;, false)</span>
+
+    fun setAllowLan(context: Context, allow: Boolean) {
+<span class="nc" id="L19">        prefs(context).edit().putBoolean(&quot;allow_lan&quot;, allow).apply()</span>
+<span class="nc" id="L20">    }</span>
+
+<span class="nc bnc" id="L22" title="All 2 branches missed.">    fun port(context: Context): Int = prefs(context).getInt(&quot;port&quot;, 5037)</span>
+<span class="nc bnc" id="L23" title="All 6 branches missed.">        .takeIf { it in 1024..65535 } ?: 5037</span>
+
+    fun setPort(context: Context, port: Int) {
+<span class="nc bnc" id="L26" title="All 6 branches missed.">        require(port in 1024..65535)</span>
+<span class="nc" id="L27">        prefs(context).edit().putInt(&quot;port&quot;, port).apply()</span>
+<span class="nc" id="L28">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProxyClientSession.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.proxy</a> &gt; <span class="el_source">ProxyClientSession.kt</span></div><h1>ProxyClientSession.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.proxy
+
+import com.aoooa.adb.AdbManager
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.TimeUnit
+
+/** 单个 Smart Socket 客户端的主机查询及设备服务切换。 */
+<span class="fc" id="L10">internal class ProxyClientSession(private val socket: Socket, private val running: () -&gt; Boolean,</span>
+<span class="fc" id="L11">                                  private val stopServer: () -&gt; Unit) {</span>
+<span class="fc" id="L12">    private val input = socket.getInputStream()</span>
+<span class="fc" id="L13">    private val output = socket.getOutputStream()</span>
+<span class="fc" id="L14">    private val supportedFeatures = setOf(&quot;shell_v2&quot;, &quot;cmd&quot;, &quot;stat_v2&quot;, &quot;ls_v2&quot;,</span>
+<span class="fc" id="L15">        &quot;fixed_push_mkdir&quot;, &quot;apex&quot;, &quot;abb&quot;, &quot;abb_exec&quot;, &quot;sendrecv_v2&quot;)</span>
+
+    fun run() {
+<span class="fc" id="L18">        socket.soTimeout = 15000</span>
+<span class="pc bpc" id="L19" title="1 of 2 branches missed.">        val request = SmartSocketProtocol.readRequest(input) ?: return</span>
+<span class="fc" id="L20">        when {</span>
+<span class="fc bfc" id="L21" title="All 2 branches covered.">            request == &quot;host:version&quot; -&gt; SmartSocketProtocol.reply(output, &quot;0029&quot;)</span>
+<span class="fc bfc" id="L22" title="All 2 branches covered.">            request == &quot;host:kill&quot; -&gt; { SmartSocketProtocol.okay(output); stopServer() }</span>
+<span class="pc bpc" id="L23" title="1 of 4 branches missed.">            request == &quot;host:devices&quot; || request == &quot;host:devices-l&quot; -&gt;</span>
+<span class="fc" id="L24">                SmartSocketProtocol.reply(output, listing(request.endsWith(&quot;-l&quot;)))</span>
+<span class="pc bpc" id="L25" title="1 of 4 branches missed.">            request == &quot;host:track-devices&quot; || request == &quot;host:track-devices-l&quot; -&gt; track(request.endsWith(&quot;-l&quot;))</span>
+<span class="pc bpc" id="L26" title="1 of 2 branches missed.">            request == &quot;host:host-features&quot; -&gt; SmartSocketProtocol.reply(output, supportedFeatures.sorted().joinToString(&quot;,&quot;))</span>
+<span class="pc bpc" id="L27" title="1 of 2 branches missed.">            request.startsWith(&quot;host:connect:&quot;) -&gt; connect(request.removePrefix(&quot;host:connect:&quot;))</span>
+<span class="pc bpc" id="L28" title="2 of 4 branches missed.">            request == &quot;host:disconnect&quot; || request.startsWith(&quot;host:disconnect:&quot;) -&gt; disconnect(request.substringAfter(&quot;host:disconnect&quot;, &quot;&quot;).removePrefix(&quot;:&quot;))</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">            transportSelector(request) != null -&gt; transport(transportSelector(request)!!, request.startsWith(&quot;host:tport:&quot;))</span>
+<span class="fc" id="L30">            else -&gt; query(request)</span>
+        }
+<span class="fc" id="L32">    }</span>
+
+<span class="pc bpc" id="L34" title="2 of 4 branches missed.">    private fun listing(long: Boolean) = ProxyDeviceRegistry.current()?.listing(long).orEmpty()</span>
+
+    private fun track(long: Boolean) {
+<span class="fc" id="L37">        socket.soTimeout = 1000</span>
+<span class="fc" id="L38">        SmartSocketProtocol.okay(output)</span>
+<span class="fc" id="L39">        var previous: String? = null</span>
+<span class="pc bpc" id="L40" title="2 of 4 branches missed.">        while (running() &amp;&amp; !socket.isClosed) {</span>
+<span class="fc" id="L41">            val current = listing(long)</span>
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">            if (current != previous) {</span>
+<span class="fc" id="L43">                SmartSocketProtocol.data(output, current)</span>
+<span class="fc" id="L44">                previous = current</span>
+            }
+<span class="fc" id="L46">            try {</span>
+<span class="pc bpc" id="L47" title="1 of 2 branches missed.">                if (input.read() &lt; 0) return</span>
+<span class="nc" id="L48">                return</span>
+<span class="nc" id="L49">            } catch (_: java.net.SocketTimeoutException) {</span>
+                // 超时用于检查设备列表及服务停止状态。
+            }
+        }
+<span class="nc" id="L53">    }</span>
+
+    private fun transport(selector: String, returnId: Boolean) {
+<span class="fc" id="L56">        val device = ProxyDeviceRegistry.select(selector)</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        if (device == null) {</span>
+<span class="fc" id="L58">            SmartSocketProtocol.fail(output, &quot;device not found&quot;)</span>
+<span class="fc" id="L59">            return</span>
+        }
+<span class="nc" id="L61">        SmartSocketProtocol.okay(output)</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        if (returnId) {</span>
+<span class="nc" id="L63">            output.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(device.id).array())</span>
+<span class="nc" id="L64">            output.flush()</span>
+        }
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        val service = SmartSocketProtocol.readRequest(input) ?: return</span>
+<span class="nc bnc" id="L67" title="All 4 branches missed.">        if (ProxyDeviceRegistry.current()?.connection !== device.connection) {</span>
+<span class="nc" id="L68">            SmartSocketProtocol.fail(output, &quot;device offline&quot;)</span>
+<span class="nc" id="L69">            return</span>
+        }
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        if (!isDeviceService(service)) {</span>
+<span class="nc" id="L72">            SmartSocketProtocol.fail(output, &quot;service not supported via proxy&quot;)</span>
+<span class="nc" id="L73">            return</span>
+        }
+<span class="nc" id="L75">        ProxyStreamBridge.relay(socket, device.connection, service)</span>
+<span class="nc" id="L76">    }</span>
+
+    private fun query(request: String) {
+<span class="fc" id="L79">        val command = request.substringAfterLast(':')</span>
+<span class="fc" id="L80">        val prefix = request.removeSuffix(&quot;:$command&quot;)</span>
+<span class="fc" id="L81">        val selector = when {</span>
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">            prefix == &quot;host&quot; -&gt; &quot;any&quot;</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            prefix == &quot;host-usb&quot; -&gt; &quot;usb&quot;</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">            prefix == &quot;host-local&quot; -&gt; &quot;local&quot;</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">            prefix.startsWith(&quot;host-serial:&quot;) -&gt; &quot;serial:&quot; + prefix.removePrefix(&quot;host-serial:&quot;)</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            prefix.startsWith(&quot;host-transport-id:&quot;) -&gt; &quot;id:&quot; + prefix.removePrefix(&quot;host-transport-id:&quot;)</span>
+<span class="nc" id="L87">            else -&gt; null</span>
+        }
+<span class="pc bpc" id="L89" title="2 of 4 branches missed.">        if (selector == null || command !in setOf(&quot;features&quot;, &quot;get-state&quot;, &quot;get-serialno&quot;, &quot;get-devpath&quot;)) {</span>
+<span class="fc" id="L90">            SmartSocketProtocol.fail(output, &quot;unknown request: $request&quot;)</span>
+<span class="fc" id="L91">            return</span>
+        }
+<span class="nc" id="L93">        val device = ProxyDeviceRegistry.select(selector)</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        if (device == null) {</span>
+<span class="nc" id="L95">            SmartSocketProtocol.fail(output, &quot;device not found&quot;)</span>
+<span class="nc" id="L96">            return</span>
+        }
+<span class="nc bnc" id="L98" title="All 4 branches missed.">        val reply = when (command) {</span>
+<span class="nc" id="L99">            &quot;features&quot; -&gt; device.connection.remoteFeatures.intersect(supportedFeatures).sorted().joinToString(&quot;,&quot;)</span>
+<span class="nc" id="L100">            &quot;get-state&quot; -&gt; &quot;device&quot;</span>
+<span class="nc" id="L101">            &quot;get-serialno&quot; -&gt; device.serial</span>
+<span class="nc" id="L102">            else -&gt; &quot;unknown&quot;</span>
+        }
+<span class="nc" id="L104">        SmartSocketProtocol.reply(output, reply)</span>
+<span class="nc" id="L105">    }</span>
+
+    private fun connect(target: String) {
+<span class="nc" id="L108">        val address = parseAddress(target)</span>
+<span class="nc bnc" id="L109" title="All 2 branches missed.">        if (address == null) {</span>
+<span class="nc" id="L110">            SmartSocketProtocol.reply(output, &quot;unable to connect: invalid address&quot;)</span>
+<span class="nc" id="L111">            return</span>
+        }
+<span class="nc" id="L113">        val serial = &quot;${address.first}:${address.second}&quot;</span>
+        fun matches(device: ProxyDeviceRegistry.Device): Boolean {
+<span class="nc" id="L115">            val current = device.serial</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            val parsed = parseAddress(current) ?: current.substringBeforeLast(':', &quot;&quot;)</span>
+<span class="nc bnc" id="L117" title="All 6 branches missed.">                .takeIf { it.isNotEmpty() }?.let { host -&gt;</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">                    current.substringAfterLast(':').toIntOrNull()?.let { host to it }</span>
+                }
+<span class="nc bnc" id="L120" title="All 4 branches missed.">            return !device.usb &amp;&amp; parsed == address</span>
+        }
+<span class="nc" id="L122">        val current = ProxyDeviceRegistry.current()</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">        if (current != null) {</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">            SmartSocketProtocol.reply(output, if (matches(current)) &quot;already connected to $serial&quot;</span>
+<span class="nc" id="L125">                else &quot;unable to connect: another device is active&quot;)</span>
+<span class="nc" id="L126">            return</span>
+        }
+<span class="nc" id="L128">        AdbManager.connectTcp(null, address.first, address.second)</span>
+<span class="nc" id="L129">        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(35)</span>
+<span class="nc bnc" id="L130" title="All 4 branches missed.">        while (running() &amp;&amp; System.nanoTime() &lt; deadline) {</span>
+<span class="nc" id="L131">            val device = ProxyDeviceRegistry.current()</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">            if (device != null) {</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">                SmartSocketProtocol.reply(output, if (matches(device)) &quot;connected to $serial&quot;</span>
+<span class="nc" id="L134">                    else &quot;unable to connect: another device became active&quot;)</span>
+<span class="nc" id="L135">                return</span>
+            }
+<span class="nc" id="L137">            Thread.sleep(100)</span>
+        }
+<span class="nc" id="L139">        SmartSocketProtocol.reply(output, &quot;unable to connect to $serial: connection not established&quot;)</span>
+<span class="nc" id="L140">    }</span>
+
+    private fun disconnect(target: String) {
+<span class="nc" id="L143">        val device = ProxyDeviceRegistry.current()</span>
+<span class="nc bnc" id="L144" title="All 10 branches missed.">        if (device != null &amp;&amp; !device.usb &amp;&amp; (target.isEmpty() || target == device.serial)) {</span>
+<span class="nc" id="L145">            AdbManager.disconnect()</span>
+<span class="nc" id="L146">            SmartSocketProtocol.reply(output, &quot;disconnected ${device.serial}&quot;)</span>
+        } else {
+<span class="nc bnc" id="L148" title="All 4 branches missed.">            SmartSocketProtocol.reply(output, if (target.isEmpty()) &quot;disconnected everything&quot; else &quot;error: no such device '$target'&quot;)</span>
+        }
+<span class="nc" id="L150">    }</span>
+
+    companion object {
+<span class="fc" id="L153">        internal fun transportSelector(request: String): String? = when {</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            request.startsWith(&quot;host:tport:&quot;) -&gt; request.removePrefix(&quot;host:tport:&quot;)</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            request.startsWith(&quot;host:transport-id:&quot;) -&gt; &quot;id:&quot; + request.removePrefix(&quot;host:transport-id:&quot;)</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            request.startsWith(&quot;host:transport:&quot;) -&gt; &quot;serial:&quot; + request.removePrefix(&quot;host:transport:&quot;)</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            request == &quot;host:transport-any&quot; -&gt; &quot;any&quot;</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">            request == &quot;host:transport-usb&quot; -&gt; &quot;usb&quot;</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">            request == &quot;host:transport-local&quot; -&gt; &quot;local&quot;</span>
+<span class="fc" id="L160">            else -&gt; null</span>
+<span class="fc" id="L161">        }</span>
+
+<span class="pc bpc" id="L163" title="2 of 4 branches missed.">        internal fun isDeviceService(service: String): Boolean = service.isNotEmpty() &amp;&amp;</span>
+<span class="pc bpc" id="L164" title="1 of 6 branches missed.">            ('\u0000' !in service || service.startsWith(&quot;abb:&quot;) || service.startsWith(&quot;abb_exec:&quot;)) &amp;&amp;</span>
+<span class="pc bpc" id="L165" title="2 of 6 branches missed.">            (service.startsWith(&quot;shell:&quot;) || service.startsWith(&quot;shell,&quot;) || service.startsWith(&quot;exec:&quot;) ||</span>
+<span class="pc bpc" id="L166" title="2 of 6 branches missed.">                service == &quot;sync:&quot; || service.startsWith(&quot;tcp:&quot;) || service.startsWith(&quot;localabstract:&quot;) ||</span>
+<span class="pc bpc" id="L167" title="2 of 4 branches missed.">                service.startsWith(&quot;localfilesystem:&quot;) || service.startsWith(&quot;localreserved:&quot;) ||</span>
+<span class="pc bpc" id="L168" title="2 of 6 branches missed.">                service.startsWith(&quot;abb:&quot;) || service.startsWith(&quot;abb_exec:&quot;) || service.startsWith(&quot;reboot:&quot;) ||</span>
+<span class="pc bpc" id="L169" title="3 of 6 branches missed.">                service == &quot;root:&quot; || service == &quot;unroot:&quot; || service == &quot;remount:&quot;)</span>
+
+        internal fun parseAddress(target: String): Pair&lt;String, Int&gt;? {
+<span class="fc" id="L172">            val host: String</span>
+<span class="fc" id="L173">            val port: Int</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">            if (target.startsWith('[')) {</span>
+<span class="fc" id="L175">                val end = target.indexOf(']')</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                if (end &lt;= 1) return null</span>
+<span class="fc" id="L177">                host = target.substring(1, end)</span>
+<span class="fc" id="L178">                val suffix = target.substring(end + 1)</span>
+<span class="pc bpc" id="L179" title="2 of 4 branches missed.">                port = if (suffix.isEmpty()) 5555 else {</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                    if (!suffix.startsWith(':')) return null</span>
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">                    suffix.drop(1).toIntOrNull() ?: return null</span>
+                }
+            } else {
+<span class="pc bpc" id="L184" title="1 of 4 branches missed.">                if (target.count { it == ':' } &gt; 1) return null</span>
+<span class="fc" id="L185">                host = target.substringBefore(':')</span>
+<span class="fc bfc" id="L186" title="All 4 branches covered.">                port = if (':' in target) target.substringAfter(':').toIntOrNull() ?: return null else 5555</span>
+            }
+<span class="pc bpc" id="L188" title="3 of 14 branches missed.">            if (host.isBlank() || host.any { it.isWhitespace() || it.code &lt; 32 } || port !in 1..65535) return null</span>
+<span class="fc" id="L189">            return host to port</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

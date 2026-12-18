@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbConnectionInstall.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbConnectionInstall.kt</span></div><h1>AdbConnectionInstall.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import android.content.Context
+import com.aoooa.adb.adb.protocol.InstallCommands
+import com.aoooa.adb.ui.i18n.I18n
+import java.io.InputStream
+
+/** 从 Uri 读取 APK，使用独立服务流创建、写入和提交安装会话。 */
+<span class="nc" id="L9">fun AdbConnection.installStream(</span>
+    context: Context,
+    uri: android.net.Uri,
+<span class="nc" id="L12">    useCompatibleMode: Boolean = false,</span>
+    onProgress: (percent: Float) -&gt; Unit
+): String {
+<span class="nc bnc" id="L15" title="All 2 branches missed.">    if (!isAuthenticated) return I18n.current.installNotConnected</span>
+<span class="nc" id="L16">    val resolver = context.contentResolver</span>
+<span class="nc" id="L17">    val size = try {</span>
+<span class="nc bnc" id="L18" title="All 2 branches missed.">        resolver.openFileDescriptor(uri, &quot;r&quot;)?.use { it.statSize } ?: -1L</span>
+<span class="nc" id="L19">    } catch (_: Exception) { -1L }</span>
+<span class="nc bnc" id="L20" title="All 2 branches missed.">    if (size &lt;= 0) return I18n.current.installApkSizeUnreadable</span>
+<span class="nc" id="L21">    val input = try {</span>
+<span class="nc bnc" id="L22" title="All 2 branches missed.">        resolver.openInputStream(uri) ?: return I18n.current.installApkStreamUnavailable</span>
+<span class="nc" id="L23">    } catch (error: Exception) {</span>
+<span class="nc bnc" id="L24" title="All 2 branches missed.">        return String.format(I18n.current.installReadError, error.message ?: &quot;&quot;)</span>
+    }
+<span class="nc" id="L26">    return installFromInput(input, size, useCompatibleMode, onProgress)</span>
+}
+
+/** 从本地文件读取 APK；普通模式与兼容模式共享安装会话生命周期。 */
+<span class="nc" id="L30">fun AdbConnection.installStream(</span>
+    file: java.io.File,
+<span class="nc" id="L32">    useCompatibleMode: Boolean = false,</span>
+    onProgress: (percent: Float) -&gt; Unit
+): String {
+<span class="nc bnc" id="L35" title="All 2 branches missed.">    if (!isAuthenticated) return I18n.current.installNotConnected</span>
+<span class="nc bnc" id="L36" title="All 2 branches missed.">    if (!file.exists()) return I18n.current.installLocalApkMissing</span>
+<span class="nc" id="L37">    val size = file.length()</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">    if (size &lt;= 0) return I18n.current.installApkSizeUnreadable</span>
+<span class="nc" id="L39">    val input = try {</span>
+<span class="nc" id="L40">        java.io.FileInputStream(file)</span>
+<span class="nc" id="L41">    } catch (error: Exception) {</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">        return String.format(I18n.current.installReadError, error.message ?: &quot;&quot;)</span>
+    }
+<span class="nc" id="L44">    return installFromInput(input, size, useCompatibleMode, onProgress)</span>
+}
+
+private fun AdbConnection.installFromInput(
+    input: InputStream,
+    size: Long,
+    compatible: Boolean,
+    progress: (Float) -&gt; Unit
+): String {
+<span class="nc" id="L53">    var unfinishedSession: Int? = null</span>
+<span class="nc" id="L54">    try {</span>
+<span class="nc" id="L55">        var createOut = openService(InstallCommands.create(size))</span>
+<span class="nc bnc" id="L56" title="All 4 branches missed.">        if (createOut.isBlank() || !createOut.contains(&quot;[&quot;)) {</span>
+<span class="nc" id="L57">            createOut = openService(InstallCommands.createFallback(size))</span>
+        }
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        val sessionId = InstallCommands.parseSessionId(createOut)</span>
+<span class="nc" id="L60">            ?: return String.format(I18n.current.installSessionCreateFailed, createOut)</span>
+<span class="nc" id="L61">        unfinishedSession = sessionId</span>
+
+<span class="nc" id="L63">        val writeText = writeInstallSession(input, size, sessionId, compatible, progress)</span>
+<span class="nc bnc" id="L64" title="All 4 branches missed.">        if (writeText.isNotEmpty()) onDebugLog(&quot;install-write 输出: $writeText&quot;)</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">        if (!writeText.contains(&quot;Success&quot;, ignoreCase = true)) {</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">            return writeText.ifBlank { I18n.current.installRemoteClosedEarly }</span>
+        }
+
+<span class="nc" id="L69">        var commitOut = openService(InstallCommands.commit(sessionId))</span>
+<span class="nc bnc" id="L70" title="All 2 branches missed.">        if (commitOut.isBlank()) commitOut = openService(InstallCommands.commitFallback(sessionId))</span>
+<span class="nc" id="L71">        val success = commitOut.contains(&quot;Success&quot;, ignoreCase = true)</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">        if (success) unfinishedSession = null</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        return if (success) I18n.current.installSuccessTag else commitOut</span>
+<span class="nc" id="L74">    } catch (error: Exception) {</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">        if (error is InterruptedException) Thread.currentThread().interrupt()</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        return String.format(I18n.current.installStreamError, error.message ?: &quot;&quot;)</span>
+    } finally {
+<span class="nc" id="L78">        try { input.close() } catch (_: Exception) {}</span>
+<span class="nc" id="L79">        InstallSessionCleanup.abandon(unfinishedSession, isAuthenticated,</span>
+<span class="nc" id="L80">            execute = { openService(it) }, log = { onDebugLog(it) })</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

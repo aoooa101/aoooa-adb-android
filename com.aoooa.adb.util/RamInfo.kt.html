@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RamInfo.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.util</a> &gt; <span class="el_source">RamInfo.kt</span></div><h1>RamInfo.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.util
+
+/**
+ * 被控端 /proc/meminfo 解析。
+ */
+object RamInfo {
+
+    /**
+     * 解析 MemTotal 与 MemAvailable，返回 Pair(已用字节, 总字节)。
+     *
+     * @param memInfo cat /proc/meminfo 的原始输出
+     * @return 无法解析出 MemTotal 时返回 null
+     */
+    fun parseMemInfo(memInfo: String): Pair&lt;Long, Long&gt;? {
+<span class="fc" id="L15">        var totalKb = 0L</span>
+<span class="fc" id="L16">        var availKb = 0L</span>
+<span class="fc bfc" id="L17" title="All 2 branches covered.">        for (line in memInfo.lines()) {</span>
+<span class="fc" id="L18">            val trimmed = line.trim()</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">            if (trimmed.startsWith(&quot;MemTotal:&quot;)) {</span>
+<span class="pc bpc" id="L20" title="3 of 6 branches missed.">                totalKb = Regex(&quot;\\d+&quot;).find(trimmed)?.value?.toLongOrNull() ?: 0L</span>
+<span class="fc bfc" id="L21" title="All 2 branches covered.">            } else if (trimmed.startsWith(&quot;MemAvailable:&quot;)) {</span>
+<span class="pc bpc" id="L22" title="3 of 6 branches missed.">                availKb = Regex(&quot;\\d+&quot;).find(trimmed)?.value?.toLongOrNull() ?: 0L</span>
+            }
+        }
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        if (totalKb &lt;= 0) return null</span>
+<span class="fc" id="L26">        val usedKb = (totalKb - availKb).coerceAtLeast(0L)</span>
+<span class="fc" id="L27">        return Pair(usedKb * 1024L, totalKb * 1024L)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

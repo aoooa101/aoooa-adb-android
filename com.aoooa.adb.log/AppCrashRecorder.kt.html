@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppCrashRecorder.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.log</a> &gt; <span class="el_source">AppCrashRecorder.kt</span></div><h1>AppCrashRecorder.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.log
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+internal object AppCrashRecorder {
+    private const val LOG_TAG = &quot;aoooa-adb&quot;
+    private var installed = false
+
+    @Synchronized
+    fun install(flushLogsBlocking: () -&gt; Unit, fileLogSync: (String) -&gt; Unit) {
+<span class="pc bpc" id="L13" title="1 of 2 branches missed.">        if (installed) return</span>
+<span class="fc" id="L14">        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()</span>
+<span class="fc" id="L15">        Thread.setDefaultUncaughtExceptionHandler { thread, throwable -&gt;</span>
+<span class="nc" id="L16">            try {</span>
+<span class="nc" id="L17">                val time = SimpleDateFormat(&quot;HH:mm:ss.SSS&quot;, Locale.getDefault()).format(Date())</span>
+<span class="nc" id="L18">                val crashMsg = buildString {</span>
+<span class="nc" id="L19">                    appendLine(&quot;\n==================== 崩溃异常捕获 (CRASH) ====================&quot;)</span>
+<span class="nc" id="L20">                    appendLine(&quot;[$time] 触发线程: ${thread.name} (ID: ${thread.id})&quot;)</span>
+<span class="nc" id="L21">                    appendLine(&quot;[$time] 设备型号: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.PRODUCT})&quot;)</span>
+<span class="nc" id="L22">                    appendLine(&quot;[$time] 系统版本: Android ${android.os.Build.VERSION.RELEASE} (SDK API ${android.os.Build.VERSION.SDK_INT})&quot;)</span>
+<span class="nc" id="L23">                    appendLine(&quot;[$time] 异常类型: ${throwable.javaClass.name}&quot;)</span>
+<span class="nc" id="L24">                    appendLine(&quot;[$time] 异常信息: ${throwable.message}&quot;)</span>
+<span class="nc" id="L25">                    appendLine(&quot;[$time] 完整调用栈:&quot;)</span>
+<span class="nc" id="L26">                    appendLine(throwable.stackTraceToString())</span>
+<span class="nc" id="L27">                    appendLine(&quot;=================================================================\n&quot;)</span>
+<span class="nc" id="L28">                }</span>
+                // 崩溃前先将队列中已产生的日志落盘，保证现场日志完整
+<span class="nc" id="L30">                flushLogsBlocking()</span>
+<span class="nc" id="L31">                fileLogSync(crashMsg)</span>
+<span class="nc" id="L32">            } catch (e: Exception) {</span>
+                // 崩溃现场写入文件失败时降级到 Logcat，保留原始堆栈
+<span class="nc" id="L34">                android.util.Log.e(LOG_TAG, &quot;崩溃日志写入失败: ${e.javaClass.simpleName}: ${e.message}&quot;, e)</span>
+<span class="nc" id="L35">                android.util.Log.e(LOG_TAG, &quot;原始崩溃: ${throwable.javaClass.name}: ${throwable.message}&quot;, throwable)</span>
+            } finally {
+<span class="nc bnc" id="L37" title="All 2 branches missed.">                defaultHandler?.uncaughtException(thread, throwable)</span>
+            }
+<span class="nc" id="L39">        }</span>
+<span class="fc" id="L40">        installed = true</span>
+<span class="fc" id="L41">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

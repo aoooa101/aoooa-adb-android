@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdbServicePipe.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">AdbServicePipe.kt</span></div><h1>AdbServicePipe.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import java.io.Closeable
+import java.io.EOFException
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** 独立服务流的字节读写适配器，读取线程消费报文后发送确认。 */
+<span class="fc" id="L9">internal class AdbServicePipe(private val connection: AdbConnection, service: String) : Closeable {</span>
+<span class="fc" id="L10">    private val output = AdbServiceOutput()</span>
+<span class="fc" id="L11">    private val id = connection.openRawStream(service, { output.offer(it) }, { output.finish() }, autoAcknowledge = false)</span>
+<span class="fc" id="L12">    private var current = ByteArray(0)</span>
+    private var offset = 0
+
+<span class="fc" id="L15">    init {</span>
+<span class="fc" id="L16">        try {</span>
+<span class="pc bpc" id="L17" title="3 of 6 branches missed.">            check(id != 0 &amp;&amp; connection.awaitRawStreamReady(id, 5000)) { &quot;ADB service open failed&quot; }</span>
+<span class="nc" id="L18">        } catch (error: Exception) {</span>
+<span class="nc bnc" id="L19" title="All 2 branches missed.">            if (id != 0) connection.closeRawStream(id)</span>
+<span class="nc bnc" id="L20" title="All 2 branches missed.">            if (error is InterruptedException) Thread.currentThread().interrupt()</span>
+<span class="nc" id="L21">            throw error</span>
+        }
+<span class="fc" id="L23">    }</span>
+
+    fun send(bytes: ByteArray) {
+<span class="fc" id="L26">        var offset = 0</span>
+<span class="fc" id="L27">        val chunk = connection.rawChunkSize(65536)</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        while (offset &lt; bytes.size) {</span>
+<span class="fc" id="L29">            val end = minOf(offset + chunk, bytes.size)</span>
+<span class="pc bpc" id="L30" title="1 of 2 branches missed.">            check(connection.writeRawStreamAwait(id, bytes.copyOfRange(offset, end))) { &quot;ADB service write failed&quot; }</span>
+<span class="fc" id="L31">            offset = end</span>
+        }
+<span class="fc" id="L33">    }</span>
+
+<span class="fc" id="L35">    fun exact(count: Int, timeoutMs: Long = 12000): ByteArray {</span>
+<span class="pc bpc" id="L36" title="3 of 6 branches missed.">        require(count in 0..65536)</span>
+<span class="fc" id="L37">        val result = ByteArray(count)</span>
+<span class="fc" id="L38">        var written = 0</span>
+<span class="fc" id="L39">        var deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        while (written &lt; count) {</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">            if (offset == current.size) {</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">                if (output.isFinished()) throw EOFException(&quot;ADB service closed before response completed&quot;)</span>
+<span class="fc" id="L43">                val remaining = deadline - System.nanoTime()</span>
+<span class="pc bpc" id="L44" title="1 of 2 branches missed.">                if (remaining &lt;= 0) throw IOException(&quot;ADB service read timeout&quot;)</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">                val data = output.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceIn(1, 200))</span>
+<span class="fc" id="L46">                    ?: continue</span>
+<span class="fc" id="L47">                current = data</span>
+<span class="fc" id="L48">                offset = 0</span>
+<span class="fc" id="L49">                connection.acknowledgeRawStream(id)</span>
+<span class="fc" id="L50">                deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)</span>
+<span class="pc bpc" id="L51" title="2 of 4 branches missed.">                if (current.isEmpty()) continue</span>
+            }
+<span class="fc" id="L53">            val amount = minOf(count - written, current.size - offset)</span>
+<span class="fc" id="L54">            current.copyInto(result, written, offset, offset + amount)</span>
+<span class="fc" id="L55">            written += amount</span>
+<span class="fc" id="L56">            offset += amount</span>
+        }
+<span class="fc" id="L58">        return result</span>
+    }
+
+<span class="fc" id="L61">    override fun close() = connection.closeRawStream(id)</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

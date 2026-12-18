@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShellProtocolV2.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb.protocol</a> &gt; <span class="el_source">ShellProtocolV2.kt</span></div><h1>ShellProtocolV2.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb.protocol
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * AOSP ShellProtocol v2 帧构造。
+ *
+ * 帧格式：[1 字节帧类型 id][4 字节 payload 长度（小端）][payload]。
+ * 该格式用于 `shell,v2,pty` 服务流的 stdin 写入与窗口尺寸同步；
+ * 设备返回的 stdout / stderr / exit 帧由接收端解析。
+ */
+object ShellProtocolV2 {
+
+    /** stdin 数据帧。 */
+    const val ID_STDIN = 0
+
+    /** stdout 数据帧。 */
+    const val ID_STDOUT = 1
+
+    /** stderr 数据帧。 */
+    const val ID_STDERR = 2
+
+    /** 子进程退出帧，payload 首字节为退出码。 */
+    const val ID_EXIT = 3
+
+    /** 终端窗口尺寸变更帧。 */
+    const val ID_WINDOW_SIZE_CHANGE = 5
+
+    /**
+     * 构造一个 SDU 帧。
+     * @param id 帧类型，取值见本对象的 ID_* 常量
+     * @param payload 帧数据
+     */
+    fun buildFrame(id: Int, payload: ByteArray): ByteArray {
+<span class="fc" id="L36">        val bb = ByteBuffer.allocate(5 + payload.size).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L37">        bb.put(id.toByte())</span>
+<span class="fc" id="L38">        bb.putInt(payload.size)</span>
+<span class="fc" id="L39">        bb.put(payload)</span>
+<span class="fc" id="L40">        return bb.array()</span>
+    }
+
+    /** 构造 stdin 帧。 */
+<span class="fc" id="L44">    fun buildStdin(data: ByteArray): ByteArray = buildFrame(ID_STDIN, data)</span>
+
+    /**
+     * 构造窗口尺寸变更帧。
+     * payload 格式为 &quot;行x列,0x0\0&quot;，用于触发被控端 Shell 提示符回显与终端重排。
+     */
+<span class="nc" id="L50">    fun buildWindowSize(rows: Int = 24, cols: Int = 80): ByteArray =</span>
+<span class="fc" id="L51">        buildFrame(</span>
+<span class="fc" id="L52">            ID_WINDOW_SIZE_CHANGE,</span>
+<span class="fc" id="L53">            &quot;${rows}x${cols},0x0\u0000&quot;.toByteArray(Charsets.UTF_8)</span>
+<span class="fc" id="L54">        )</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

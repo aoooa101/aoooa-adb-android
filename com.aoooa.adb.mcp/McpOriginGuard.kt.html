@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpOriginGuard.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.mcp</a> &gt; <span class="el_source">McpOriginGuard.kt</span></div><h1>McpOriginGuard.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.mcp
+
+import java.net.URI
+
+/**
+ * MCP 请求来源安全校验工具：
+ * 校验 HTTP Origin 请求头，防御 DNS Rebinding 与非受信任跨域请求。
+ */
+object McpOriginGuard {
+
+<span class="fc" id="L11">    private val TRUSTED_SCHEMES = listOf(</span>
+<span class="fc" id="L12">        &quot;chrome-extension://&quot;,</span>
+<span class="fc" id="L13">        &quot;moz-extension://&quot;,</span>
+<span class="fc" id="L14">        &quot;safari-web-extension://&quot;,</span>
+<span class="fc" id="L15">        &quot;vscode-webview://&quot;,</span>
+<span class="fc" id="L16">        &quot;vscode-file://&quot;</span>
+    )
+
+<span class="fc" id="L19">    private val TRUSTED_LOCAL_HOSTS = setOf(</span>
+<span class="fc" id="L20">        &quot;localhost&quot;,</span>
+<span class="fc" id="L21">        &quot;127.0.0.1&quot;,</span>
+<span class="fc" id="L22">        &quot;::1&quot;,</span>
+<span class="fc" id="L23">        &quot;[::1]&quot;</span>
+    )
+
+    /**
+     * 判断 Origin 是否为受信任的本地地址或扩展来源。
+     */
+    fun isTrustedLocalOrigin(origin: String): Boolean {
+<span class="fc" id="L30">        val raw = origin.trim()</span>
+<span class="fc bfc" id="L31" title="All 4 branches covered.">        if (raw.isEmpty()) return false</span>
+<span class="fc" id="L32">        val lower = raw.lowercase()</span>
+
+        // 1. 匹配受信任的浏览器扩展与编辑器插件 Scheme 前缀
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        if (TRUSTED_SCHEMES.any { lower.startsWith(it) }) {</span>
+<span class="fc" id="L36">            return true</span>
+        }
+
+        // 2. 解析 URI 并校验 Scheme 与 Host
+<span class="fc bfc" id="L40" title="All 4 branches covered.">        val uri = runCatching { URI(lower) }.getOrNull() ?: return false</span>
+<span class="pc bpc" id="L41" title="1 of 2 branches missed.">        val scheme = uri.scheme ?: return false</span>
+<span class="fc bfc" id="L42" title="All 4 branches covered.">        if (scheme != &quot;http&quot; &amp;&amp; scheme != &quot;https&quot;) {</span>
+<span class="fc" id="L43">            return false</span>
+        }
+
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        val host = uri.host ?: return false</span>
+<span class="fc" id="L47">        return host in TRUSTED_LOCAL_HOSTS</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

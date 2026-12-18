@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WriteCreditWait.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.adb</a> &gt; <span class="el_source">WriteCreditWait.kt</span></div><h1>WriteCreditWait.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.adb
+
+import java.util.concurrent.TimeUnit
+
+/** 在同一个单调时钟预算内分段等待发送额度，慢等待通知不延长预算。 */
+internal object WriteCreditWait {
+<span class="fc" id="L7">    fun await(</span>
+        timeoutMs: Long,
+        slowAfterMs: Long,
+        acquire: (Long) -&gt; Boolean,
+        onSlow: () -&gt; Unit,
+<span class="fc" id="L12">        nowNs: () -&gt; Long = System::nanoTime</span>
+    ): Boolean {
+<span class="fc" id="L14">        val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0L))</span>
+<span class="pc bpc" id="L15" title="1 of 4 branches missed.">        if (slowAfterMs &lt;= 0 || slowAfterMs &gt;= timeoutMs) return acquire(budget)</span>
+<span class="fc" id="L16">        val start = nowNs()</span>
+<span class="fc bfc" id="L17" title="All 2 branches covered.">        if (acquire(TimeUnit.MILLISECONDS.toNanos(slowAfterMs))) return true</span>
+<span class="fc" id="L18">        onSlow()</span>
+<span class="fc" id="L19">        val remaining = (budget - (nowNs() - start)).coerceAtLeast(0L)</span>
+<span class="fc" id="L20">        return acquire(remaining)</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

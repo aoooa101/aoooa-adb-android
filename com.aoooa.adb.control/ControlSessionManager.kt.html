@@ -1,0 +1,558 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ControlSessionManager.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.control</a> &gt; <span class="el_source">ControlSessionManager.kt</span></div><h1>ControlSessionManager.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.control
+
+import android.content.Context
+import android.view.Surface
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.Prefs
+import com.aoooa.adb.adb.AdbConnection
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.control.ControlDisplayMode
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.control
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
+
+/**
+ * 投屏会话状态定义。
+ * 会话管理器协调服务传输、ADB 通道建立、媒体解码及资源释放。
+ */
+enum class ControlSessionPhase {
+<span class="fc" id="L29">    IDLE,</span>
+<span class="fc" id="L30">    PREPARING,</span>
+<span class="fc" id="L31">    RUNNING,</span>
+<span class="fc" id="L32">    STOPPING,</span>
+<span class="fc" id="L33">    ERROR</span>
+}
+
+<span class="nc" id="L36">data class ControlSessionConfig(</span>
+<span class="nc" id="L37">    val maxSize: Int,</span>
+<span class="nc" id="L38">    val halfScreen: Boolean,</span>
+<span class="nc" id="L39">    val allowControl: Boolean = true,</span>
+<span class="nc" id="L40">    val audioEnabled: Boolean = false</span>
+<span class="nc" id="L41">) {</span>
+    val displayMode: ControlDisplayMode
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        get() = if (halfScreen) ControlDisplayMode.HALF else ControlDisplayMode.FULL_COMPAT</span>
+
+    val videoBitRate: Int
+<span class="nc bnc" id="L46" title="All 3 branches missed.">        get() = when (maxSize) {</span>
+<span class="nc" id="L47">            480 -&gt; 2_000_000</span>
+<span class="nc" id="L48">            1080 -&gt; 8_000_000</span>
+<span class="nc" id="L49">            else -&gt; 4_000_000</span>
+<span class="nc" id="L50">        }</span>
+}
+
+object ControlSessionManager {
+<span class="fc" id="L54">    val phase = mutableStateOf(ControlSessionPhase.IDLE)</span>
+<span class="pc" id="L55">    val lastError = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L56">    val activeConfig = mutableStateOf&lt;ControlSessionConfig?&gt;(null)</span>
+<span class="pc" id="L57">    val videoWidth = mutableIntStateOf(0)</span>
+<span class="pc" id="L58">    val videoHeight = mutableIntStateOf(0)</span>
+<span class="pc" id="L59">    val remoteDeviceName = mutableStateOf(&quot;&quot;)</span>
+<span class="pc" id="L60">    val frameTick = mutableIntStateOf(0)</span>
+    /** 勾选音频后若设备不支持/通道失败，给出 UI 红色提示；投屏仍继续。 */
+<span class="pc" id="L62">    val audioWarning = mutableStateOf(&quot;&quot;)</span>
+
+<span class="fc" id="L64">    private val mutex = Mutex()</span>
+<span class="fc" id="L65">    private val monitorScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)</span>
+    private var monitorJob: kotlinx.coroutines.Job? = null
+    @Volatile private var sessionConnection: AdbConnection? = null
+    @Volatile private var sessionToken: Any? = null
+<span class="fc" id="L69">    private val decoder = ScrcpyVideoDecoder(</span>
+<span class="nc" id="L70">        onError = { msg -&gt; AdbManager.debugLog(&quot;[ControlDecode] $msg&quot;) },</span>
+<span class="nc" id="L71">        onFrame = { frameTick.intValue = frameTick.intValue + 1 },</span>
+<span class="nc" id="L72">        diagnose = { event -&gt; AdbManager.debugLog(&quot;[ControlDecode] $event&quot;) },</span>
+        onSizeChanged = { w, h -&gt;
+<span class="nc" id="L74">            videoWidth.intValue = w</span>
+<span class="nc" id="L75">            videoHeight.intValue = h</span>
+<span class="nc" id="L76">            AdbManager.debugLog(&quot;[Control] decoded video size ${w}x${h}&quot;)</span>
+<span class="nc" id="L77">        }</span>
+    )
+<span class="fc" id="L79">    private val audioDecoder = ScrcpyAudioDecoder(</span>
+        onError = { msg -&gt;
+<span class="nc" id="L81">            AdbManager.debugLog(&quot;[ControlAudio] $msg&quot;)</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            if (sessionToken != null) {</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                if (audioWarning.value.isBlank()) AdbManager.log(I18n.current.control.audioFailed)</span>
+<span class="nc" id="L84">                audioWarning.value = &quot;audio_failed&quot;</span>
+            }
+<span class="nc" id="L86">        }</span>
+    )
+
+    @Volatile private var scid: Int = 0
+    @Volatile private var videoLocalId: Int = 0
+    @Volatile private var audioLocalId: Int = 0
+    @Volatile private var controlLocalId: Int = 0
+    @Volatile private var controlSender: ControlMessageSender? = null
+    @Volatile private var serverShellLocalId: Int = 0
+    private var demuxer: ScrcpyVideoDemuxer? = null
+    private var audioDemuxer: ScrcpyAudioDemuxer? = null
+<span class="fc" id="L97">    private val serverAlive = AtomicBoolean(false)</span>
+<span class="fc" id="L98">    private val controlReady = AtomicBoolean(false)</span>
+<span class="fc" id="L99">    private val audioReady = AtomicBoolean(false)</span>
+<span class="fc" id="L100">    private val videoQueue = LinkedBlockingQueue&lt;ByteArray&gt;(256)</span>
+
+    val isBusy: Boolean
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        get() = phase.value == ControlSessionPhase.PREPARING ||</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            phase.value == ControlSessionPhase.STOPPING</span>
+
+    val isRunning: Boolean
+<span class="nc bnc" id="L107" title="All 2 branches missed.">        get() = phase.value == ControlSessionPhase.RUNNING</span>
+
+    val allowControlNow: Boolean
+<span class="nc bnc" id="L110" title="All 8 branches missed.">        get() = activeConfig.value?.allowControl == true &amp;&amp; controlReady.get()</span>
+
+    val allowAudioNow: Boolean
+<span class="nc bnc" id="L113" title="All 8 branches missed.">        get() = activeConfig.value?.audioEnabled == true &amp;&amp; audioReady.get()</span>
+
+    fun attachSurface(surface: Surface?) {
+<span class="nc" id="L116">        decoder.attachSurface(surface)</span>
+<span class="nc" id="L117">    }</span>
+
+<span class="nc" id="L119">    suspend fun start(context: Context, config: ControlSessionConfig): Boolean = mutex.withLock {</span>
+<span class="nc bnc" id="L120" title="All 4 branches missed.">        if (phase.value == ControlSessionPhase.PREPARING || phase.value == ControlSessionPhase.RUNNING) {</span>
+<span class="nc" id="L121">            return false</span>
+        }
+<span class="nc bnc" id="L123" title="All 4 branches missed.">        if (!AdbManager.connected.value || AdbManager.isFastbootMode.value) {</span>
+<span class="nc" id="L124">            phase.value = ControlSessionPhase.ERROR</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">            lastError.value = if (AdbManager.isFastbootMode.value) &quot;fastboot&quot; else &quot;disconnected&quot;</span>
+<span class="nc" id="L126">            return false</span>
+        }
+
+<span class="nc" id="L129">        Prefs.controlMaxSize = config.maxSize</span>
+<span class="nc" id="L130">        Prefs.controlHalfScreen = config.halfScreen</span>
+<span class="nc" id="L131">        Prefs.controlAllowControl = config.allowControl</span>
+<span class="nc" id="L132">        Prefs.controlAudioEnabled = config.audioEnabled</span>
+<span class="nc" id="L133">        activeConfig.value = config</span>
+<span class="nc" id="L134">        lastError.value = &quot;&quot;</span>
+<span class="nc" id="L135">        audioWarning.value = &quot;&quot;</span>
+<span class="nc" id="L136">        videoWidth.intValue = 0</span>
+<span class="nc" id="L137">        videoHeight.intValue = 0</span>
+<span class="nc" id="L138">        remoteDeviceName.value = &quot;&quot;</span>
+<span class="nc" id="L139">        audioReady.set(false)</span>
+<span class="nc" id="L140">        phase.value = ControlSessionPhase.PREPARING</span>
+
+<span class="nc bnc" id="L142" title="All 5 branches missed.">        return withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L143">            try {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">                val conn = AdbManager.connection</span>
+<span class="nc" id="L145">                    ?: throw IllegalStateException(&quot;no_connection&quot;)</span>
+
+                // 关闭交互式 Shell，减少投屏期间同一 ADB 连接上的并行数据传输。
+<span class="nc" id="L148">                try {</span>
+<span class="nc" id="L149">                    AdbManager.closeInteractiveShell()</span>
+<span class="nc" id="L150">                } catch (_: Exception) {</span>
+                }
+
+<span class="nc" id="L153">                hardCleanupIo()</span>
+<span class="nc" id="L154">                sessionConnection = conn</span>
+<span class="nc" id="L155">                val token = Any()</span>
+<span class="nc" id="L156">                sessionToken = token</span>
+<span class="nc" id="L157">                ensureServerPushed(context, conn)</span>
+
+<span class="nc" id="L159">                scid = Random.nextInt(1, 0x7FFFFFFF)</span>
+<span class="nc" id="L160">                val sock = ScrcpyProtocol.abstractSocketName(scid)</span>
+<span class="nc" id="L161">                val cmd = ScrcpyProtocol.buildServerCommand(</span>
+<span class="nc" id="L162">                    scid = scid,</span>
+<span class="nc" id="L163">                    maxSize = config.maxSize,</span>
+<span class="nc" id="L164">                    videoBitRate = config.videoBitRate,</span>
+<span class="nc" id="L165">                    controlEnabled = true, // server 侧始终开 control 通道；客户端只读时不写</span>
+<span class="nc" id="L166">                    audioEnabled = config.audioEnabled,</span>
+<span class="nc" id="L167">                    audioCodec = &quot;aac&quot;</span>
+                )
+
+<span class="nc" id="L170">                decoder.start()</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">                if (config.audioEnabled) {</span>
+<span class="nc" id="L172">                    audioDecoder.start()</span>
+                }
+<span class="nc" id="L174">                demuxer = ScrcpyVideoDemuxer(</span>
+<span class="nc" id="L175">                    expectDummyByte = true,</span>
+                    onSessionSize = { w, h -&gt;
+<span class="nc bnc" id="L177" title="All 2 branches missed.">                        if (!ScrcpyProtocol.isPlausibleVideoSize(w, h)) {</span>
+<span class="nc" id="L178">                            AdbManager.debugLog(&quot;[Control] ignore bad size ${w}x${h}&quot;)</span>
+<span class="nc" id="L179">                            return@ScrcpyVideoDemuxer</span>
+                        }
+<span class="nc" id="L181">                        videoWidth.intValue = w</span>
+<span class="nc" id="L182">                        videoHeight.intValue = h</span>
+<span class="nc" id="L183">                        decoder.updateSize(w, h)</span>
+<span class="nc" id="L184">                        AdbManager.debugLog(&quot;[Control] video size ${w}x${h}&quot;)</span>
+<span class="nc" id="L185">                    },</span>
+                    onCodecId = { codec -&gt;
+<span class="nc" id="L187">                        AdbManager.debugLog(&quot;[Control] codec=0x%08X&quot;.format(codec))</span>
+<span class="nc" id="L188">                    },</span>
+                    onMediaPacket = { pts, isConfig, isKey, payload -&gt;
+                        // 未获取有效分辨率前不送帧，避免 MediaCodec 初始化异常
+<span class="nc bnc" id="L191" title="All 4 branches missed.">                        if (videoWidth.intValue &lt;= 0 || videoHeight.intValue &lt;= 0) return@ScrcpyVideoDemuxer</span>
+<span class="nc bnc" id="L192" title="All 4 branches missed.">                        if (payload.isEmpty()) return@ScrcpyVideoDemuxer</span>
+<span class="nc" id="L193">                        decoder.feed(isConfig, isKey, payload, pts)</span>
+<span class="nc" id="L194">                    },</span>
+                    onDeviceName = { name -&gt;
+<span class="nc" id="L196">                        remoteDeviceName.value = name</span>
+<span class="nc" id="L197">                        AdbManager.debugLog(&quot;[Control] device=$name&quot;)</span>
+<span class="nc" id="L198">                    },</span>
+                    onError = { err -&gt;
+<span class="nc" id="L200">                        AdbManager.debugLog(&quot;[Control] demux: $err&quot;)</span>
+                        // 协议校验失败时更新错误状态
+<span class="nc bnc" id="L202" title="All 2 branches missed.">                        if (err.startsWith(&quot;bad_packet_size&quot;) ||</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">                            err.startsWith(&quot;unsupported_codec&quot;) ||</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                            err.startsWith(&quot;bad_init_size&quot;)</span>
+                        ) {
+<span class="nc" id="L206">                            lastError.value = err</span>
+                        }
+<span class="nc" id="L208">                    }</span>
+                )
+
+                // tunnel_forward=true：server 先 listen，再由本端 connect（先启动 server，再 OPEN abstract）
+<span class="nc" id="L212">                AdbManager.log(I18n.current.logCtrlStartServer)</span>
+<span class="nc" id="L213">                serverAlive.set(false)</span>
+<span class="nc" id="L214">                serverShellLocalId = conn.openRawStream(&quot;shell:$cmd&quot;, onBytes = server@{ bytes -&gt;</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">                    if (sessionToken !== token) return@server</span>
+<span class="nc bnc" id="L216" title="All 4 branches missed.">                    val text = runCatching { String(bytes, Charsets.UTF_8) }.getOrNull().orEmpty()</span>
+<span class="nc bnc" id="L217" title="All 4 branches missed.">                    if (text.isNotBlank()) {</span>
+<span class="nc" id="L218">                        AdbManager.debugLog(&quot;[scrcpy-server] $text&quot;)</span>
+                        // 关键错误也抬到界面，方便同机排查
+<span class="nc bnc" id="L220" title="All 2 branches missed.">                        if (text.contains(&quot;ERROR&quot;, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">                            text.contains(&quot;Exception&quot;, ignoreCase = true) ||</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">                            text.contains(&quot;AppProcess&quot;, ignoreCase = true)</span>
+                        ) {
+<span class="nc" id="L224">                            lastError.value = text.trim().take(180)</span>
+<span class="nc" id="L225">                            AdbManager.log(I18n.current.control.startFailed)</span>
+                        }
+                    }
+<span class="nc" id="L228">                    serverAlive.set(true)</span>
+<span class="nc" id="L229">                }, onClosed = {</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">                    if (sessionToken === token) serverAlive.set(false)</span>
+<span class="nc" id="L231">                    AdbManager.debugLog(&quot;[scrcpy-server] process closed&quot;)</span>
+<span class="nc" id="L232">                })</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">                if (serverShellLocalId == 0) {</span>
+<span class="nc" id="L234">                    throw IllegalStateException(I18n.current.ctrlStartServerFailed)</span>
+                }
+                // 等 server 起来一点；同机 127.0.0.1 时 bind 可能更慢
+<span class="nc" id="L237">                var waitServer = 0</span>
+<span class="nc bnc" id="L238" title="All 4 branches missed.">                while (waitServer &lt; 20 &amp;&amp; !serverAlive.get()) {</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">                    delay(100)</span>
+<span class="nc" id="L240">                    waitServer++</span>
+                }
+<span class="nc bnc" id="L242" title="All 2 branches missed.">                delay(300)</span>
+
+<span class="nc bnc" id="L244" title="All 4 branches missed.">                if (!conn.isAuthenticated || !AdbManager.connected.value) {</span>
+<span class="nc" id="L245">                    throw IllegalStateException(I18n.current.ctrlOpenVideoFailed)</span>
+                }
+
+<span class="nc" id="L248">                val videoOnBytes: (ByteArray) -&gt; Unit = video@{ bytes -&gt;</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                    if (sessionToken !== token) return@video</span>
+<span class="nc" id="L250">                    try {</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">                        demuxer?.accept(bytes)</span>
+<span class="nc" id="L252">                    } catch (t: Throwable) {</span>
+<span class="nc" id="L253">                        AdbManager.debugLog(&quot;[Control] video accept: ${t.message}&quot;)</span>
+                    }
+<span class="nc" id="L255">                }</span>
+<span class="nc" id="L256">                val videoOnClosed: () -&gt; Unit = {</span>
+<span class="nc" id="L257">                    AdbManager.debugLog(&quot;[Control] video stream closed&quot;)</span>
+<span class="nc bnc" id="L258" title="All 4 branches missed.">                    if (sessionToken === token &amp;&amp; phase.value == ControlSessionPhase.RUNNING) {</span>
+<span class="nc" id="L259">                        lastError.value = &quot;video_closed&quot;</span>
+                    }
+<span class="nc" id="L261">                }</span>
+
+                // 重试打开视频通道：server abstract socket 可能尚未就绪
+<span class="nc" id="L264">                AdbManager.log(String.format(I18n.current.logCtrlConnectVideo, sock))</span>
+<span class="nc" id="L265">                videoLocalId = conn.openRawStreamWithRetry(</span>
+<span class="nc" id="L266">                    service = &quot;localabstract:$sock&quot;,</span>
+<span class="nc" id="L267">                    onBytes = videoOnBytes,</span>
+<span class="nc" id="L268">                    onClosed = videoOnClosed,</span>
+<span class="nc" id="L269">                    attempts = 10,</span>
+<span class="nc" id="L270">                    perAttemptTimeoutMs = 1200L,</span>
+<span class="nc" id="L271">                    gapMs = 300L</span>
+                )
+<span class="nc bnc" id="L273" title="All 4 branches missed.">                if (videoLocalId == 0 &amp;&amp; conn.isAuthenticated) {</span>
+                    // 少数机型兼容：再试 local: 前缀
+<span class="nc" id="L275">                    AdbManager.debugLog(&quot;[Control] localabstract 失败，尝试 local:$sock&quot;)</span>
+<span class="nc" id="L276">                    videoLocalId = conn.openRawStreamWithRetry(</span>
+<span class="nc" id="L277">                        service = &quot;local:$sock&quot;,</span>
+<span class="nc" id="L278">                        onBytes = videoOnBytes,</span>
+<span class="nc" id="L279">                        onClosed = videoOnClosed,</span>
+<span class="nc" id="L280">                        attempts = 6,</span>
+<span class="nc" id="L281">                        perAttemptTimeoutMs = 1200L,</span>
+<span class="nc" id="L282">                        gapMs = 300L</span>
+                    )
+                }
+<span class="nc bnc" id="L285" title="All 2 branches missed.">                if (videoLocalId == 0) {</span>
+<span class="nc" id="L286">                    val hint = when {</span>
+<span class="nc bnc" id="L287" title="All 4 branches missed.">                        !conn.isAuthenticated || !AdbManager.connected.value -&gt; I18n.current.ctrlAdbDisconnected</span>
+<span class="nc bnc" id="L288" title="All 4 branches missed.">                        lastError.value.isNotBlank() -&gt; lastError.value</span>
+<span class="nc" id="L289">                        else -&gt; I18n.current.ctrlSocketNotReady</span>
+                    }
+<span class="nc" id="L291">                    throw IllegalStateException(&quot;open_video_failed($hint)&quot;)</span>
+                }
+
+                // tunnel_forward 顺序：video → (audio?) → control
+<span class="nc bnc" id="L295" title="All 2 branches missed.">                if (config.audioEnabled) {</span>
+<span class="nc" id="L296">                    AdbManager.log(I18n.current.logCtrlConnectAudio)</span>
+<span class="nc" id="L297">                    val audioFailed = AtomicBoolean(false)</span>
+<span class="nc" id="L298">                    audioDemuxer = ScrcpyAudioDemuxer(</span>
+                        onCodecId = { codec -&gt;
+<span class="nc" id="L300">                            AdbManager.debugLog(&quot;[Control] audio codec=0x%08X&quot;.format(codec))</span>
+<span class="nc" id="L301">                        },</span>
+                        onMediaPacket = { pts, isConfig, _, payload -&gt;
+<span class="nc bnc" id="L303" title="All 4 branches missed.">                            if (payload.isEmpty()) return@ScrcpyAudioDemuxer</span>
+<span class="nc" id="L304">                            audioDecoder.feed(isConfig, payload, pts)</span>
+<span class="nc" id="L305">                        },</span>
+                        onDisabled = {
+<span class="nc" id="L307">                            audioFailed.set(true)</span>
+<span class="nc" id="L308">                            audioReady.set(false)</span>
+<span class="nc" id="L309">                            audioWarning.value = &quot;unsupported&quot;</span>
+<span class="nc" id="L310">                            AdbManager.debugLog(&quot;[Control] audio stream disabled by device&quot;)</span>
+<span class="nc" id="L311">                        },</span>
+                        onError = { err -&gt;
+<span class="nc" id="L313">                            audioFailed.set(true)</span>
+<span class="nc" id="L314">                            audioReady.set(false)</span>
+<span class="nc" id="L315">                            audioWarning.value = err</span>
+<span class="nc" id="L316">                            AdbManager.debugLog(&quot;[Control] audio demux: $err&quot;)</span>
+<span class="nc" id="L317">                        }</span>
+                    )
+<span class="nc" id="L319">                    val audioOnBytes: (ByteArray) -&gt; Unit = audio@{ bytes -&gt;</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">                        if (sessionToken !== token) return@audio</span>
+<span class="nc" id="L321">                        try {</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">                            audioDemuxer?.accept(bytes)</span>
+<span class="nc" id="L323">                        } catch (t: Throwable) {</span>
+<span class="nc" id="L324">                            AdbManager.debugLog(&quot;[Control] audio accept: ${t.message}&quot;)</span>
+                        }
+<span class="nc" id="L326">                    }</span>
+<span class="nc" id="L327">                    audioLocalId = conn.openRawStreamWithRetry(</span>
+<span class="nc" id="L328">                        service = &quot;localabstract:$sock&quot;,</span>
+<span class="nc" id="L329">                        onBytes = audioOnBytes,</span>
+                        onClosed = {
+<span class="nc bnc" id="L331" title="All 2 branches missed.">                            if (sessionToken === token) audioReady.set(false)</span>
+<span class="nc" id="L332">                            AdbManager.debugLog(&quot;[Control] audio stream closed&quot;)</span>
+<span class="nc" id="L333">                        },</span>
+<span class="nc" id="L334">                        attempts = 8,</span>
+<span class="nc" id="L335">                        perAttemptTimeoutMs = 1200L,</span>
+<span class="nc" id="L336">                        gapMs = 250L</span>
+                    )
+<span class="nc bnc" id="L338" title="All 2 branches missed.">                    if (audioLocalId == 0) {</span>
+                        // 音频连接失败时释放音频组件，继续建立控制通道。
+<span class="nc bnc" id="L340" title="All 2 branches missed.">                        audioDemuxer?.reset()</span>
+<span class="nc" id="L341">                        audioDemuxer = null</span>
+<span class="nc" id="L342">                        try { audioDecoder.stop() } catch (_: Exception) {}</span>
+<span class="nc" id="L343">                        audioWarning.value = &quot;unsupported&quot;</span>
+<span class="nc" id="L344">                        AdbManager.log(I18n.current.logCtrlAudioDegraded)</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">                    } else if (!audioFailed.get()) {</span>
+<span class="nc" id="L346">                        audioReady.set(true)</span>
+                    }
+                }
+
+<span class="nc" id="L350">                AdbManager.log(I18n.current.logCtrlConnectControl)</span>
+<span class="nc" id="L351">                controlLocalId = conn.openRawStreamWithRetry(</span>
+<span class="nc" id="L352">                    service = &quot;localabstract:$sock&quot;,</span>
+<span class="nc" id="L353">                    onBytes = { _ -&gt; },</span>
+                    onClosed = {
+<span class="nc bnc" id="L355" title="All 2 branches missed.">                        if (sessionToken === token) controlReady.set(false)</span>
+<span class="nc" id="L356">                        AdbManager.debugLog(&quot;[Control] control stream closed&quot;)</span>
+<span class="nc" id="L357">                    },</span>
+<span class="nc" id="L358">                    attempts = 8,</span>
+<span class="nc" id="L359">                    perAttemptTimeoutMs = 1200L,</span>
+<span class="nc" id="L360">                    gapMs = 250L</span>
+                )
+<span class="nc bnc" id="L362" title="All 2 branches missed.">                if (controlLocalId == 0) {</span>
+<span class="nc" id="L363">                    throw IllegalStateException(&quot;open_control_failed&quot;)</span>
+                }
+<span class="nc" id="L365">                val sessionControlId = controlLocalId</span>
+<span class="nc" id="L366">                controlSender = ControlMessageSender(</span>
+<span class="nc" id="L367">                    write = { packet -&gt; conn.writeRawStreamAwait(sessionControlId, packet, timeoutMs = 10_000L, slowAfterMs = 5_000L) },</span>
+<span class="nc" id="L368">                    diagnose = { event -&gt; AdbManager.debugLog(&quot;[Control send] localId=$sessionControlId $event&quot;) },</span>
+                    onFailure = {
+<span class="nc bnc" id="L370" title="All 4 branches missed.">                        if (controlLocalId == sessionControlId &amp;&amp; AdbManager.connection === conn &amp;&amp;</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">                            phase.value == ControlSessionPhase.RUNNING</span>
+                        ) {
+<span class="nc" id="L373">                            controlReady.set(false)</span>
+<span class="nc" id="L374">                            lastError.value = &quot;control_send_failed&quot;</span>
+<span class="nc" id="L375">                            AdbManager.log(I18n.current.control.controlSendFailed)</span>
+<span class="nc" id="L376">                            conn.closeRawStream(sessionControlId)</span>
+                        }
+<span class="nc" id="L378">                        AdbManager.debugLog(&quot;[Control] control sender stopped after congestion or write failure&quot;)</span>
+<span class="nc" id="L379">                    }</span>
+                )
+<span class="nc" id="L381">                controlReady.set(true)</span>
+
+                // 等首个尺寸（最多数秒）；没有尺寸也能先 RUNNING，画面待 config 帧
+<span class="nc" id="L384">                var wait = 0</span>
+<span class="nc bnc" id="L385" title="All 4 branches missed.">                while (wait &lt; 40 &amp;&amp; videoWidth.intValue &lt;= 0) {</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">                    delay(100)</span>
+<span class="nc" id="L387">                    wait++</span>
+                }
+
+<span class="nc" id="L390">                ControlConnectionHealth.error(</span>
+<span class="nc bnc" id="L391" title="All 6 branches missed.">                    AdbManager.connected.value &amp;&amp; AdbManager.connection === conn &amp;&amp; conn.isAuthenticated,</span>
+<span class="nc" id="L392">                    conn.awaitRawStreamReady(videoLocalId, 0L),</span>
+<span class="nc" id="L393">                    conn.awaitRawStreamReady(controlLocalId, 0L)</span>
+<span class="nc bnc" id="L394" title="All 2 branches missed.">                )?.let { throw IllegalStateException(it) }</span>
+<span class="nc" id="L395">                phase.value = ControlSessionPhase.RUNNING</span>
+<span class="nc" id="L396">                monitorJob = monitorScope.launch {</span>
+<span class="nc bnc" id="L397" title="All 2 branches missed.">                    while (sessionToken === token) {</span>
+<span class="nc" id="L398">                        delay(250L)</span>
+<span class="nc" id="L399">                        val failure = ControlConnectionHealth.error(</span>
+<span class="nc bnc" id="L400" title="All 4 branches missed.">                            AdbManager.connection === conn &amp;&amp; conn.isAuthenticated,</span>
+<span class="nc" id="L401">                            conn.awaitRawStreamReady(videoLocalId, 0L),</span>
+<span class="nc" id="L402">                            conn.awaitRawStreamReady(controlLocalId, 0L)</span>
+                        )
+<span class="nc bnc" id="L404" title="All 2 branches missed.">                        if (failure != null) {</span>
+<span class="nc" id="L405">                            mutex.withLock {</span>
+<span class="nc bnc" id="L406" title="All 4 branches missed.">                                if (sessionToken === token &amp;&amp; phase.value == ControlSessionPhase.RUNNING) {</span>
+<span class="nc bnc" id="L407" title="All 4 branches missed.">                                    if (failure != &quot;control_closed&quot; || lastError.value != &quot;control_send_failed&quot;) {</span>
+<span class="nc" id="L408">                                        lastError.value = failure</span>
+                                    }
+<span class="nc" id="L410">                                    phase.value = ControlSessionPhase.ERROR</span>
+<span class="nc" id="L411">                                    hardCleanupIo()</span>
+<span class="nc" id="L412">                                    activeConfig.value = null</span>
+                                }
+<span class="nc" id="L414">                            }</span>
+<span class="nc" id="L415">                            break</span>
+                        }
+                    }
+<span class="nc" id="L418">                }</span>
+<span class="nc" id="L419">                AdbManager.log(</span>
+<span class="nc" id="L420">                    String.format(</span>
+<span class="nc" id="L421">                            I18n.current.ctrlConnectedSummary,</span>
+<span class="nc" id="L422">                            config.maxSize,</span>
+<span class="nc bnc" id="L423" title="All 2 branches missed.">                            if (config.halfScreen) &quot;HALF&quot; else &quot;FULL&quot;,</span>
+<span class="nc bnc" id="L424" title="All 2 branches missed.">                            if (config.allowControl) I18n.current.ctrlModeControllable else I18n.current.ctrlModeReadOnly,</span>
+<span class="nc bnc" id="L425" title="All 4 branches missed.">                            if (config.audioEnabled &amp;&amp; audioReady.get()) I18n.current.ctrlAudioOn</span>
+<span class="nc bnc" id="L426" title="All 2 branches missed.">                            else if (config.audioEnabled) I18n.current.ctrlAudioDegraded</span>
+<span class="nc" id="L427">                            else I18n.current.ctrlAudioOff</span>
+                        )
+                    )
+<span class="nc" id="L430">                true</span>
+<span class="nc" id="L431">            } catch (e: Exception) {</span>
+<span class="nc" id="L432">                AdbManager.debugLog(&quot;ControlSession start failed: ${e.message}&quot;)</span>
+<span class="nc bnc" id="L433" title="All 2 branches missed.">                lastError.value = e.message ?: &quot;start_failed&quot;</span>
+<span class="nc" id="L434">                hardCleanupIo()</span>
+<span class="nc" id="L435">                phase.value = ControlSessionPhase.ERROR</span>
+<span class="nc" id="L436">                activeConfig.value = null</span>
+<span class="nc bnc" id="L437" title="All 2 branches missed.">                false</span>
+<span class="nc" id="L438">            }</span>
+        }
+    }
+
+<span class="nc" id="L442">    fun captureSession(): Any? = sessionToken</span>
+
+<span class="nc" id="L444">    suspend fun stop(reason: String = &quot;user&quot;, expectedSession: Any? = captureSession()) = mutex.withLock {</span>
+<span class="nc bnc" id="L445" title="All 2 branches missed.">        if (sessionToken !== expectedSession) return</span>
+<span class="nc bnc" id="L446" title="All 2 branches missed.">        if (phase.value == ControlSessionPhase.IDLE) return</span>
+<span class="nc bnc" id="L447" title="All 2 branches missed.">        if (phase.value == ControlSessionPhase.STOPPING) return</span>
+<span class="nc" id="L448">        phase.value = ControlSessionPhase.STOPPING</span>
+<span class="nc" id="L449">        withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L450">            hardCleanupIo()</span>
+<span class="nc" id="L451">            activeConfig.value = null</span>
+<span class="nc" id="L452">            phase.value = ControlSessionPhase.IDLE</span>
+<span class="nc" id="L453">            AdbManager.log(String.format(I18n.current.logCtrlSessionEnded, reason))</span>
+<span class="nc" id="L454">        }</span>
+<span class="nc" id="L455">    }</span>
+
+<span class="nc" id="L457">    fun injectNavHome() = injectKey(ScrcpyProtocol.KEYCODE_HOME)</span>
+<span class="nc" id="L458">    fun injectNavBack() = injectKey(ScrcpyProtocol.KEYCODE_BACK)</span>
+<span class="nc" id="L459">    fun injectNavRecents() = injectKey(ScrcpyProtocol.KEYCODE_APP_SWITCH)</span>
+
+    fun injectKey(keycode: Int) {
+<span class="nc bnc" id="L462" title="All 2 branches missed.">        if (!allowControlNow) return</span>
+<span class="nc bnc" id="L463" title="All 2 branches missed.">        if (!ScrcpyProtocol.isPlausibleVideoSize(videoWidth.intValue, videoHeight.intValue) &amp;&amp;</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">            videoWidth.intValue != 0</span>
+        ) {
+            // 尺寸异常时跳过触控注入
+<span class="nc" id="L467">            AdbManager.debugLog(&quot;[Control] skip key: invalid video size&quot;)</span>
+<span class="nc" id="L468">            return</span>
+        }
+<span class="nc bnc" id="L470" title="All 2 branches missed.">        controlSender?.send(ScrcpyProtocol.injectKeyClick(keycode))</span>
+<span class="nc" id="L471">    }</span>
+
+<span class="nc" id="L473">    fun injectTouch(</span>
+        action: Int,
+        x: Int,
+        y: Int,
+<span class="nc" id="L477">        pointerId: Long = ScrcpyProtocol.POINTER_ID_FINGER,</span>
+<span class="nc" id="L478">        width: Int = videoWidth.intValue,</span>
+<span class="nc" id="L479">        height: Int = videoHeight.intValue</span>
+    ) {
+<span class="nc bnc" id="L481" title="All 2 branches missed.">        if (!allowControlNow) return</span>
+<span class="nc bnc" id="L482" title="All 2 branches missed.">        if (!ScrcpyProtocol.isPlausibleVideoSize(width, height)) return</span>
+<span class="nc bnc" id="L483" title="All 2 branches missed.">        controlSender?.send(listOf(ScrcpyProtocol.injectTouch(action, x, y, width, height, pointerId)))</span>
+<span class="nc" id="L484">    }</span>
+
+    private fun ensureServerPushed(context: Context, conn: AdbConnection) {
+<span class="nc" id="L487">        val assetName = ScrcpyProtocol.SERVER_ASSET_NAME</span>
+<span class="nc" id="L488">        val bytes = context.assets.open(assetName).use { it.readBytes() }</span>
+<span class="nc bnc" id="L489" title="All 4 branches missed.">        if (bytes.isEmpty()) throw IllegalStateException(&quot;server_asset_empty&quot;)</span>
+
+        // 大小核对，不同则推送
+<span class="nc" id="L492">        val remote = ScrcpyProtocol.SERVER_REMOTE_PATH</span>
+<span class="nc" id="L493">        val sizeOut = conn.shell(&quot;toybox stat -c %s $remote 2&gt;/dev/null || stat -c %s $remote 2&gt;/dev/null || wc -c &lt; $remote 2&gt;/dev/null&quot;)</span>
+<span class="nc bnc" id="L494" title="All 6 branches missed.">        val remoteSize = sizeOut.trim().lineSequence().firstOrNull()?.trim()?.toLongOrNull() ?: -1L</span>
+<span class="nc bnc" id="L495" title="All 2 branches missed.">        if (remoteSize != bytes.size.toLong()) {</span>
+<span class="nc" id="L496">            AdbManager.log(String.format(I18n.current.logCtrlPushServer, bytes.size))</span>
+<span class="nc" id="L497">            val ok = conn.pushBytes(bytes, remote) { p -&gt;</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">                if ((p * 100).toInt() % 25 == 0) {</span>
+<span class="nc" id="L499">                    AdbManager.debugLog(&quot;[Control] push ${(p * 100).toInt()}%&quot;)</span>
+                }
+<span class="nc" id="L501">            }</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">            if (!ok) throw IllegalStateException(&quot;push_server_failed&quot;)</span>
+            // 确认
+<span class="nc" id="L504">            val check = conn.shell(&quot;ls -l $remote&quot;)</span>
+<span class="nc" id="L505">            AdbManager.debugLog(&quot;[Control] push done: $check&quot;)</span>
+        } else {
+<span class="nc" id="L507">            AdbManager.debugLog(&quot;[Control] server already present (${remoteSize}B)&quot;)</span>
+        }
+<span class="nc" id="L509">    }</span>
+
+    private fun hardCleanupIo() {
+<span class="nc" id="L512">        sessionToken = null</span>
+<span class="nc bnc" id="L513" title="All 2 branches missed.">        monitorJob?.cancel()</span>
+<span class="nc" id="L514">        monitorJob = null</span>
+<span class="nc bnc" id="L515" title="All 2 branches missed.">        controlSender?.close()</span>
+<span class="nc" id="L516">        controlSender = null</span>
+<span class="nc" id="L517">        val conn = sessionConnection</span>
+<span class="nc" id="L518">        sessionConnection = null</span>
+<span class="nc" id="L519">        try {</span>
+<span class="nc" id="L520">            decoder.stop()</span>
+<span class="nc" id="L521">        } catch (_: Exception) {</span>
+        }
+<span class="nc" id="L523">        try {</span>
+<span class="nc" id="L524">            audioDecoder.stop()</span>
+<span class="nc" id="L525">        } catch (_: Exception) {</span>
+        }
+<span class="nc bnc" id="L527" title="All 2 branches missed.">        demuxer?.reset()</span>
+<span class="nc" id="L528">        demuxer = null</span>
+<span class="nc bnc" id="L529" title="All 2 branches missed.">        audioDemuxer?.reset()</span>
+<span class="nc" id="L530">        audioDemuxer = null</span>
+<span class="nc" id="L531">        controlReady.set(false)</span>
+<span class="nc" id="L532">        audioReady.set(false)</span>
+<span class="nc" id="L533">        videoQueue.clear()</span>
+
+<span class="nc bnc" id="L535" title="All 2 branches missed.">        if (conn != null) {</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">            if (videoLocalId != 0) {</span>
+<span class="nc" id="L537">                try { conn.closeRawStream(videoLocalId) } catch (_: Exception) {}</span>
+            }
+<span class="nc bnc" id="L539" title="All 2 branches missed.">            if (audioLocalId != 0) {</span>
+<span class="nc" id="L540">                try { conn.closeRawStream(audioLocalId) } catch (_: Exception) {}</span>
+            }
+<span class="nc bnc" id="L542" title="All 2 branches missed.">            if (controlLocalId != 0) {</span>
+<span class="nc" id="L543">                try { conn.closeRawStream(controlLocalId) } catch (_: Exception) {}</span>
+            }
+<span class="nc bnc" id="L545" title="All 2 branches missed.">            if (serverShellLocalId != 0) {</span>
+<span class="nc" id="L546">                try { conn.closeRawStream(serverShellLocalId) } catch (_: Exception) {}</span>
+            }
+        }
+<span class="nc" id="L549">        videoLocalId = 0</span>
+<span class="nc" id="L550">        audioLocalId = 0</span>
+<span class="nc" id="L551">        controlLocalId = 0</span>
+<span class="nc" id="L552">        serverShellLocalId = 0</span>
+<span class="nc" id="L553">        scid = 0</span>
+<span class="nc" id="L554">        videoWidth.intValue = 0</span>
+<span class="nc" id="L555">        videoHeight.intValue = 0</span>
+<span class="nc" id="L556">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

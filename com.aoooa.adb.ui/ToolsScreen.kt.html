@@ -1,0 +1,1074 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ToolsScreen.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">ToolsScreen.kt</span></div><h1>ToolsScreen.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aoooa.adb.AdbManager
+import com.aoooa.adb.adb.pullFile
+import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.Strings
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class ToolsSection {
+<span class="nc" id="L50">    TOOLS, COMMANDS</span>
+}
+
+/**
+ * 常见需要 ADB 提权 / 激活 / 启动服务的框架与应用规则实体
+ */
+<span class="fc" id="L56">data class AdbPrivilegedApp(</span>
+<span class="fc" id="L57">    val id: String,</span>
+<span class="fc" id="L58">    val packageName: String,</span>
+<span class="pc" id="L59">    val nameZh: String,</span>
+<span class="pc" id="L60">    val nameEn: String,</span>
+<span class="pc" id="L61">    val typeDescZh: String,</span>
+<span class="pc" id="L62">    val typeDescEn: String,</span>
+<span class="pc" id="L63">    val commands: List&lt;String&gt;,</span>
+<span class="pc" id="L64">    val isDynamicDetected: Boolean = false</span>
+<span class="fc" id="L65">)</span>
+
+<span class="pc" id="L67">val ADB_PRIVILEGED_PERMISSIONS = mapOf(</span>
+<span class="fc" id="L68">    &quot;android.permission.WRITE_SECURE_SETTINGS&quot; to (&quot;修改安全设置&quot; to &quot;Write Secure Settings&quot;),</span>
+<span class="fc" id="L69">    &quot;android.permission.DUMP&quot; to (&quot;转储系统状态&quot; to &quot;Dump System&quot;),</span>
+<span class="fc" id="L70">    &quot;android.permission.PACKAGE_USAGE_STATS&quot; to (&quot;使用情况统计&quot; to &quot;Package Usage Stats&quot;),</span>
+<span class="fc" id="L71">    &quot;android.permission.READ_LOGS&quot; to (&quot;读取系统日志&quot; to &quot;Read Logs&quot;),</span>
+<span class="fc" id="L72">    &quot;android.permission.BATTERY_STATS&quot; to (&quot;电池统计数据&quot; to &quot;Battery Stats&quot;),</span>
+<span class="fc" id="L73">    &quot;android.permission.CHANGE_CONFIGURATION&quot; to (&quot;修改系统配置&quot; to &quot;Change Configuration&quot;),</span>
+<span class="fc" id="L74">    &quot;android.permission.SYSTEM_ALERT_WINDOW&quot; to (&quot;悬浮窗权限&quot; to &quot;System Alert Window&quot;),</span>
+<span class="fc" id="L75">    &quot;android.permission.SET_ANIMATION_SCALE&quot; to (&quot;修改动画缩放&quot; to &quot;Set Animation Scale&quot;),</span>
+<span class="fc" id="L76">    &quot;android.permission.SCHEDULE_EXACT_ALARM&quot; to (&quot;精确闹钟&quot; to &quot;Exact Alarm&quot;),</span>
+<span class="fc" id="L77">    &quot;android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS&quot; to (&quot;忽略电池优化&quot; to &quot;Ignore Battery Optimizations&quot;)</span>
+)
+
+/** 部分特权权限仅 pm grant 不够，需要同步 appops */
+<span class="pc" id="L81">internal val ADB_PERMISSION_APPOPS = mapOf(</span>
+<span class="fc" id="L82">    &quot;android.permission.PACKAGE_USAGE_STATS&quot; to listOf(&quot;GET_USAGE_STATS&quot;),</span>
+<span class="fc" id="L83">    &quot;android.permission.SYSTEM_ALERT_WINDOW&quot; to listOf(&quot;SYSTEM_ALERT_WINDOW&quot;),</span>
+<span class="fc" id="L84">    &quot;android.permission.WRITE_SETTINGS&quot; to listOf(&quot;WRITE_SETTINGS&quot;),</span>
+<span class="fc" id="L85">    &quot;android.permission.SCHEDULE_EXACT_ALARM&quot; to listOf(&quot;SCHEDULE_EXACT_ALARM&quot;),</span>
+<span class="fc" id="L86">    &quot;android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS&quot; to listOf(&quot;RUN_ANY_IN_BACKGROUND&quot;, &quot;RUN_IN_BACKGROUND&quot;)</span>
+)
+
+<span class="fc" id="L89">val KNOWN_ADB_APPS = listOf(</span>
+<span class="fc" id="L90">    AdbPrivilegedApp(</span>
+<span class="fc" id="L91">        id = &quot;shizuku&quot;,</span>
+<span class="fc" id="L92">        packageName = &quot;moe.shizuku.privileged.api&quot;,</span>
+<span class="fc" id="L93">        nameZh = &quot;Shizuku&quot;,</span>
+<span class="fc" id="L94">        nameEn = &quot;Shizuku&quot;,</span>
+<span class="fc" id="L95">        typeDescZh = &quot;启动服务 (官方 rish 引导脚本)&quot;,</span>
+<span class="fc" id="L96">        typeDescEn = &quot;Start Service (Official starter)&quot;,</span>
+<span class="fc" id="L97">        commands = listOf(</span>
+<span class="fc" id="L98">            &quot;sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /data/user/0/moe.shizuku.privileged.api/start.sh&quot;</span>
+        )
+    ),
+<span class="fc" id="L101">    AdbPrivilegedApp(</span>
+<span class="fc" id="L102">        id = &quot;dhizuku&quot;,</span>
+<span class="fc" id="L103">        packageName = &quot;com.rosan.dhizuku&quot;,</span>
+<span class="fc" id="L104">        nameZh = &quot;Dhizuku&quot;,</span>
+<span class="fc" id="L105">        nameEn = &quot;Dhizuku&quot;,</span>
+<span class="fc" id="L106">        typeDescZh = &quot;激活 Device Owner 权限&quot;,</span>
+<span class="fc" id="L107">        typeDescEn = &quot;Activate Device Owner Privilege&quot;,</span>
+<span class="fc" id="L108">        commands = listOf(&quot;dpm set-device-owner com.rosan.dhizuku/.server.DhizukuDAReceiver&quot;)</span>
+    ),
+<span class="fc" id="L110">    AdbPrivilegedApp(</span>
+<span class="fc" id="L111">        id = &quot;hail&quot;,</span>
+<span class="fc" id="L112">        packageName = &quot;com.aistra.hail&quot;,</span>
+<span class="fc" id="L113">        nameZh = &quot;雹 Hail&quot;,</span>
+<span class="fc" id="L114">        nameEn = &quot;Hail&quot;,</span>
+<span class="fc" id="L115">        typeDescZh = &quot;激活 Device Owner 权限&quot;,</span>
+<span class="fc" id="L116">        typeDescEn = &quot;Activate Device Owner Privilege&quot;,</span>
+<span class="fc" id="L117">        commands = listOf(&quot;dpm set-device-owner com.aistra.hail/.receiver.DeviceAdminReceiver&quot;)</span>
+    ),
+<span class="fc" id="L119">    AdbPrivilegedApp(</span>
+<span class="fc" id="L120">        id = &quot;stopapp&quot;,</span>
+<span class="fc" id="L121">        packageName = &quot;web1n.stopapp&quot;,</span>
+<span class="fc" id="L122">        nameZh = &quot;小黑屋&quot;,</span>
+<span class="fc" id="L123">        nameEn = &quot;StopApp&quot;,</span>
+<span class="fc" id="L124">        typeDescZh = &quot;激活 Device Owner 权限&quot;,</span>
+<span class="fc" id="L125">        typeDescEn = &quot;Activate Device Owner Privilege&quot;,</span>
+<span class="fc" id="L126">        commands = listOf(&quot;dpm set-device-owner web1n.stopapp/.receiver.AdminReceiver&quot;)</span>
+    ),
+<span class="fc" id="L128">    AdbPrivilegedApp(</span>
+<span class="fc" id="L129">        id = &quot;icebox&quot;,</span>
+<span class="fc" id="L130">        packageName = &quot;com.catchingnow.icebox&quot;,</span>
+<span class="fc" id="L131">        nameZh = &quot;冰箱 IceBox&quot;,</span>
+<span class="fc" id="L132">        nameEn = &quot;IceBox&quot;,</span>
+<span class="fc" id="L133">        typeDescZh = &quot;激活 Device Owner / ADB 服务&quot;,</span>
+<span class="fc" id="L134">        typeDescEn = &quot;Activate Device Owner / ADB Service&quot;,</span>
+<span class="fc" id="L135">        commands = listOf(</span>
+<span class="fc" id="L136">            &quot;dpm set-device-owner com.catchingnow.icebox/.receiver.DPMReceiver&quot;,</span>
+<span class="fc" id="L137">            &quot;sh /sdcard/Android/data/com.catchingnow.icebox/files/start.sh || sh /storage/emulated/0/Android/data/com.catchingnow.icebox/files/start.sh&quot;</span>
+        )
+    ),
+<span class="fc" id="L140">    AdbPrivilegedApp(</span>
+<span class="fc" id="L141">        id = &quot;brevent&quot;,</span>
+<span class="fc" id="L142">        packageName = &quot;me.piebridge.brevent&quot;,</span>
+<span class="fc" id="L143">        nameZh = &quot;黑阈 Brevent&quot;,</span>
+<span class="fc" id="L144">        nameEn = &quot;Brevent&quot;,</span>
+<span class="fc" id="L145">        typeDescZh = &quot;启动服务 (brevent.sh)&quot;,</span>
+<span class="fc" id="L146">        typeDescEn = &quot;Start Service (brevent.sh)&quot;,</span>
+<span class="fc" id="L147">        commands = listOf(&quot;sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh&quot;)</span>
+    ),
+<span class="fc" id="L149">    AdbPrivilegedApp(</span>
+<span class="fc" id="L150">        id = &quot;thanox&quot;,</span>
+<span class="fc" id="L151">        packageName = &quot;github.tornaco.android.thanos&quot;,</span>
+<span class="fc" id="L152">        nameZh = &quot;Thanox&quot;,</span>
+<span class="fc" id="L153">        nameEn = &quot;Thanox&quot;,</span>
+<span class="fc" id="L154">        typeDescZh = &quot;启动服务 (start.sh)&quot;,</span>
+<span class="fc" id="L155">        typeDescEn = &quot;Start Service (start.sh)&quot;,</span>
+<span class="fc" id="L156">        commands = listOf(&quot;sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh&quot;)</span>
+    ),
+<span class="fc" id="L158">    AdbPrivilegedApp(</span>
+<span class="fc" id="L159">        id = &quot;vtools&quot;,</span>
+<span class="fc" id="L160">        packageName = &quot;com.omarea.vtools&quot;,</span>
+<span class="fc" id="L161">        nameZh = &quot;Scene 工具箱&quot;,</span>
+<span class="fc" id="L162">        nameEn = &quot;Scene Toolbox&quot;,</span>
+<span class="fc" id="L163">        typeDescZh = &quot;授予系统特权并启动守护服务&quot;,</span>
+<span class="fc" id="L164">        typeDescEn = &quot;Grant Privileges &amp; Start Daemon&quot;,</span>
+<span class="fc" id="L165">        commands = listOf(</span>
+<span class="fc" id="L166">            &quot;pm grant com.omarea.vtools android.permission.WRITE_SECURE_SETTINGS&quot;,</span>
+<span class="fc" id="L167">            &quot;pm grant com.omarea.vtools android.permission.DUMP&quot;,</span>
+<span class="fc" id="L168">            &quot;pm grant com.omarea.vtools android.permission.PACKAGE_USAGE_STATS&quot;,</span>
+<span class="fc" id="L169">            &quot;sh /storage/emulated/0/Android/data/com.omarea.vtools/up.sh || sh /sdcard/Android/data/com.omarea.vtools/up.sh&quot;</span>
+        )
+    ),
+<span class="fc" id="L172">    AdbPrivilegedApp(</span>
+<span class="fc" id="L173">        id = &quot;permissiondog&quot;,</span>
+<span class="fc" id="L174">        packageName = &quot;com.catchingnow.permissiondog&quot;,</span>
+<span class="fc" id="L175">        nameZh = &quot;权限狗 PermissionDog&quot;,</span>
+<span class="fc" id="L176">        nameEn = &quot;PermissionDog&quot;,</span>
+<span class="fc" id="L177">        typeDescZh = &quot;授予系统特权 (Secure Settings &amp; Dump)&quot;,</span>
+<span class="fc" id="L178">        typeDescEn = &quot;Grant Privileges (Secure Settings &amp; Dump)&quot;,</span>
+<span class="fc" id="L179">        commands = listOf(</span>
+<span class="fc" id="L180">            &quot;pm grant com.catchingnow.permissiondog android.permission.WRITE_SECURE_SETTINGS&quot;,</span>
+<span class="fc" id="L181">            &quot;pm grant com.catchingnow.permissiondog android.permission.DUMP&quot;</span>
+        )
+    ),
+<span class="fc" id="L184">    AdbPrivilegedApp(</span>
+<span class="fc" id="L185">        id = &quot;twtools&quot;,</span>
+<span class="fc" id="L186">        packageName = &quot;com.twtools.app&quot;,</span>
+<span class="fc" id="L187">        nameZh = &quot;爱玩机工具箱&quot;,</span>
+<span class="fc" id="L188">        nameEn = &quot;TwTools&quot;,</span>
+<span class="fc" id="L189">        typeDescZh = &quot;授予系统特权 (Secure Settings &amp; Usage Stats)&quot;,</span>
+<span class="fc" id="L190">        typeDescEn = &quot;Grant Privileges (Secure Settings &amp; Usage Stats)&quot;,</span>
+<span class="fc" id="L191">        commands = listOf(</span>
+<span class="fc" id="L192">            &quot;pm grant com.twtools.app android.permission.WRITE_SECURE_SETTINGS&quot;,</span>
+<span class="fc" id="L193">            &quot;pm grant com.twtools.app android.permission.DUMP&quot;,</span>
+<span class="fc" id="L194">            &quot;pm grant com.twtools.app android.permission.PACKAGE_USAGE_STATS&quot;</span>
+        )
+    ),
+<span class="fc" id="L197">    AdbPrivilegedApp(</span>
+<span class="fc" id="L198">        id = &quot;island&quot;,</span>
+<span class="fc" id="L199">        packageName = &quot;com.oasisfeng.island&quot;,</span>
+<span class="fc" id="L200">        nameZh = &quot;炼妖壶 Island&quot;,</span>
+<span class="fc" id="L201">        nameEn = &quot;Island&quot;,</span>
+<span class="fc" id="L202">        typeDescZh = &quot;激活 Device Owner 权限&quot;,</span>
+<span class="fc" id="L203">        typeDescEn = &quot;Activate Device Owner Privilege&quot;,</span>
+<span class="fc" id="L204">        commands = listOf(&quot;dpm set-device-owner com.oasisfeng.island/.IslandDeviceAdminReceiver&quot;)</span>
+    ),
+<span class="fc" id="L206">    AdbPrivilegedApp(</span>
+<span class="fc" id="L207">        id = &quot;greenify&quot;,</span>
+<span class="fc" id="L208">        packageName = &quot;com.oasisfeng.greenify&quot;,</span>
+<span class="fc" id="L209">        nameZh = &quot;绿色守护 Greenify&quot;,</span>
+<span class="fc" id="L210">        nameEn = &quot;Greenify&quot;,</span>
+<span class="fc" id="L211">        typeDescZh = &quot;授予系统特权 (休眠与唤醒追踪)&quot;,</span>
+<span class="fc" id="L212">        typeDescEn = &quot;Grant Privileges (Hibernation &amp; Wake-up Tracker)&quot;,</span>
+<span class="fc" id="L213">        commands = listOf(</span>
+<span class="fc" id="L214">            &quot;pm grant com.oasisfeng.greenify android.permission.WRITE_SECURE_SETTINGS&quot;,</span>
+<span class="fc" id="L215">            &quot;pm grant com.oasisfeng.greenify android.permission.DUMP&quot;,</span>
+<span class="fc" id="L216">            &quot;pm grant com.oasisfeng.greenify android.permission.READ_LOGS&quot;,</span>
+<span class="fc" id="L217">            &quot;pm grant com.oasisfeng.greenify android.permission.PACKAGE_USAGE_STATS&quot;</span>
+        )
+    ),
+<span class="fc" id="L220">    AdbPrivilegedApp(</span>
+<span class="fc" id="L221">        id = &quot;appops&quot;,</span>
+<span class="fc" id="L222">        packageName = &quot;rikka.appops&quot;,</span>
+<span class="fc" id="L223">        nameZh = &quot;App Ops&quot;,</span>
+<span class="fc" id="L224">        nameEn = &quot;App Ops&quot;,</span>
+<span class="fc" id="L225">        typeDescZh = &quot;启动服务 (官方 start.sh)&quot;,</span>
+<span class="fc" id="L226">        typeDescEn = &quot;Start Service (Official start.sh)&quot;,</span>
+<span class="fc" id="L227">        commands = listOf(</span>
+<span class="fc" id="L228">            &quot;sh /storage/emulated/0/Android/data/rikka.appops/files/start.sh || sh /sdcard/Android/data/rikka.appops/files/start.sh&quot;</span>
+        )
+    )
+)
+
+/**
+ * 实用工具主页面：承载设备看板、5555端口开关、ADB特权应用授权、文件推送、Fastboot镜像刷写等卡片
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ToolsScreen(
+    s: Strings,
+    lang: String,
+    onNavigateToSection: (ToolsSection) -&gt; Unit,
+    onNavigateToHome: () -&gt; Unit,
+<span class="nc" id="L243">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L245">    val context = LocalContext.current</span>
+<span class="nc" id="L246">    val connected by AdbManager.connected</span>
+<span class="nc" id="L247">    val isFastboot by AdbManager.isFastbootMode</span>
+<span class="nc" id="L248">    val model by AdbManager.model</span>
+<span class="nc" id="L249">    val os by AdbManager.os</span>
+<span class="nc" id="L250">    val battery by AdbManager.battery</span>
+<span class="nc" id="L251">    val selinux by AdbManager.selinux</span>
+<span class="nc" id="L252">    val tcpip5555Enabled by AdbManager.isTcpip5555Enabled</span>
+
+<span class="nc" id="L254">    var menuExpanded by remember { mutableStateOf(false) }</span>
+
+    // 常用工具弹窗状态
+<span class="nc" id="L257">    var showPushDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L258">    var showFlashDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L259">    var showAdbAuthDialog by remember { mutableStateOf(false) }</span>
+
+<span class="nc" id="L261">    var selectedPushUri by remember { mutableStateOf&lt;Uri?&gt;(null) }</span>
+<span class="nc" id="L262">    var selectedPushName by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L263">    var pushTargetDir by remember { mutableStateOf(&quot;/sdcard/Download/&quot;) }</span>
+
+<span class="nc" id="L265">    var selectedFlashUri by remember { mutableStateOf&lt;Uri?&gt;(null) }</span>
+<span class="nc" id="L266">    var selectedFlashName by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L267">    var flashPartition by remember { mutableStateOf(&quot;boot&quot;) }</span>
+
+    // 执行结果弹窗状态
+<span class="nc" id="L270">    var resultDialogTitle by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L271">    var resultDialogCommand by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L272">    var resultDialogOutput by remember { mutableStateOf&lt;String?&gt;(null) }</span>
+<span class="nc" id="L273">    var isRunningCommand by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L274">    var showResultDialog by remember { mutableStateOf(false) }</span>
+
+<span class="nc" id="L276">    val pushPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -&gt;</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L278">            selectedPushUri = uri</span>
+<span class="nc" id="L279">            selectedPushName = getFileNameFromUri(context, uri)</span>
+        }
+<span class="nc" id="L281">    }</span>
+
+<span class="nc" id="L283">    val flashPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -&gt;</span>
+<span class="nc bnc" id="L284" title="All 2 branches missed.">        if (uri != null) {</span>
+<span class="nc" id="L285">            selectedFlashUri = uri</span>
+<span class="nc" id="L286">            selectedFlashName = getFileNameFromUri(context, uri)</span>
+        }
+<span class="nc" id="L288">    }</span>
+
+<span class="nc" id="L290">    val coroutineScope = rememberCoroutineScope()</span>
+
+    // 墓碑模式 (Cached Apps Freezer) 状态
+<span class="nc" id="L293">    var freezerEnabled by remember { mutableStateOf&lt;Boolean?&gt;(null) }</span>
+<span class="nc" id="L294">    var isFreezerOperating by remember { mutableStateOf(false) }</span>
+
+    // 屏幕密度 (DPI) 状态
+<span class="nc" id="L297">    var showDpiDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L298">    var physicalDpi by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L299">    var currentDpi by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L300">    var dpiInputText by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L301">    var isDpiOperating by remember { mutableStateOf(false) }</span>
+
+    // 屏幕截图状态与磁盘文件缓存
+<span class="nc" id="L304">    var showScreenshotDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L305">    var screenshotBitmap by remember { mutableStateOf&lt;Bitmap?&gt;(null) }</span>
+<span class="nc" id="L306">    var screenshotRemotePath by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L307">    var isCapturingScreenshot by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L308">    var localTempScreenshotFile by remember { mutableStateOf&lt;File?&gt;(null) }</span>
+
+    // 统一截屏执行逻辑：增加 try-catch 异常保护与自动关流，避免断网拔线导致崩溃
+<span class="nc" id="L311">    val captureScreenshotAction: () -&gt; Unit = {</span>
+<span class="nc bnc" id="L312" title="All 6 branches missed.">        if (!isCapturingScreenshot &amp;&amp; connected &amp;&amp; !isFastboot) {</span>
+<span class="nc" id="L313">            isCapturingScreenshot = true</span>
+<span class="nc" id="L314">            coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L315">                var ok = false</span>
+<span class="nc" id="L316">                val remotePath = &quot;/sdcard/screenshot.png&quot;</span>
+<span class="nc" id="L317">                val localFile = File(context.cacheDir, &quot;screencap_temp.png&quot;)</span>
+<span class="nc" id="L318">                try {</span>
+<span class="nc" id="L319">                    AdbManager.execCapture(&quot;screencap -p $remotePath&quot;)</span>
+<span class="nc" id="L320">                    val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">                    if (conn != null) {</span>
+<span class="nc" id="L322">                        FileOutputStream(localFile).use { stream -&gt;</span>
+<span class="nc" id="L323">                            ok = conn.pullFile(remotePath, stream) { _, _, _ -&gt; }</span>
+<span class="nc" id="L324">                        }</span>
+                    }
+<span class="nc" id="L326">                } catch (_: Exception) {</span>
+<span class="nc" id="L327">                    ok = false</span>
+                }
+
+<span class="nc bnc" id="L330" title="All 6 branches missed.">                if (ok &amp;&amp; localFile.exists() &amp;&amp; localFile.length() &gt; 0) {</span>
+<span class="nc" id="L331">                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }</span>
+<span class="nc" id="L332">                    BitmapFactory.decodeFile(localFile.absolutePath, boundsOpts)</span>
+<span class="nc" id="L333">                    var sampleSize = 1</span>
+<span class="nc" id="L334">                    val maxDim = 1280</span>
+<span class="nc bnc" id="L335" title="All 4 branches missed.">                    if (boundsOpts.outHeight &gt; maxDim || boundsOpts.outWidth &gt; maxDim) {</span>
+<span class="nc" id="L336">                        val halfH = boundsOpts.outHeight / 2</span>
+<span class="nc" id="L337">                        val halfW = boundsOpts.outWidth / 2</span>
+<span class="nc bnc" id="L338" title="All 4 branches missed.">                        while ((halfH / sampleSize) &gt;= maxDim || (halfW / sampleSize) &gt;= maxDim) {</span>
+<span class="nc" id="L339">                            sampleSize *= 2</span>
+                        }
+                    }
+<span class="nc" id="L342">                    val decodeOpts = BitmapFactory.Options().apply {</span>
+<span class="nc" id="L343">                        inSampleSize = sampleSize</span>
+<span class="nc" id="L344">                        inPreferredConfig = Bitmap.Config.RGB_565</span>
+<span class="nc" id="L345">                    }</span>
+<span class="nc" id="L346">                    val bmp = BitmapFactory.decodeFile(localFile.absolutePath, decodeOpts)</span>
+<span class="nc" id="L347">                    withContext(Dispatchers.Main) {</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">                        screenshotBitmap?.recycle()</span>
+<span class="nc" id="L349">                        screenshotBitmap = bmp</span>
+<span class="nc" id="L350">                        screenshotRemotePath = remotePath</span>
+<span class="nc" id="L351">                        localTempScreenshotFile = localFile</span>
+<span class="nc" id="L352">                        showScreenshotDialog = true</span>
+<span class="nc" id="L353">                        isCapturingScreenshot = false</span>
+<span class="nc" id="L354">                    }</span>
+                } else {
+<span class="nc" id="L356">                    withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L357">                        isCapturingScreenshot = false</span>
+<span class="nc" id="L358">                        Toast.makeText(context, s.toolScreenshotPullFailed, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L359">                    }</span>
+                }
+<span class="nc" id="L361">            }</span>
+        }
+<span class="nc" id="L363">    }</span>
+
+    // 设备连接后拉取墓碑模式与 DPI 信息
+<span class="nc" id="L366">    LaunchedEffect(connected, isFastboot) {</span>
+<span class="nc bnc" id="L367" title="All 4 branches missed.">        if (connected &amp;&amp; !isFastboot) {</span>
+<span class="nc" id="L368">            withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L369">                val out1 = AdbManager.execCapture(&quot;device_config get activity_manager_native_boot use_freezer&quot;).trim()</span>
+<span class="nc" id="L370">                val out2 = AdbManager.execCapture(&quot;device_config get activity_manager use_freezer&quot;).trim()</span>
+<span class="nc" id="L371">                val out3 = AdbManager.execCapture(&quot;settings get global cached_apps_freezer&quot;).trim()</span>
+<span class="nc bnc" id="L372" title="All 6 branches missed.">                val isFrozen = (out1 == &quot;true&quot; || out2 == &quot;true&quot; || out3 == &quot;1&quot;)</span>
+
+<span class="nc" id="L374">                val densityOut = AdbManager.execCapture(&quot;wm density&quot;).trim()</span>
+<span class="nc bnc" id="L375" title="All 6 branches missed.">                val physMatch = Regex(&quot;&quot;&quot;Physical density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+<span class="nc bnc" id="L376" title="All 6 branches missed.">                val overMatch = Regex(&quot;&quot;&quot;Override density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+
+<span class="nc bnc" id="L378" title="All 2 branches missed.">                withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L379">                    freezerEnabled = isFrozen</span>
+<span class="nc" id="L380">                    physicalDpi = physMatch</span>
+<span class="nc bnc" id="L381" title="All 4 branches missed.">                    currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch</span>
+<span class="nc" id="L382">                }</span>
+<span class="nc" id="L383">            }</span>
+        } else {
+<span class="nc" id="L385">            freezerEnabled = null</span>
+<span class="nc" id="L386">            physicalDpi = &quot;&quot;</span>
+<span class="nc" id="L387">            currentDpi = &quot;&quot;</span>
+        }
+<span class="nc" id="L389">    }</span>
+
+<span class="nc" id="L391">    Column(modifier = modifier.fillMaxSize()) {</span>
+<span class="nc" id="L392">        TopAppBar(</span>
+<span class="nc" id="L393">            title = { Text(s.tabTools) },</span>
+<span class="nc" id="L394">            navigationIcon = {</span>
+<span class="nc" id="L395">                IconButton(onClick = { menuExpanded = true }) {</span>
+<span class="nc" id="L396">                    Icon(Icons.Filled.Menu, contentDescription = s.tabTools)</span>
+                }
+<span class="nc" id="L398">                DropdownMenu(</span>
+<span class="nc" id="L399">                    expanded = menuExpanded,</span>
+<span class="nc" id="L400">                    onDismissRequest = { menuExpanded = false }</span>
+<span class="nc" id="L401">                ) {</span>
+<span class="nc" id="L402">                    DropdownMenuItem(</span>
+<span class="nc" id="L403">                        text = { Text(s.tabTools, fontWeight = FontWeight.Bold) },</span>
+<span class="nc" id="L404">                        onClick = { menuExpanded = false },</span>
+<span class="nc" id="L405">                        leadingIcon = { Icon(Icons.Filled.Build, null) }</span>
+                    )
+<span class="nc" id="L407">                    DropdownMenuItem(</span>
+<span class="nc" id="L408">                        text = { Text(s.tabCommands) },</span>
+<span class="nc" id="L409">                        onClick = {</span>
+<span class="nc" id="L410">                            menuExpanded = false</span>
+<span class="nc" id="L411">                            onNavigateToSection(ToolsSection.COMMANDS)</span>
+<span class="nc" id="L412">                        },</span>
+<span class="nc" id="L413">                        leadingIcon = { Icon(Icons.Filled.Code, null) }</span>
+                    )
+                }
+            },
+<span class="nc" id="L417">            actions = {</span>
+<span class="nc" id="L418">                Text(</span>
+<span class="nc bnc" id="L419" title="All 4 branches missed.">                    text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,</span>
+<span class="nc" id="L420">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc bnc" id="L421" title="All 2 branches missed.">                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                )
+<span class="nc" id="L423">                Spacer(Modifier.width(12.dp))</span>
+            }
+        )
+
+<span class="nc" id="L427">        LazyColumn(</span>
+<span class="nc" id="L428">            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L429">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L430">            verticalArrangement = Arrangement.spacedBy(14.dp)</span>
+<span class="nc" id="L431">        ) {</span>
+            // 1. 设备状态信息看板与 5555 端口
+<span class="nc" id="L433">            item {</span>
+<span class="nc" id="L434">                Card(</span>
+<span class="nc" id="L435">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),</span>
+<span class="nc" id="L436">                    modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L437">                ) {</span>
+<span class="nc" id="L438">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L439">                        Row(</span>
+<span class="nc" id="L440">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L441">                            horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L442">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc" id="L444">                            Text(</span>
+<span class="nc" id="L445">                                text = s.deviceInfoTitle,</span>
+<span class="nc" id="L446">                                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L447">                                color = MaterialTheme.colorScheme.primary</span>
+                            )
+<span class="nc" id="L449">                            Text(</span>
+<span class="nc bnc" id="L450" title="All 4 branches missed.">                                text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,</span>
+<span class="nc" id="L451">                                style = MaterialTheme.typography.labelMedium,</span>
+<span class="nc bnc" id="L452" title="All 2 branches missed.">                                color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+<span class="nc" id="L454">                        }</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">                        if (connected) {</span>
+<span class="nc" id="L456">                            Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L457">                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {</span>
+<span class="nc" id="L458">                                Column(Modifier.weight(1f)) {</span>
+<span class="nc bnc" id="L459" title="All 2 branches missed.">                                    Text(&quot;${s.model}: ${model.ifBlank { I18n.current.valueUnknown }}&quot;, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L460">                                    Spacer(Modifier.height(2.dp))</span>
+<span class="nc bnc" id="L461" title="All 2 branches missed.">                                    Text(&quot;${s.os}: ${os.ifBlank { I18n.current.valueUnknown }}&quot;, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L462">                                }</span>
+<span class="nc" id="L463">                                Column(Modifier.weight(1f)) {</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">                                    Text(&quot;${s.bat}: ${battery.ifBlank { I18n.current.valueUnknown }}&quot;, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L465">                                    Spacer(Modifier.height(2.dp))</span>
+<span class="nc bnc" id="L466" title="All 2 branches missed.">                                    Text(&quot;${s.sel}: ${selinux.ifBlank { I18n.current.valueUnknown }}&quot;, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L467">                                }</span>
+<span class="nc" id="L468">                            }</span>
+<span class="nc bnc" id="L469" title="All 2 branches missed.">                            if (!isFastboot) {</span>
+<span class="nc" id="L470">                                Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L471">                                HorizontalDivider()</span>
+<span class="nc" id="L472">                                Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L473">                                Row(</span>
+<span class="nc" id="L474">                                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L475">                                    horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L476">                                    verticalAlignment = Alignment.CenterVertically</span>
+                                ) {
+<span class="nc" id="L478">                                    Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L479">                                        Text(s.tcpip5555StatusLabel, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L480">                                        Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L481">                                        Text(</span>
+<span class="nc bnc" id="L482" title="All 2 branches missed.">                                            if (tcpip5555Enabled) s.statusOn else s.statusOff,</span>
+<span class="nc" id="L483">                                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">                                            color = if (tcpip5555Enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                        )
+<span class="nc" id="L486">                                    }</span>
+<span class="nc" id="L487">                                    Button(</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">                                        onClick = { AdbManager.setTcpip5555(!tcpip5555Enabled) },</span>
+<span class="nc" id="L489">                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)</span>
+<span class="nc" id="L490">                                    ) {</span>
+<span class="nc bnc" id="L491" title="All 2 branches missed.">                                        Text(if (tcpip5555Enabled) s.turnOff else s.turnOn)</span>
+                                    }
+<span class="nc" id="L493">                                }</span>
+                            }
+                        }
+<span class="nc" id="L496">                    }</span>
+                }
+            }
+
+            // 墓碑模式卡片 (Cached Apps Freezer)
+<span class="nc" id="L501">            item {</span>
+<span class="nc" id="L502">                Card(</span>
+<span class="nc" id="L503">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L504">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L505">                ) {</span>
+<span class="nc" id="L506">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L507">                        Row(</span>
+<span class="nc" id="L508">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L509">                            verticalAlignment = Alignment.CenterVertically</span>
+                        ) {
+<span class="nc" id="L511">                            FilledTonalIconButton(</span>
+<span class="nc" id="L512">                                onClick = {},</span>
+<span class="nc" id="L513">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L514">                            ) {</span>
+<span class="nc" id="L515">                                Icon(Icons.Filled.HourglassTop, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L517">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L518">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L519">                                Text(s.toolFreezerTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L520">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L521">                                val freezerStatusStr = when (freezerEnabled) {</span>
+<span class="nc bnc" id="L522" title="All 2 branches missed.">                                    true -&gt; s.mcpAuthOn</span>
+<span class="nc bnc" id="L523" title="All 2 branches missed.">                                    false -&gt; s.mcpAuthOff</span>
+<span class="nc bnc" id="L524" title="All 2 branches missed.">                                    null -&gt; &quot;--&quot;</span>
+                                }
+<span class="nc" id="L526">                                Text(</span>
+<span class="nc" id="L527">                                    String.format(s.toolFreezerDesc, freezerStatusStr),</span>
+<span class="nc" id="L528">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L529">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L531">                            }</span>
+<span class="nc" id="L532">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L533">                            Switch(</span>
+<span class="nc" id="L534">                                checked = freezerEnabled == true,</span>
+<span class="nc bnc" id="L535" title="All 6 branches missed.">                                enabled = connected &amp;&amp; !isFastboot &amp;&amp; !isFreezerOperating,</span>
+<span class="nc" id="L536">                                onCheckedChange = { targetState -&gt;</span>
+<span class="nc" id="L537">                                    coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L538">                                        isFreezerOperating = true</span>
+<span class="nc bnc" id="L539" title="All 2 branches missed.">                                        val cmd = if (targetState) {</span>
+<span class="nc" id="L540">                                            &quot;cmd device_config put activity_manager_native_boot use_freezer true ; cmd device_config put activity_manager use_freezer true ; settings put global cached_apps_freezer 1&quot;</span>
+                                        } else {
+<span class="nc" id="L542">                                            &quot;cmd device_config put activity_manager_native_boot use_freezer false ; cmd device_config put activity_manager use_freezer false ; settings put global cached_apps_freezer 0&quot;</span>
+                                        }
+<span class="nc" id="L544">                                        AdbManager.execCapture(cmd)</span>
+<span class="nc" id="L545">                                        val out1 = AdbManager.execCapture(&quot;device_config get activity_manager_native_boot use_freezer&quot;).trim()</span>
+<span class="nc" id="L546">                                        val out2 = AdbManager.execCapture(&quot;device_config get activity_manager use_freezer&quot;).trim()</span>
+<span class="nc" id="L547">                                        val out3 = AdbManager.execCapture(&quot;settings get global cached_apps_freezer&quot;).trim()</span>
+<span class="nc" id="L548">                                        withContext(Dispatchers.Main) {</span>
+<span class="nc bnc" id="L549" title="All 6 branches missed.">                                            freezerEnabled = (out1 == &quot;true&quot; || out2 == &quot;true&quot; || out3 == &quot;1&quot;)</span>
+<span class="nc" id="L550">                                            isFreezerOperating = false</span>
+<span class="nc" id="L551">                                        }</span>
+<span class="nc" id="L552">                                    }</span>
+<span class="nc" id="L553">                                }</span>
+                            )
+<span class="nc" id="L555">                        }</span>
+<span class="nc" id="L556">                    }</span>
+                }
+            }
+
+            // 修改 DPI 卡片
+<span class="nc" id="L561">            item {</span>
+<span class="nc" id="L562">                Card(</span>
+<span class="nc" id="L563">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L564">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L565">                ) {</span>
+<span class="nc" id="L566">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L567">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L568">                            FilledTonalIconButton(</span>
+<span class="nc" id="L569">                                onClick = {</span>
+<span class="nc" id="L570">                                    dpiInputText = currentDpi</span>
+<span class="nc" id="L571">                                    showDpiDialog = true</span>
+<span class="nc" id="L572">                                },</span>
+<span class="nc" id="L573">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L574">                            ) {</span>
+<span class="nc" id="L575">                                Icon(Icons.Filled.AspectRatio, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L577">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L578">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L579">                                Text(s.toolDpiTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L580">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L581">                                Text(</span>
+<span class="nc bnc" id="L582" title="All 4 branches missed.">                                    String.format(s.toolDpiDesc, physicalDpi.ifBlank { &quot;--&quot; }, currentDpi.ifBlank { &quot;--&quot; }),</span>
+<span class="nc" id="L583">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L584">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L586">                            }</span>
+<span class="nc" id="L587">                        }</span>
+<span class="nc" id="L588">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L589">                        Button(</span>
+<span class="nc" id="L590">                            onClick = {</span>
+<span class="nc" id="L591">                                dpiInputText = currentDpi</span>
+<span class="nc" id="L592">                                showDpiDialog = true</span>
+<span class="nc" id="L593">                            },</span>
+<span class="nc" id="L594">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L595" title="All 4 branches missed.">                            enabled = connected &amp;&amp; !isFastboot</span>
+<span class="nc" id="L596">                        ) {</span>
+<span class="nc" id="L597">                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L598">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L599">                            Text(s.toolDpiTitle)</span>
+                        }
+<span class="nc" id="L601">                    }</span>
+                }
+            }
+
+            // 屏幕截图卡片
+<span class="nc" id="L606">            item {</span>
+<span class="nc" id="L607">                Card(</span>
+<span class="nc" id="L608">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L609">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L610">                ) {</span>
+<span class="nc" id="L611">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L612">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L613">                            FilledTonalIconButton(</span>
+<span class="nc" id="L614">                                onClick = { captureScreenshotAction() },</span>
+<span class="nc" id="L615">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L616">                            ) {</span>
+<span class="nc" id="L617">                                Icon(Icons.Filled.Screenshot, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L619">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L620">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L621">                                Text(s.toolScreenshotTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L622">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L623">                                Text(</span>
+<span class="nc" id="L624">                                    s.toolScreenshotDesc,</span>
+<span class="nc" id="L625">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L626">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L628">                            }</span>
+<span class="nc" id="L629">                        }</span>
+<span class="nc" id="L630">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L631">                        Button(</span>
+<span class="nc" id="L632">                            onClick = { captureScreenshotAction() },</span>
+<span class="nc" id="L633">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L634" title="All 6 branches missed.">                            enabled = connected &amp;&amp; !isFastboot &amp;&amp; !isCapturingScreenshot</span>
+<span class="nc" id="L635">                        ) {</span>
+<span class="nc" id="L636">                            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L637">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc bnc" id="L638" title="All 2 branches missed.">                            Text(if (isCapturingScreenshot) s.toolScreenshotCapturing else s.toolScreenshotTitle)</span>
+                        }
+<span class="nc" id="L640">                    }</span>
+                }
+            }
+
+            // 2. 应用与框架特权授权卡片
+<span class="nc" id="L645">            item {</span>
+<span class="nc" id="L646">                Card(</span>
+<span class="nc" id="L647">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L648">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L649">                ) {</span>
+<span class="nc" id="L650">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L651">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L652">                            FilledTonalIconButton(</span>
+<span class="nc" id="L653">                                onClick = { showAdbAuthDialog = true },</span>
+<span class="nc" id="L654">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L655">                            ) {</span>
+<span class="nc" id="L656">                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L658">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L659">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L660">                                Text(s.adbAuthBtn, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L661">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L662">                                Text(</span>
+<span class="nc" id="L663">                                    s.adbAuthDesc,</span>
+<span class="nc" id="L664">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L665">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L667">                            }</span>
+<span class="nc" id="L668">                        }</span>
+<span class="nc" id="L669">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L670">                        Button(</span>
+<span class="nc" id="L671">                            onClick = { showAdbAuthDialog = true },</span>
+<span class="nc" id="L672">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L673" title="All 4 branches missed.">                            enabled = connected &amp;&amp; !isFastboot</span>
+<span class="nc" id="L674">                        ) {</span>
+<span class="nc" id="L675">                            Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L676">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L677">                            Text(s.adbAuthBtn)</span>
+                        }
+<span class="nc" id="L679">                    }</span>
+                }
+            }
+
+            // 3. 文件推送卡片
+<span class="nc" id="L684">            item {</span>
+<span class="nc" id="L685">                Card(</span>
+<span class="nc" id="L686">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L687">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L688">                ) {</span>
+<span class="nc" id="L689">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L690">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L691">                            FilledTonalIconButton(</span>
+<span class="nc" id="L692">                                onClick = { showPushDialog = true },</span>
+<span class="nc" id="L693">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L694">                            ) {</span>
+<span class="nc" id="L695">                                Icon(Icons.Filled.UploadFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L697">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L698">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L699">                                Text(s.pushTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L700">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L701">                                Text(</span>
+<span class="nc" id="L702">                                    s.pushHint,</span>
+<span class="nc" id="L703">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L704">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L706">                            }</span>
+<span class="nc" id="L707">                        }</span>
+<span class="nc" id="L708">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L709">                        Button(</span>
+<span class="nc" id="L710">                            onClick = { showPushDialog = true },</span>
+<span class="nc" id="L711">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L712" title="All 4 branches missed.">                            enabled = connected &amp;&amp; !isFastboot</span>
+<span class="nc" id="L713">                        ) {</span>
+<span class="nc" id="L714">                            Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L715">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L716">                            Text(s.pushTitle)</span>
+                        }
+<span class="nc" id="L718">                    }</span>
+                }
+            }
+
+            // 4. Fastboot 镜像刷写卡片
+<span class="nc" id="L723">            item {</span>
+<span class="nc" id="L724">                Card(</span>
+<span class="nc" id="L725">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L726">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L727">                ) {</span>
+<span class="nc" id="L728">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L729">                        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L730">                            FilledTonalIconButton(</span>
+<span class="nc" id="L731">                                onClick = { showFlashDialog = true },</span>
+<span class="nc" id="L732">                                modifier = Modifier.size(40.dp)</span>
+<span class="nc" id="L733">                            ) {</span>
+<span class="nc" id="L734">                                Icon(Icons.Filled.FlashOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</span>
+                            }
+<span class="nc" id="L736">                            Spacer(Modifier.width(12.dp))</span>
+<span class="nc" id="L737">                            Column(Modifier.weight(1f)) {</span>
+<span class="nc" id="L738">                                Text(s.flashTitle, style = MaterialTheme.typography.titleMedium)</span>
+<span class="nc" id="L739">                                Spacer(Modifier.height(2.dp))</span>
+<span class="nc" id="L740">                                Text(</span>
+<span class="nc" id="L741">                                    s.fastbootHint,</span>
+<span class="nc" id="L742">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L743">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                                )
+<span class="nc" id="L745">                            }</span>
+<span class="nc" id="L746">                        }</span>
+<span class="nc" id="L747">                        Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L748">                        Button(</span>
+<span class="nc" id="L749">                            onClick = { showFlashDialog = true },</span>
+<span class="nc" id="L750">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc bnc" id="L751" title="All 4 branches missed.">                            enabled = connected &amp;&amp; isFastboot</span>
+<span class="nc" id="L752">                        ) {</span>
+<span class="nc" id="L753">                            Icon(Icons.Filled.FlashOn, contentDescription = null, modifier = Modifier.size(18.dp))</span>
+<span class="nc" id="L754">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L755">                            Text(s.flashTitle)</span>
+                        }
+<span class="nc" id="L757">                    }</span>
+                }
+            }
+<span class="nc" id="L760">        }</span>
+<span class="nc" id="L761">    }</span>
+
+    // 弹窗：修改屏幕密度 (DPI)
+<span class="nc bnc" id="L764" title="All 2 branches missed.">    if (showDpiDialog) {</span>
+<span class="nc" id="L765">        AlertDialog(</span>
+<span class="nc" id="L766">            onDismissRequest = { showDpiDialog = false },</span>
+<span class="nc" id="L767">            title = { Text(s.toolDpiDialogTitle) },</span>
+<span class="nc" id="L768">            text = {</span>
+<span class="nc" id="L769">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L770">                    Text(</span>
+<span class="nc bnc" id="L771" title="All 2 branches missed.">                        text = String.format(s.toolDpiPhysicalLabel, physicalDpi.ifBlank { &quot;--&quot; }),</span>
+<span class="nc" id="L772">                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L773">                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                    )
+<span class="nc" id="L775">                    Text(</span>
+<span class="nc bnc" id="L776" title="All 2 branches missed.">                        text = String.format(s.toolDpiCurrentLabel, currentDpi.ifBlank { &quot;--&quot; }),</span>
+<span class="nc" id="L777">                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L778">                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                    )
+<span class="nc" id="L780">                    OutlinedTextField(</span>
+<span class="nc" id="L781">                        value = dpiInputText,</span>
+<span class="nc" id="L782">                        onValueChange = { dpiInputText = it.filter { ch -&gt; ch.isDigit() } },</span>
+<span class="nc" id="L783">                        label = { Text(s.toolDpiInputLabel) },</span>
+<span class="nc" id="L784">                        placeholder = { Text(s.toolDpiInputHint) },</span>
+<span class="nc" id="L785">                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="nc" id="L786">                        singleLine = true,</span>
+<span class="nc" id="L787">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L789">                }</span>
+            },
+<span class="nc" id="L791">            confirmButton = {</span>
+<span class="nc" id="L792">                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+                    // 恢复默认按钮
+<span class="nc" id="L794">                    TextButton(</span>
+<span class="nc" id="L795">                        onClick = {</span>
+<span class="nc" id="L796">                            coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L797">                                isDpiOperating = true</span>
+<span class="nc" id="L798">                                AdbManager.execCapture(&quot;wm density reset&quot;)</span>
+<span class="nc" id="L799">                                val densityOut = AdbManager.execCapture(&quot;wm density&quot;).trim()</span>
+<span class="nc bnc" id="L800" title="All 6 branches missed.">                                val physMatch = Regex(&quot;&quot;&quot;Physical density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+<span class="nc bnc" id="L801" title="All 6 branches missed.">                                val overMatch = Regex(&quot;&quot;&quot;Override density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+<span class="nc" id="L802">                                withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L803">                                    physicalDpi = physMatch</span>
+<span class="nc bnc" id="L804" title="All 4 branches missed.">                                    currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch</span>
+<span class="nc" id="L805">                                    dpiInputText = currentDpi</span>
+<span class="nc" id="L806">                                    isDpiOperating = false</span>
+<span class="nc" id="L807">                                    showDpiDialog = false</span>
+<span class="nc" id="L808">                                }</span>
+<span class="nc" id="L809">                            }</span>
+<span class="nc" id="L810">                        },</span>
+<span class="nc bnc" id="L811" title="All 2 branches missed.">                        enabled = !isDpiOperating</span>
+<span class="nc" id="L812">                    ) {</span>
+<span class="nc" id="L813">                        Text(s.toolDpiResetBtn)</span>
+                    }
+
+                    // 确定按钮
+<span class="nc" id="L817">                    Button(</span>
+<span class="nc" id="L818">                        onClick = {</span>
+<span class="nc" id="L819">                            val targetDpi = dpiInputText.trim()</span>
+<span class="nc bnc" id="L820" title="All 12 branches missed.">                            if (targetDpi.isNotBlank() &amp;&amp; targetDpi.toIntOrNull() != null &amp;&amp; targetDpi.toInt() in 72..1000) {</span>
+<span class="nc" id="L821">                                coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L822">                                    isDpiOperating = true</span>
+<span class="nc" id="L823">                                    AdbManager.execCapture(&quot;wm density $targetDpi&quot;)</span>
+<span class="nc" id="L824">                                    val densityOut = AdbManager.execCapture(&quot;wm density&quot;).trim()</span>
+<span class="nc bnc" id="L825" title="All 6 branches missed.">                                    val physMatch = Regex(&quot;&quot;&quot;Physical density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+<span class="nc bnc" id="L826" title="All 6 branches missed.">                                    val overMatch = Regex(&quot;&quot;&quot;Override density:\s*(\d+)&quot;&quot;&quot;).find(densityOut)?.groupValues?.get(1) ?: &quot;&quot;</span>
+<span class="nc" id="L827">                                    withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L828">                                        physicalDpi = physMatch</span>
+<span class="nc bnc" id="L829" title="All 4 branches missed.">                                        currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch</span>
+<span class="nc" id="L830">                                        isDpiOperating = false</span>
+<span class="nc" id="L831">                                        showDpiDialog = false</span>
+<span class="nc" id="L832">                                    }</span>
+<span class="nc" id="L833">                                }</span>
+                            } else {
+<span class="nc" id="L835">                                Toast.makeText(context, s.toolDpiInvalidToast, Toast.LENGTH_SHORT).show()</span>
+                            }
+<span class="nc" id="L837">                        },</span>
+<span class="nc bnc" id="L838" title="All 6 branches missed.">                        enabled = !isDpiOperating &amp;&amp; dpiInputText.isNotBlank()</span>
+<span class="nc" id="L839">                    ) {</span>
+<span class="nc" id="L840">                        Text(s.confirm)</span>
+                    }
+<span class="nc" id="L842">                }</span>
+            },
+<span class="nc" id="L844">            dismissButton = {</span>
+<span class="nc" id="L845">                OutlinedButton(</span>
+<span class="nc" id="L846">                    onClick = { showDpiDialog = false },</span>
+<span class="nc bnc" id="L847" title="All 2 branches missed.">                    enabled = !isDpiOperating</span>
+<span class="nc" id="L848">                ) {</span>
+<span class="nc" id="L849">                    Text(s.cancel)</span>
+                }
+            }
+        )
+    }
+
+    // 弹窗：屏幕截图预览与交互
+<span class="nc bnc" id="L856" title="All 4 branches missed.">    if (showScreenshotDialog &amp;&amp; screenshotBitmap != null) {</span>
+<span class="nc" id="L857">        val bmp = screenshotBitmap!!</span>
+<span class="nc" id="L858">        AlertDialog(</span>
+<span class="nc" id="L859">            onDismissRequest = {</span>
+<span class="nc" id="L860">                showScreenshotDialog = false</span>
+<span class="nc" id="L861">            },</span>
+<span class="nc" id="L862">            title = { Text(s.toolScreenshotTitle) },</span>
+<span class="nc" id="L863">            text = {</span>
+<span class="nc" id="L864">                Column(</span>
+<span class="nc" id="L865">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L866">                    horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L867">                    verticalArrangement = Arrangement.spacedBy(10.dp)</span>
+                ) {
+<span class="nc bnc" id="L869" title="All 4 branches missed.">                    if (screenshotRemotePath.isNotBlank()) {</span>
+<span class="nc" id="L870">                        Text(</span>
+<span class="nc" id="L871">                            text = String.format(s.toolScreenshotRemotePath, screenshotRemotePath),</span>
+<span class="nc" id="L872">                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L873">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                        )
+                    }
+<span class="nc" id="L876">                    Box(</span>
+<span class="nc" id="L877">                        modifier = Modifier</span>
+<span class="nc" id="L878">                            .fillMaxWidth()</span>
+<span class="nc" id="L879">                            .heightIn(max = 320.dp)</span>
+<span class="nc" id="L880">                            .clip(RoundedCornerShape(8.dp))</span>
+<span class="nc" id="L881">                            .background(Color.Black.copy(alpha = 0.05f)),</span>
+<span class="nc" id="L882">                        contentAlignment = Alignment.Center</span>
+                    ) {
+<span class="nc" id="L884">                        Image(</span>
+<span class="nc" id="L885">                            bitmap = bmp.asImageBitmap(),</span>
+<span class="nc" id="L886">                            contentDescription = s.toolScreenshotTitle,</span>
+<span class="nc" id="L887">                            modifier = Modifier</span>
+<span class="nc" id="L888">                                .fillMaxWidth()</span>
+<span class="nc" id="L889">                                .padding(4.dp)</span>
+                        )
+<span class="nc" id="L891">                    }</span>
+<span class="nc" id="L892">                    Row(</span>
+<span class="nc" id="L893">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L894">                        horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+                    ) {
+                        // 保存到本机相册 (流式文件拷贝，完全不经堆内存解压，杜绝 OOM)
+<span class="nc" id="L897">                        Button(</span>
+<span class="nc" id="L898">                            onClick = {</span>
+<span class="nc" id="L899">                                val tempFile = localTempScreenshotFile</span>
+<span class="nc bnc" id="L900" title="All 4 branches missed.">                                if (tempFile != null &amp;&amp; tempFile.exists()) {</span>
+<span class="nc" id="L901">                                    coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L902">                                        var saved = false</span>
+<span class="nc" id="L903">                                        try {</span>
+<span class="nc" id="L904">                                            val values = ContentValues().apply {</span>
+<span class="nc" id="L905">                                                put(MediaStore.Images.Media.DISPLAY_NAME, &quot;screenshot_${System.currentTimeMillis()}.png&quot;)</span>
+<span class="nc" id="L906">                                                put(MediaStore.Images.Media.MIME_TYPE, &quot;image/png&quot;)</span>
+<span class="nc" id="L907">                                                put(MediaStore.Images.Media.RELATIVE_PATH, &quot;Pictures/Screenshots&quot;)</span>
+<span class="nc" id="L908">                                            }</span>
+<span class="nc" id="L909">                                            val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)</span>
+<span class="nc bnc" id="L910" title="All 2 branches missed.">                                            if (uri != null) {</span>
+<span class="nc bnc" id="L911" title="All 2 branches missed.">                                                context.contentResolver.openOutputStream(uri)?.use { out -&gt;</span>
+<span class="nc" id="L912">                                                    FileInputStream(tempFile).use { input -&gt;</span>
+<span class="nc" id="L913">                                                        input.copyTo(out)</span>
+<span class="nc" id="L914">                                                    }</span>
+                                                }
+<span class="nc" id="L916">                                                saved = true</span>
+                                            }
+<span class="nc" id="L918">                                        } catch (e: Exception) {</span>
+<span class="nc" id="L919">                                            saved = false</span>
+                                        }
+<span class="nc" id="L921">                                        withContext(Dispatchers.Main) {</span>
+<span class="nc bnc" id="L922" title="All 2 branches missed.">                                            if (saved) {</span>
+<span class="nc" id="L923">                                                Toast.makeText(context, s.toolScreenshotSavedSuccess, Toast.LENGTH_SHORT).show()</span>
+                                            }
+<span class="nc" id="L925">                                        }</span>
+<span class="nc" id="L926">                                    }</span>
+                                }
+<span class="nc" id="L928">                            },</span>
+<span class="nc" id="L929">                            modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L930">                        ) {</span>
+<span class="nc" id="L931">                            Text(s.toolScreenshotSaveLocal, fontSize = 12.sp)</span>
+                        }
+
+                        // 删除被控端截图文件
+<span class="nc bnc" id="L935" title="All 4 branches missed.">                        if (screenshotRemotePath.isNotBlank()) {</span>
+<span class="nc" id="L936">                            OutlinedButton(</span>
+<span class="nc" id="L937">                                onClick = {</span>
+<span class="nc" id="L938">                                    val pathToDelete = screenshotRemotePath</span>
+<span class="nc" id="L939">                                    coroutineScope.launch(Dispatchers.IO) {</span>
+<span class="nc" id="L940">                                        AdbManager.execCapture(&quot;rm -f $pathToDelete&quot;)</span>
+<span class="nc" id="L941">                                        withContext(Dispatchers.Main) {</span>
+<span class="nc" id="L942">                                            screenshotRemotePath = &quot;&quot;</span>
+<span class="nc" id="L943">                                            Toast.makeText(context, s.toolScreenshotDeleteSuccess, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L944">                                        }</span>
+<span class="nc" id="L945">                                    }</span>
+<span class="nc" id="L946">                                },</span>
+<span class="nc" id="L947">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L948">                            ) {</span>
+<span class="nc" id="L949">                                Text(s.toolScreenshotDeleteRemote, fontSize = 12.sp)</span>
+                            }
+                        }
+<span class="nc" id="L952">                    }</span>
+<span class="nc" id="L953">                }</span>
+            },
+<span class="nc" id="L955">            confirmButton = {</span>
+<span class="nc" id="L956">                Button(onClick = { showScreenshotDialog = false }) {</span>
+<span class="nc" id="L957">                    Text(s.close)</span>
+                }
+            },
+<span class="nc" id="L960">            dismissButton = {</span>
+<span class="nc" id="L961">                OutlinedButton(</span>
+<span class="nc" id="L962">                    onClick = { captureScreenshotAction() }</span>
+<span class="nc" id="L963">                ) {</span>
+<span class="nc" id="L964">                    Text(s.toolScreenshotRetake)</span>
+                }
+            }
+        )
+    }
+
+    // 弹窗 A：ADB 文件推送 (Push)
+<span class="nc bnc" id="L971" title="All 2 branches missed.">    if (showPushDialog) {</span>
+<span class="nc" id="L972">        AlertDialog(</span>
+<span class="nc" id="L973">            onDismissRequest = { showPushDialog = false },</span>
+<span class="nc" id="L974">            title = { Text(s.pushTitle) },</span>
+<span class="nc" id="L975">            text = {</span>
+<span class="nc" id="L976">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L977">                    OutlinedTextField(</span>
+<span class="nc" id="L978">                        value = pushTargetDir,</span>
+<span class="nc" id="L979">                        onValueChange = { pushTargetDir = it },</span>
+<span class="nc" id="L980">                        label = { Text(s.pushTargetDirLabel) },</span>
+<span class="nc" id="L981">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L983">                    OutlinedButton(</span>
+<span class="nc" id="L984">                        onClick = { pushPickerLauncher.launch(&quot;*/*&quot;) },</span>
+<span class="nc" id="L985">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L986">                    ) {</span>
+<span class="nc bnc" id="L987" title="All 2 branches missed.">                        Text(if (selectedPushName.isBlank()) s.pushChooseFileBtn else String.format(I18n.current.pushSelectedFile, selectedPushName))</span>
+                    }
+<span class="nc" id="L989">                }</span>
+            },
+<span class="nc" id="L991">            confirmButton = {</span>
+<span class="nc" id="L992">                Button(</span>
+<span class="nc" id="L993">                    onClick = {</span>
+<span class="nc" id="L994">                        val uri = selectedPushUri</span>
+<span class="nc bnc" id="L995" title="All 10 branches missed.">                        if (uri != null &amp;&amp; selectedPushName.isNotBlank() &amp;&amp; pushTargetDir.isNotBlank()) {</span>
+<span class="nc" id="L996">                            AdbManager.pushFile(context, uri, selectedPushName, pushTargetDir.trim())</span>
+<span class="nc" id="L997">                            showPushDialog = false</span>
+<span class="nc" id="L998">                            onNavigateToHome()</span>
+                        }
+<span class="nc" id="L1000">                    },</span>
+<span class="nc bnc" id="L1001" title="All 6 branches missed.">                    enabled = selectedPushUri != null &amp;&amp; pushTargetDir.isNotBlank()</span>
+<span class="nc" id="L1002">                ) {</span>
+<span class="nc" id="L1003">                    Text(s.pushStartBtn)</span>
+                }
+            },
+<span class="nc" id="L1006">            dismissButton = {</span>
+<span class="nc" id="L1007">                OutlinedButton(onClick = { showPushDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+    // 弹窗 C：Fastboot 镜像刷写 (Flash)
+<span class="nc bnc" id="L1013" title="All 2 branches missed.">    if (showFlashDialog) {</span>
+<span class="nc" id="L1014">        AlertDialog(</span>
+<span class="nc" id="L1015">            onDismissRequest = { showFlashDialog = false },</span>
+<span class="nc" id="L1016">            title = { Text(s.flashTitle) },</span>
+<span class="nc" id="L1017">            text = {</span>
+<span class="nc" id="L1018">                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L1019">                    OutlinedTextField(</span>
+<span class="nc" id="L1020">                        value = flashPartition,</span>
+<span class="nc" id="L1021">                        onValueChange = { flashPartition = it },</span>
+<span class="nc" id="L1022">                        label = { Text(s.flashPartitionLabel) },</span>
+<span class="nc" id="L1023">                        modifier = Modifier.fillMaxWidth()</span>
+                    )
+<span class="nc" id="L1025">                    OutlinedButton(</span>
+<span class="nc" id="L1026">                        onClick = { flashPickerLauncher.launch(&quot;*/*&quot;) },</span>
+<span class="nc" id="L1027">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L1028">                    ) {</span>
+<span class="nc bnc" id="L1029" title="All 2 branches missed.">                        Text(if (selectedFlashName.isBlank()) s.flashChooseImgBtn else String.format(s.pushSelectedFile, selectedFlashName))</span>
+                    }
+<span class="nc" id="L1031">                }</span>
+            },
+<span class="nc" id="L1033">            confirmButton = {</span>
+<span class="nc" id="L1034">                Button(</span>
+<span class="nc" id="L1035">                    onClick = {</span>
+<span class="nc" id="L1036">                        val uri = selectedFlashUri</span>
+<span class="nc bnc" id="L1037" title="All 10 branches missed.">                        if (uri != null &amp;&amp; selectedFlashName.isNotBlank() &amp;&amp; flashPartition.isNotBlank()) {</span>
+<span class="nc" id="L1038">                            AdbManager.flashPartition(context, uri, selectedFlashName, flashPartition.trim())</span>
+<span class="nc" id="L1039">                            showFlashDialog = false</span>
+<span class="nc" id="L1040">                            onNavigateToHome()</span>
+                        }
+<span class="nc" id="L1042">                    },</span>
+<span class="nc bnc" id="L1043" title="All 6 branches missed.">                    enabled = selectedFlashUri != null &amp;&amp; flashPartition.isNotBlank()</span>
+<span class="nc" id="L1044">                ) {</span>
+<span class="nc" id="L1045">                    Text(s.flashStartBtn)</span>
+                }
+            },
+<span class="nc" id="L1048">            dismissButton = {</span>
+<span class="nc" id="L1049">                OutlinedButton(onClick = { showFlashDialog = false }) { Text(s.cancel) }</span>
+            }
+        )
+    }
+
+<span class="nc bnc" id="L1054" title="All 2 branches missed.">    if (showAdbAuthDialog) {</span>
+<span class="nc" id="L1055">        com.aoooa.adb.ui.tools.AdbAuthorizationDialog(s, lang, connected, onDismiss = { showAdbAuthDialog = false }) { command, output -&gt;</span>
+<span class="nc" id="L1056">            resultDialogTitle = s.adbAuthResultTitle</span>
+<span class="nc" id="L1057">            resultDialogCommand = command</span>
+<span class="nc" id="L1058">            resultDialogOutput = output</span>
+<span class="nc" id="L1059">            showResultDialog = true</span>
+<span class="nc" id="L1060">        }</span>
+    }
+
+<span class="nc bnc" id="L1063" title="All 2 branches missed.">    if (showResultDialog) {</span>
+<span class="nc" id="L1064">        CommandResultDialog(</span>
+<span class="nc" id="L1065">            title = resultDialogTitle,</span>
+<span class="nc" id="L1066">            command = resultDialogCommand,</span>
+<span class="nc" id="L1067">            output = resultDialogOutput,</span>
+<span class="nc" id="L1068">            isLoading = isRunningCommand,</span>
+<span class="nc" id="L1069">            s = s,</span>
+<span class="nc" id="L1070">            onDismiss = { showResultDialog = false }</span>
+        )
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

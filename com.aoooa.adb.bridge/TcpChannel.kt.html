@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TcpChannel.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.bridge</a> &gt; <span class="el_source">TcpChannel.kt</span></div><h1>TcpChannel.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.bridge
+
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.KeyManager
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import org.conscrypt.Conscrypt
+
+/**
+ * 无线（TCP）通道：直连设备 adbd 的 5555 端口或 Android 11+ TLS 动态端口。
+ * 支持标准 TCP 传输与 STLS 协商后的 TLS 1.3 双向安全升级。
+ *
+ * 关键设计：初始握手（CNXN/STLS/AUTH）通过同步 [readDirect] 完成，
+ * 握手成功后由调用方调用 [startReading] 启动异步读循环。
+ */
+<span class="fc" id="L25">class TcpChannel(</span>
+<span class="fc" id="L26">    private val onData: (ByteArray) -&gt; Unit,</span>
+<span class="fc" id="L27">    private val onStatus: (String) -&gt; Unit = {},</span>
+    /**
+     * 对端关闭或读写异常时的回调，参数为断开原因。
+     * 主动调用 [close] 关闭通道时不触发该回调。
+     */
+<span class="pc" id="L32">    private val onDisconnected: (String) -&gt; Unit = {}</span>
+<span class="fc" id="L33">) : Channel {</span>
+
+<span class="fc" id="L35">    private val closeLock = Any()</span>
+    @Volatile private var socket: Socket? = null
+    @Volatile private var input: InputStream? = null
+    @Volatile private var output: OutputStream? = null
+    private var readThread: Thread? = null
+
+    @Volatile
+    private var running = false
+<span class="fc" id="L43">    private val isDisconnectNotified = java.util.concurrent.atomic.AtomicBoolean(false)</span>
+<span class="fc" id="L44">    private var currentHost: String = &quot;&quot;</span>
+    private var currentPort: Int = 0
+
+    /**
+     * 触发断开回调，同一通道实例仅回调一次。
+     *
+     * @param reason 断开原因描述
+     */
+    private fun notifyDisconnected(reason: String) {
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">        if (isDisconnectNotified.compareAndSet(false, true)) {</span>
+<span class="fc" id="L54">            onDisconnected(reason)</span>
+        }
+<span class="fc" id="L56">    }</span>
+
+    /** 同步连接（调用方应在子线程执行）。不启动读循环。 */
+    fun connect(host: String, port: Int): Boolean {
+<span class="fc" id="L60">        return try {</span>
+<span class="fc" id="L61">            isDisconnectNotified.set(false)</span>
+<span class="fc" id="L62">            currentHost = host</span>
+<span class="fc" id="L63">            currentPort = port</span>
+<span class="fc" id="L64">            val sock = Socket()</span>
+<span class="fc" id="L65">            sock.connect(InetSocketAddress(host, port), 8000)</span>
+<span class="fc" id="L66">            sock.tcpNoDelay = true</span>
+            // 开启 TCP 保活探测，探测间隔由系统决定，仅用于回收僵死连接
+<span class="fc" id="L68">            sock.keepAlive = true</span>
+            // 握手阶段设置读超时，避免设备接受连接但不回包时无限阻塞；进入读循环前会恢复为 0
+<span class="fc" id="L70">            sock.soTimeout = 10000</span>
+<span class="fc" id="L71">            socket = sock</span>
+<span class="fc" id="L72">            input = sock.getInputStream()</span>
+<span class="fc" id="L73">            output = sock.getOutputStream()</span>
+<span class="fc" id="L74">            onStatus(&quot;tcp_connected: $host:$port (socket 已建立，待 ADB 握手)&quot;)</span>
+<span class="fc" id="L75">            true</span>
+<span class="nc" id="L76">        } catch (e: Exception) {</span>
+<span class="nc" id="L77">            onStatus(&quot;tcp_connect_error: $host:$port -&gt; ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L78">            close()</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            if (e is java.net.SocketTimeoutException) throw e</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            val timeout = e.cause as? java.net.SocketTimeoutException</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            if (timeout != null) throw timeout</span>
+<span class="pc" id="L82">            false</span>
+        }
+    }
+
+    /**
+     * 同步读取确切的 [len] 字节（用于初始握手阶段）。
+     * 超时由底层 Socket SO_TIMEOUT 控制。
+     */
+    fun readDirect(len: Int): ByteArray? {
+<span class="fc" id="L91">        return try {</span>
+<span class="fc" id="L92">            val buf = ByteArray(len)</span>
+<span class="fc" id="L93">            var offset = 0</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">            while (offset &lt; len) {</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">                val n = input?.read(buf, offset, len - offset) ?: -1</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                if (n &lt;= 0) return null</span>
+<span class="fc" id="L97">                offset += n</span>
+            }
+<span class="fc" id="L99">            buf</span>
+<span class="nc" id="L100">        } catch (e: java.net.SocketTimeoutException) {</span>
+<span class="nc" id="L101">            throw e</span>
+<span class="nc" id="L102">        } catch (e: Exception) {</span>
+<span class="pc" id="L103">            null</span>
+        }
+    }
+
+    /**
+     * 升级现有 TCP 连接至 TLS 1.3 加密隧道（响应 Android 11+ STLS 握手）。
+     * 不启动读循环，由调用方后续调用 [startReading]。
+     */
+<span class="nc" id="L111">    fun upgradeToTls(keyManager: KeyManager, onLog: (String) -&gt; Unit = {}): Boolean {</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        val rawSocket = socket ?: return false</span>
+<span class="nc" id="L113">        return try {</span>
+<span class="nc" id="L114">            onLog(&quot;正在初始化 TLS 1.3 双向认证上下文...&quot;)</span>
+<span class="nc" id="L115">            val sslContext = SSLContext.getInstance(&quot;TLSv1.3&quot;, Conscrypt.newProvider())</span>
+<span class="nc" id="L116">            val trustManager = arrayOf&lt;TrustManager&gt;(object : X509TrustManager {</span>
+                override fun checkClientTrusted(chain: Array&lt;out X509Certificate&gt;?, authType: String?) {
+<span class="nc bnc" id="L118" title="All 8 branches missed.">                    if (chain.isNullOrEmpty()) {</span>
+<span class="nc" id="L119">                        throw java.security.cert.CertificateException(&quot;Client certificate chain is empty&quot;)</span>
+                    }
+<span class="nc" id="L121">                }</span>
+                // 对齐 AOSP adb 客户端: STLS 升级后对服务端证书不做 X.509 语义校验
+                // (官方 SetCertVerifyCallback 直接 return 1)。安全由 TLS1.3 加密隧道 +
+                // 设备端 adb_keys 公钥白名单保证
+                override fun checkServerTrusted(chain: Array&lt;out X509Certificate&gt;?, authType: String?) {
+<span class="nc bnc" id="L126" title="All 8 branches missed.">                    if (chain.isNullOrEmpty()) {</span>
+<span class="nc" id="L127">                        throw java.security.cert.CertificateException(&quot;Server certificate chain is empty&quot;)</span>
+                    }
+<span class="nc" id="L129">                }</span>
+<span class="nc" id="L130">                override fun getAcceptedIssuers(): Array&lt;X509Certificate&gt; = emptyArray()</span>
+            })
+<span class="nc" id="L132">            sslContext.init(arrayOf(keyManager), trustManager, SecureRandom())</span>
+
+<span class="nc" id="L134">            onLog(&quot;正在向 $currentHost:$currentPort 发起 TLS 1.3 握手...&quot;)</span>
+<span class="nc" id="L135">            val sslSocket = sslContext.socketFactory.createSocket(</span>
+<span class="nc" id="L136">                rawSocket,</span>
+<span class="nc" id="L137">                currentHost,</span>
+<span class="nc" id="L138">                currentPort,</span>
+<span class="nc" id="L139">                true</span>
+            ) as SSLSocket
+
+<span class="nc" id="L142">            sslSocket.enabledProtocols = arrayOf(&quot;TLSv1.3&quot;, &quot;TLSv1.2&quot;)</span>
+<span class="nc" id="L143">            sslSocket.useClientMode = true</span>
+            // TLS 隧道继承握手阶段的读超时（SSLSocket 不继承原始 Socket 的超时设置）
+<span class="nc" id="L145">            sslSocket.soTimeout = 10000</span>
+<span class="nc" id="L146">            sslSocket.startHandshake()</span>
+
+<span class="nc" id="L148">            socket = sslSocket</span>
+<span class="nc" id="L149">            input = sslSocket.inputStream</span>
+<span class="nc" id="L150">            output = sslSocket.outputStream</span>
+<span class="nc" id="L151">            onLog(&quot;[TLS] TLS 1.3 安全通道建立完成 (Cipher: ${sslSocket.session.cipherSuite})&quot;)</span>
+<span class="nc" id="L152">            true</span>
+<span class="nc" id="L153">        } catch (e: Exception) {</span>
+<span class="nc" id="L154">            close()</span>
+<span class="nc bnc" id="L155" title="All 2 branches missed.">            if (e is java.net.SocketTimeoutException) throw e</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">            val timeout = e.cause as? java.net.SocketTimeoutException</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">            if (timeout != null) throw timeout</span>
+<span class="nc" id="L158">            onLog(&quot;TLS 升级失败: ${e.message}&quot;)</span>
+<span class="nc" id="L159">            false</span>
+        }
+    }
+
+    /** 启动单一线程的异步读循环（仅在握手完全就绪后调用一次）。 */
+    fun startReading() {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        if (readThread != null) return</span>
+<span class="fc" id="L166">        running = true</span>
+        // 长连接读循环不能带读超时，否则空闲期间会抛 SocketTimeoutException 终止收包
+<span class="fc" id="L168">        try {</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">            socket?.soTimeout = 0</span>
+<span class="nc" id="L170">        } catch (e: Exception) {</span>
+<span class="nc" id="L171">            onStatus(&quot;tcp 读超时复位失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L173">        readThread = Thread {</span>
+<span class="fc" id="L174">            val buffer = ByteArray(65536)</span>
+<span class="fc" id="L175">            var readCount = 0</span>
+<span class="fc" id="L176">            var reason = &quot;读循环退出&quot;</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">            while (running) {</span>
+<span class="fc" id="L178">                try {</span>
+<span class="fc" id="L179">                    val inStream = input</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">                    if (inStream == null) {</span>
+<span class="nc" id="L181">                        reason = &quot;输入流已释放&quot;</span>
+<span class="nc" id="L182">                        break</span>
+                    }
+<span class="fc" id="L184">                    val n = inStream.read(buffer)</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">                    if (n &lt; 0) {</span>
+<span class="fc" id="L186">                        reason = &quot;对端关闭连接&quot;</span>
+<span class="fc" id="L187">                        break</span>
+                    }
+<span class="nc bnc" id="L189" title="All 2 branches missed.">                    if (n == 0) throw java.io.IOException(&quot;TCP reader made no progress&quot;)</span>
+<span class="nc" id="L190">                    readCount++</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">                    if (readCount &lt;= 20) onStatus(&quot;tcp_read #$readCount: $n 字节&quot;)</span>
+<span class="nc" id="L192">                    onData(buffer.copyOf(n))</span>
+<span class="nc" id="L193">                } catch (e: java.net.SocketTimeoutException) {</span>
+                    // 防御性分支：读循环阶段 SO_TIMEOUT 已置 0，正常情况下不会触发
+<span class="nc" id="L195">                    continue</span>
+<span class="nc" id="L196">                } catch (e: Exception) {</span>
+<span class="nc" id="L197">                    reason = &quot;读取异常: ${e.javaClass.simpleName}: ${e.message}&quot;</span>
+<span class="nc" id="L198">                    onStatus(&quot;tcp_read 异常终止: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L199">                    break</span>
+                }
+            }
+<span class="fc" id="L202">            val wasRunning = running</span>
+<span class="fc" id="L203">            running = false</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            if (wasRunning) {</span>
+<span class="fc" id="L205">                notifyDisconnected(reason)</span>
+            }
+<span class="fc" id="L207">        }.also {</span>
+<span class="fc" id="L208">            it.isDaemon = true</span>
+<span class="fc" id="L209">            it.start()</span>
+<span class="fc" id="L210">        }</span>
+<span class="fc" id="L211">    }</span>
+
+    @Synchronized
+    override fun send(data: ByteArray): Boolean {
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        val stream = output ?: run {</span>
+<span class="fc" id="L216">            onStatus(&quot;tcp_send 失败: 输出流未就绪&quot;)</span>
+<span class="fc" id="L217">            return false</span>
+        }
+<span class="fc" id="L219">        return try {</span>
+<span class="fc" id="L220">            stream.write(data)</span>
+<span class="fc" id="L221">            stream.flush()</span>
+<span class="fc" id="L222">            true</span>
+<span class="nc" id="L223">        } catch (e: Exception) {</span>
+<span class="nc" id="L224">            onStatus(&quot;tcp_send 异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L225">            notifyDisconnected(&quot;发送失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="pc" id="L226">            false</span>
+        }
+    }
+
+    override fun close() {
+<span class="fc" id="L231">        val closing = synchronized(closeLock) {</span>
+<span class="fc" id="L232">            running = false</span>
+<span class="fc" id="L233">            isDisconnectNotified.set(true)</span>
+<span class="fc" id="L234">            val oldSocket = socket</span>
+<span class="fc" id="L235">            val oldReader = readThread</span>
+<span class="fc" id="L236">            socket = null</span>
+<span class="fc" id="L237">            input = null</span>
+<span class="fc" id="L238">            output = null</span>
+<span class="fc" id="L239">            readThread = null</span>
+<span class="fc" id="L240">            oldSocket to oldReader</span>
+        }
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        closing.second?.interrupt()</span>
+<span class="fc" id="L243">        try {</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">            closing.first?.close()</span>
+<span class="nc" id="L245">        } catch (e: Exception) {</span>
+<span class="nc" id="L246">            onStatus(&quot;tcp_close 异常: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+        }
+<span class="fc" id="L248">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
