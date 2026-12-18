@@ -34,6 +34,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/jacoco-cli
+          key: jacoco-cli-0.8.13-8f748683
       - uses: actions/download-artifact@v4
         with:
           pattern: raw-coverage-*
