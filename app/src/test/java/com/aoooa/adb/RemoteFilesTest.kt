@@ -27,6 +27,15 @@ class RemoteFilesTest {
         assertEquals(unverified, outcome(0, false))
     }
 
+    @Test
+    fun privilegedWrapsWithSuAndEscapesQuotes() {
+        assertEquals("id", RemoteFiles.privileged("id", su = false))
+        assertEquals("su -c 'id'", RemoteFiles.privileged("id", su = true))
+        val cmd = "chmod 644 -- '/a b'"
+        assertEquals("su -c " + RemoteFiles.quote(cmd), RemoteFiles.privileged(cmd, su = true))
+        assertTrue(RemoteFiles.privileged(cmd, su = true).startsWith("su -c 'chmod 644 -- '"))
+    }
+
     // ---- quote：shell 单引号转义（防注入） ----
 
     @Test
