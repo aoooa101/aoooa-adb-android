@@ -2,7 +2,7 @@
 
 [简体中文](help.md) | **English**
 
-Last updated: November 21, 2026.
+Last updated: December 18, 2026.
 
 ## Preface
 
@@ -163,10 +163,13 @@ Establish an ADB connection on the controller's Home tab. Open "Console" in the 
 
 After connecting to the target, open "Console" on the controller, tap the three-line icon at the top-left, and choose "File Manager". The directories shown belong to the target.
 
+- **Browse and organize files**: Use the "Device Path" field at the top to view or enter a path on the target, and the adjacent controls to search the current directory or refresh. Tap "Add" to create a folder. In a target file's action menu, choose "Rename", "Copy", "Move", "Properties", or "Delete" for the corresponding action. Pasting never overwrites a target with the same name.
 - **Upload a file**: Open the destination directory on the target, tap "Upload File", and select the file from the controller.
 - **Download a file**: Choose "Download" from the target file's action menu, then choose where to save it on the controller.
+- **Install an app or run a script**: For an APK file, choose "Install APK" in the action menu. For a script file, choose "Run Script"; the script runs with ADB privileges, so make sure you trust its source.
+- **Edit file permissions**: For a regular file, choose "Permissions" in the action menu to view the current permissions and change them with "Change owner", "Change group", or "Permissions". The "Elevate (SU)" checkbox applies only to the current dialog and must be checked again after reopening. When unchecked, commands run as the ADB shell user (usually the shell user). When checked, they run as root through the device's su binary, which is useful for files the shell user cannot access; your phone may ask you to grant root access the first time.
 
-**Keep the connection open during transfers. Deleting a file or folder removes it from the target and cannot be undone. Check the path before proceeding.**
+**Keep the connection open during transfers. Deleting a file or folder removes it from the target and cannot be undone. Check the path before proceeding. Folder permissions cannot be changed.**
 
 ### 5.2 App Manager
 
@@ -174,6 +177,10 @@ Choose "App Manager" from the same menu to see the apps on the target. You can i
 
 - **ADB Streamed Install**: Sends the APK directly to the target's system installation session without staging a temporary APK file first.
 - **ADB Push Install**: Stages the APK in `/data/local/tmp` on the target before installing it. You can enable "Automatically delete temporary APK upon installation".
+- **App actions**: Tap an app on the target to open its action menu, where you can "Launch", "Force Stop", "Clear Cache", "Clear Data", "Disable", "Uninstall", "Extract APK", or view "App Details". System apps uninstalled for the current user can be restored from "Uninstalled System Apps".
+- **Filter and search**: Search by app name or package name at the top, or filter by "All Apps", "System Apps", "User Apps", "Running Apps", "Disabled Apps", or "Uninstalled System Apps".
+
+**Actions such as Clear Data, Uninstall, and Disable cannot be undone. Check the app before proceeding.**
 
 ## 6 Live Logs
 
@@ -211,6 +218,44 @@ After pairing succeeds, the app uses the connection port it already found or bri
 - **The target has not appeared yet**: Close and reopen "Pair Another Device", then open the pairing-code dialog again on the target or scan the QR code again. "Refresh" in "QR Code Pairing" only generates a new QR code; it does not restart discovery.
 - **The target has already appeared**: If the target still shows a valid pairing code, you can enter it and continue. You do not need to start over just because discovery has stopped.
 - **The target still does not appear**: Switch to "Manual Pairing" and enter the IP address, pairing port, and pairing code currently shown on the target. Manual pairing does not rely on discovery.
+
+### 8.2 Tools
+
+Open "Tools" in the bottom navigation on the controller to run the following actions on the connected device. Tap the three-line icon at the top-left to switch between "Tools" and "Presets":
+
+- **Connected Device Info**: Shows connection status, model, OS, battery, SELinux, and more. On Android 10 and earlier, tap "On" or "Off" in the "Wireless Debugging Status(5555)" row to toggle port 5555 listening on the target.
+- **Cached Apps Freezer**: Turns the target's Cached Apps Freezer on or off; the current state is shown as "Enabled" or "Disabled".
+- **Modify Screen DPI**: Shows the physical default density and the current density. Enter a "Target DPI Value" in the dialog and confirm to apply it, or tap "Reset Default".
+- **Screenshot**: Captures the target's current screen for preview; you can "Save to Gallery", "Retake", or "Delete Remote File".
+- **ADB Auth**: Scans privileged or framework apps installed on the target, lets you select them, and grants permissions or starts services in batch. Results appear in "ADB Authorization Result".
+- **Push File to Device**: Select a local file and a "Target Directory", then tap "Start Transfer".
+- **Flash Partition Image**: In Fastboot mode, select an .img file, enter the "Target Partition", and tap "Flash Now". Flashing partitions is risky; confirm the image matches the partition before proceeding.
+
+**Most tools require an ADB connection, and Fastboot tools require a Fastboot connection. Buttons that do not apply are disabled when no device is connected or the device is in Fastboot mode.**
+
+### 8.3 Presets
+
+On the "Tools" page, tap the three-line icon at the top-left and choose "Presets". The app includes built-in commands under "Frameworks", "System", "Power", and "Fastboot". Tap a command to run it on the target and view the output.
+
+- Use the top search to filter commands. The top-right menu lets you "Add Custom Command", "New Category", or enter "Manage" to select all, "Move to Category", and "Delete Selected".
+- In "Settings > General", tap "Restore Default Presets" to restore the built-in commands; a confirmation prompt appears first.
+- Tapping a command while no device is connected prompts you to connect first.
+
+### 8.4 Console and Shell Terminal
+
+Open "Console" in the bottom navigation on the controller. It shows the "Shell Terminal" view by default. Tap the three-line icon at the top-left to switch among "Shell Terminal", "Logs", "Control Mode", "File Manager", and "App Manager"; these are the same views you reach from the menu.
+
+In Shell Terminal, enter a command and send it to run. Above the input are quick keys for Ctrl, Tab (command completion), Enter, and common symbols. The menu at the top-right lets you "Copy Output" or "Clear". The terminal cannot run commands while no device is connected.
+
+### 8.5 Settings Overview
+
+Open "Settings" in the bottom navigation. The main pages are:
+
+- **Preferences**: Change "Theme", "Theme Color", "Language", and "LAN Device Tap Action" (whether tapping a discovered LAN device will "Connect Directly" or "Fill Input Only").
+- **General**: "ADB Proxy" enable switch, listening port, and "Allow LAN Access" (a risk warning appears before enabling LAN access); "Notification Permission" status and "Grant"; "Update Notification Settings" with "Normal", "7 Days", "14 Days", or "Never"; and "Restore Default Presets".
+- **MCP Settings**, **Backup & Restore**, **Storage Management** (app size statistics and cache cleanup), **App diagnostics**, and **About**.
+
+**ADB Proxy supports only a subset of ADB services, is not a full official ADB server, and provides no additional authentication. Enable "Allow LAN Access" only on a trusted network and turn it off when done.**
 
 ## References
 
