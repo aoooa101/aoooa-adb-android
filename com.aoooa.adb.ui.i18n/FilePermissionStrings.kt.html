@@ -15,24 +15,25 @@
 <span class="fc" id="L15">    val verified: String,</span>
 <span class="pc" id="L16">    val unchanged: String,</span>
 <span class="fc" id="L17">    val failed: String,</span>
-<span class="pc" id="L18">    val separator: String</span>
+<span class="fc" id="L18">    val elevate: String,</span>
+<span class="pc" id="L19">    val separator: String</span>
 ) {
-<span class="fc" id="L20">    fun field(label: String, value: String): String = &quot;$label$separator$value&quot;</span>
+<span class="fc" id="L21">    fun field(label: String, value: String): String = &quot;$label$separator$value&quot;</span>
 }
 
-<span class="fc" id="L23">private val filePermissionsZh = FilePermissionStrings(</span>
-<span class="fc" id="L24">    &quot;权限&quot;, &quot;所有者&quot;, &quot;用户组&quot;, &quot;其他&quot;, &quot;修改所有者&quot;, &quot;修改用户组&quot;, &quot;读&quot;, &quot;写&quot;, &quot;执行&quot;,</span>
-<span class="fc" id="L25">    &quot;正在读取文件权限…&quot;, &quot;无法读取当前文件权限。&quot;, &quot;未确认生效，请重新查看文件属性。&quot;, &quot;已确认生效&quot;,</span>
-<span class="fc" id="L26">    &quot;当前设置已是所选值，未执行修改。&quot;, &quot;设备未能完成修改。&quot;, &quot;：&quot;</span>
+<span class="fc" id="L24">private val filePermissionsZh = FilePermissionStrings(</span>
+<span class="fc" id="L25">    &quot;权限&quot;, &quot;所有者&quot;, &quot;用户组&quot;, &quot;其他&quot;, &quot;修改所有者&quot;, &quot;修改用户组&quot;, &quot;读&quot;, &quot;写&quot;, &quot;执行&quot;,</span>
+<span class="fc" id="L26">    &quot;正在读取文件权限…&quot;, &quot;无法读取当前文件权限。&quot;, &quot;未确认生效，请重新查看文件属性。&quot;, &quot;已确认生效&quot;,</span>
+<span class="fc" id="L27">    &quot;当前设置已是所选值，未执行修改。&quot;, &quot;设备未能完成修改。&quot;, &quot;提权 (SU)&quot;, &quot;：&quot;</span>
 )
 
-<span class="fc" id="L29">private val filePermissionsEn = FilePermissionStrings(</span>
-<span class="fc" id="L30">    &quot;Permissions&quot;, &quot;Owner&quot;, &quot;Group&quot;, &quot;Others&quot;, &quot;Change owner&quot;, &quot;Change group&quot;, &quot;Read&quot;, &quot;Write&quot;, &quot;Execute&quot;,</span>
-<span class="fc" id="L31">    &quot;Reading file permissions…&quot;, &quot;Could not read the current file permissions.&quot;,</span>
-<span class="fc" id="L32">    &quot;The change could not be verified. Check the file properties again.&quot;, &quot;Change verified&quot;,</span>
-<span class="fc" id="L33">    &quot;The selected value is already set. No change was made.&quot;, &quot;The device could not complete the change.&quot;, &quot;: &quot;</span>
+<span class="fc" id="L30">private val filePermissionsEn = FilePermissionStrings(</span>
+<span class="fc" id="L31">    &quot;Permissions&quot;, &quot;Owner&quot;, &quot;Group&quot;, &quot;Others&quot;, &quot;Change owner&quot;, &quot;Change group&quot;, &quot;Read&quot;, &quot;Write&quot;, &quot;Execute&quot;,</span>
+<span class="fc" id="L32">    &quot;Reading file permissions…&quot;, &quot;Could not read the current file permissions.&quot;,</span>
+<span class="fc" id="L33">    &quot;The change could not be verified. Check the file properties again.&quot;, &quot;Change verified&quot;,</span>
+<span class="fc" id="L34">    &quot;The selected value is already set. No change was made.&quot;, &quot;The device could not complete the change.&quot;, &quot;Elevate (SU)&quot;, &quot;: &quot;</span>
 )
 
 internal val Strings.filePermissions: FilePermissionStrings
-<span class="pc bpc" id="L37" title="1 of 2 branches missed.">    get() = if (this === I18n.zh) filePermissionsZh else filePermissionsEn</span>
+<span class="pc bpc" id="L38" title="1 of 2 branches missed.">    get() = if (this === I18n.zh) filePermissionsZh else filePermissionsEn</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

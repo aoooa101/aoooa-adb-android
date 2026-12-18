@@ -316,7 +316,7 @@ fun FileManagerScreen(
 <span class="nc" id="L316">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
 <span class="nc" id="L317">                OutlinedTextField(</span>
 <span class="nc" id="L318">                    value = pathInput,</span>
-<span class="nc" id="L319">                    onValueChange = { pathInput = it },</span>
+<span class="nc bnc" id="L319" title="All 4 branches missed.">                    onValueChange = { pathInput = it.filterNot { c -&gt; c == '\n' || c == '\r' } },</span>
 <span class="nc" id="L320">                    label = { Text(s.fileDevicePath) },</span>
 <span class="nc" id="L321">                    singleLine = true,</span>
 <span class="nc" id="L322">                    modifier = Modifier.weight(1f),</span>

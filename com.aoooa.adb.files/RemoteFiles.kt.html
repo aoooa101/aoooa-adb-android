@@ -63,271 +63,276 @@ internal enum class FilePermissionOutcome {
 <span class="fc" id="L63">            return &quot;'&quot; + value.replace(&quot;'&quot;, &quot;'\&quot;'\&quot;'&quot;) + &quot;'&quot;</span>
         }
 
+        /** 提权时以 su -c 执行完整命令，命令整体按单引号转义。 */
+        fun privileged(command: String, su: Boolean): String =
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (su) &quot;su -c &quot; + quote(command) else command</span>
+
         fun normalize(path: String): String {
-<span class="fc bfc" id="L67" title="All 6 branches covered.">            require(path.startsWith('/') &amp;&amp; '\u0000' !in path) { &quot;请输入绝对路径 / Absolute path required&quot; }</span>
-<span class="fc" id="L68">            val parts = mutableListOf&lt;String&gt;()</span>
-<span class="fc" id="L69">            path.split('/').forEach {</span>
-<span class="pc bpc" id="L70" title="3 of 10 branches missed.">                when (it) {</span>
-<span class="fc" id="L71">                    &quot;&quot;, &quot;.&quot; -&gt; Unit</span>
-<span class="fc bfc" id="L72" title="All 4 branches covered.">                    &quot;..&quot; -&gt; if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)</span>
-<span class="fc" id="L73">                    else -&gt; parts.add(it)</span>
+<span class="fc bfc" id="L71" title="All 6 branches covered.">            require(path.startsWith('/') &amp;&amp; '\u0000' !in path) { &quot;请输入绝对路径 / Absolute path required&quot; }</span>
+<span class="fc" id="L72">            val parts = mutableListOf&lt;String&gt;()</span>
+<span class="fc" id="L73">            path.split('/').forEach {</span>
+<span class="pc bpc" id="L74" title="3 of 10 branches missed.">                when (it) {</span>
+<span class="fc" id="L75">                    &quot;&quot;, &quot;.&quot; -&gt; Unit</span>
+<span class="fc bfc" id="L76" title="All 4 branches covered.">                    &quot;..&quot; -&gt; if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)</span>
+<span class="fc" id="L77">                    else -&gt; parts.add(it)</span>
                 }
-<span class="fc" id="L75">            }</span>
-<span class="fc" id="L76">            return &quot;/&quot; + parts.joinToString(&quot;/&quot;)</span>
+<span class="fc" id="L79">            }</span>
+<span class="fc" id="L80">            return &quot;/&quot; + parts.joinToString(&quot;/&quot;)</span>
         }
 
         fun child(directory: String, name: String): String {
-<span class="fc bfc" id="L80" title="All 14 branches covered.">            require(name.isNotBlank() &amp;&amp; name != &quot;.&quot; &amp;&amp; name != &quot;..&quot; &amp;&amp; '/' !in name &amp;&amp; '\u0000' !in name) {</span>
-<span class="fc" id="L81">                &quot;名称不能为空，不能含 / 或 NUL / Invalid name&quot;</span>
+<span class="fc bfc" id="L84" title="All 14 branches covered.">            require(name.isNotBlank() &amp;&amp; name != &quot;.&quot; &amp;&amp; name != &quot;..&quot; &amp;&amp; '/' !in name &amp;&amp; '\u0000' !in name) {</span>
+<span class="fc" id="L85">                &quot;名称不能为空，不能含 / 或 NUL / Invalid name&quot;</span>
             }
-<span class="fc" id="L83">            return normalize(directory).trimEnd('/') + &quot;/&quot; + name</span>
+<span class="fc" id="L87">            return normalize(directory).trimEnd('/') + &quot;/&quot; + name</span>
         }
 
-<span class="fc bfc" id="L86" title="All 4 branches covered.">        fun parent(path: String): String = normalize(path).substringBeforeLast('/').ifEmpty { &quot;/&quot; }</span>
+<span class="fc bfc" id="L90" title="All 4 branches covered.">        fun parent(path: String): String = normalize(path).substringBeforeLast('/').ifEmpty { &quot;/&quot; }</span>
 
         /** 将 POSIX st_mode 转换为 10 位标准权限字符串（如 drwxr-xr-x） */
         fun modeToString(mode: Int): String {
-<span class="pc bpc" id="L90" title="4 of 8 branches missed.">            val type = when (mode and 0xF000) {</span>
-<span class="fc" id="L91">                0x4000 -&gt; 'd' // 目录 (S_IFDIR)</span>
-<span class="fc" id="L92">                0x8000 -&gt; '-' // 普通文件 (S_IFREG)</span>
-<span class="fc" id="L93">                0xA000 -&gt; 'l' // 符号链接 (S_IFLNK)</span>
-<span class="nc" id="L94">                0x2000 -&gt; 'c' // 字符设备 (S_IFCHR)</span>
-<span class="nc" id="L95">                0x6000 -&gt; 'b' // 块设备 (S_IFBLK)</span>
-<span class="nc" id="L96">                0x1000 -&gt; 'p' // FIFO 管道 (S_IFIFO)</span>
-<span class="nc" id="L97">                0xC000 -&gt; 's' // 套接字 (S_IFSOCK)</span>
-<span class="fc" id="L98">                else -&gt; '-'</span>
+<span class="pc bpc" id="L94" title="4 of 8 branches missed.">            val type = when (mode and 0xF000) {</span>
+<span class="fc" id="L95">                0x4000 -&gt; 'd' // 目录 (S_IFDIR)</span>
+<span class="fc" id="L96">                0x8000 -&gt; '-' // 普通文件 (S_IFREG)</span>
+<span class="fc" id="L97">                0xA000 -&gt; 'l' // 符号链接 (S_IFLNK)</span>
+<span class="nc" id="L98">                0x2000 -&gt; 'c' // 字符设备 (S_IFCHR)</span>
+<span class="nc" id="L99">                0x6000 -&gt; 'b' // 块设备 (S_IFBLK)</span>
+<span class="nc" id="L100">                0x1000 -&gt; 'p' // FIFO 管道 (S_IFIFO)</span>
+<span class="nc" id="L101">                0xC000 -&gt; 's' // 套接字 (S_IFSOCK)</span>
+<span class="fc" id="L102">                else -&gt; '-'</span>
             }
-<span class="fc bfc" id="L100" title="All 2 branches covered.">            val r1 = if (mode and 0x100 != 0) 'r' else '-'</span>
-<span class="fc bfc" id="L101" title="All 2 branches covered.">            val w1 = if (mode and 0x080 != 0) 'w' else '-'</span>
-<span class="fc bfc" id="L102" title="All 6 branches covered.">            val x1 = if (mode and 0x040 != 0) (if (mode and 0x800 != 0) 's' else 'x') else (if (mode and 0x800 != 0) 'S' else '-')</span>
-<span class="fc bfc" id="L103" title="All 2 branches covered.">            val r2 = if (mode and 0x020 != 0) 'r' else '-'</span>
-<span class="fc bfc" id="L104" title="All 2 branches covered.">            val w2 = if (mode and 0x010 != 0) 'w' else '-'</span>
-<span class="pc bpc" id="L105" title="1 of 6 branches missed.">            val x2 = if (mode and 0x008 != 0) (if (mode and 0x400 != 0) 's' else 'x') else (if (mode and 0x400 != 0) 'S' else '-')</span>
-<span class="fc bfc" id="L106" title="All 2 branches covered.">            val r3 = if (mode and 0x004 != 0) 'r' else '-'</span>
-<span class="fc bfc" id="L107" title="All 2 branches covered.">            val w3 = if (mode and 0x002 != 0) 'w' else '-'</span>
-<span class="pc bpc" id="L108" title="1 of 6 branches missed.">            val x3 = if (mode and 0x001 != 0) (if (mode and 0x200 != 0) 't' else 'x') else (if (mode and 0x200 != 0) 'T' else '-')</span>
-<span class="fc" id="L109">            return &quot;$type$r1$w1$x1$r2$w2$x2$r3$w3$x3&quot;</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            val r1 = if (mode and 0x100 != 0) 'r' else '-'</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            val w1 = if (mode and 0x080 != 0) 'w' else '-'</span>
+<span class="fc bfc" id="L106" title="All 6 branches covered.">            val x1 = if (mode and 0x040 != 0) (if (mode and 0x800 != 0) 's' else 'x') else (if (mode and 0x800 != 0) 'S' else '-')</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">            val r2 = if (mode and 0x020 != 0) 'r' else '-'</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">            val w2 = if (mode and 0x010 != 0) 'w' else '-'</span>
+<span class="pc bpc" id="L109" title="1 of 6 branches missed.">            val x2 = if (mode and 0x008 != 0) (if (mode and 0x400 != 0) 's' else 'x') else (if (mode and 0x400 != 0) 'S' else '-')</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            val r3 = if (mode and 0x004 != 0) 'r' else '-'</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            val w3 = if (mode and 0x002 != 0) 'w' else '-'</span>
+<span class="pc bpc" id="L112" title="1 of 6 branches missed.">            val x3 = if (mode and 0x001 != 0) (if (mode and 0x200 != 0) 't' else 'x') else (if (mode and 0x200 != 0) 'T' else '-')</span>
+<span class="fc" id="L113">            return &quot;$type$r1$w1$x1$r2$w2$x2$r3$w3$x3&quot;</span>
         }
     }
 
     /** 独立随机结束标记用于区分命令失败和正常空输出。 */
     fun checked(command: String): String {
-<span class="nc" id="L115">        val marker = &quot;__FILE_${UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)}__&quot;</span>
-<span class="nc" id="L116">        val output = client.exec(&quot;{ $command; }; rc=\$?; printf '\\n$marker%s\\n' \&quot;\$rc\&quot;&quot;)</span>
-<span class="nc" id="L117">        val at = output.lastIndexOf(&quot;\n$marker&quot;)</span>
-<span class="nc bnc" id="L118" title="All 4 branches missed.">        check(at &gt;= 0) { &quot;设备未返回完整操作结果 / Incomplete command result&quot; }</span>
-<span class="nc" id="L119">        val body = output.substring(0, at)</span>
-<span class="nc" id="L120">        val code = output.substring(at + marker.length + 1).trim().toIntOrNull()</span>
-<span class="nc bnc" id="L121" title="All 8 branches missed.">        check(code == 0) { body.ifBlank { &quot;操作失败 ($code) / Operation failed&quot; } }</span>
-<span class="nc" id="L122">        return body</span>
+<span class="nc" id="L119">        val marker = &quot;__FILE_${UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)}__&quot;</span>
+<span class="nc" id="L120">        val output = client.exec(&quot;{ $command; }; rc=\$?; printf '\\n$marker%s\\n' \&quot;\$rc\&quot;&quot;)</span>
+<span class="nc" id="L121">        val at = output.lastIndexOf(&quot;\n$marker&quot;)</span>
+<span class="nc bnc" id="L122" title="All 4 branches missed.">        check(at &gt;= 0) { &quot;设备未返回完整操作结果 / Incomplete command result&quot; }</span>
+<span class="nc" id="L123">        val body = output.substring(0, at)</span>
+<span class="nc" id="L124">        val code = output.substring(at + marker.length + 1).trim().toIntOrNull()</span>
+<span class="nc bnc" id="L125" title="All 8 branches missed.">        check(code == 0) { body.ifBlank { &quot;操作失败 ($code) / Operation failed&quot; } }</span>
+<span class="nc" id="L126">        return body</span>
     }
 
     /** 优先通过 ADB Sync LIST 协议列出目录项，异常时降级为通用 shell 命令。 */
     fun list(path: String): List&lt;RemoteEntry&gt; {
-<span class="nc" id="L127">        val normalized = normalize(path)</span>
-<span class="nc" id="L128">        return try {</span>
-<span class="nc" id="L129">            val syncEntries = client.list(normalized)</span>
-<span class="nc" id="L130">            syncEntries.map { entry -&gt;</span>
-<span class="nc" id="L131">                RemoteEntry(</span>
-<span class="nc" id="L132">                    name = entry.name,</span>
-<span class="nc" id="L133">                    path = child(normalized, entry.name),</span>
-<span class="nc" id="L134">                    mode = modeToString(entry.mode),</span>
-<span class="nc" id="L135">                    size = entry.size,</span>
-<span class="nc" id="L136">                    modified = entry.time</span>
-<span class="nc" id="L137">                )</span>
-<span class="nc" id="L138">            }.sortedWith(compareByDescending&lt;RemoteEntry&gt; { it.isDirectory }.thenBy { it.name.lowercase() })</span>
-<span class="nc" id="L139">        } catch (e: Exception) {</span>
-<span class="nc bnc" id="L140" title="All 4 branches missed.">            if (e is com.aoooa.adb.adb.DirectoryLimitExceeded || e is InterruptedException) throw e</span>
+<span class="nc" id="L131">        val normalized = normalize(path)</span>
+<span class="nc" id="L132">        return try {</span>
+<span class="nc" id="L133">            val syncEntries = client.list(normalized)</span>
+<span class="nc" id="L134">            syncEntries.map { entry -&gt;</span>
+<span class="nc" id="L135">                RemoteEntry(</span>
+<span class="nc" id="L136">                    name = entry.name,</span>
+<span class="nc" id="L137">                    path = child(normalized, entry.name),</span>
+<span class="nc" id="L138">                    mode = modeToString(entry.mode),</span>
+<span class="nc" id="L139">                    size = entry.size,</span>
+<span class="nc" id="L140">                    modified = entry.time</span>
+<span class="nc" id="L141">                )</span>
+<span class="nc" id="L142">            }.sortedWith(compareByDescending&lt;RemoteEntry&gt; { it.isDirectory }.thenBy { it.name.lowercase() })</span>
+<span class="nc" id="L143">        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L144" title="All 4 branches missed.">            if (e is com.aoooa.adb.adb.DirectoryLimitExceeded || e is InterruptedException) throw e</span>
             // 解析失败时退回目录列表降级方案，记录原始异常便于定位协议层问题
-<span class="nc" id="L142">            com.aoooa.adb.AdbManager.debugLog(</span>
-<span class="nc" id="L143">                &quot;[RemoteFiles] ls 解析失败，改用目录列表: $normalized (${e.javaClass.simpleName}: ${e.message})&quot;</span>
+<span class="nc" id="L146">            com.aoooa.adb.AdbManager.debugLog(</span>
+<span class="nc" id="L147">                &quot;[RemoteFiles] ls 解析失败，改用目录列表: $normalized (${e.javaClass.simpleName}: ${e.message})&quot;</span>
             )
-<span class="nc" id="L145">            listFallback(normalized)</span>
+<span class="nc" id="L149">            listFallback(normalized)</span>
         }
     }
 
     private fun listFallback(path: String): List&lt;RemoteEntry&gt; {
-<span class="nc" id="L150">        val p = quote(normalize(path))</span>
-<span class="nc" id="L151">        val cmd = &quot;cd $p &amp;&amp; { (toybox stat -c '%A\\t%s\\t%Y\\t%n' ./* ./.* 2&gt;/dev/null || stat -c '%A\\t%s\\t%Y\\t%n' ./* ./.* 2&gt;/dev/null) || true; }&quot;</span>
-<span class="nc" id="L152">        val raw = checked(cmd)</span>
-<span class="nc bnc" id="L153" title="All 2 branches missed.">        if (raw.isBlank()) return emptyList()</span>
-<span class="nc bnc" id="L154" title="All 2 branches missed.">        return raw.lineSequence().filter { it.isNotBlank() }.mapNotNull { line -&gt;</span>
-<span class="nc" id="L155">            val parts = line.split('\t')</span>
-<span class="nc bnc" id="L156" title="All 2 branches missed.">            if (parts.size &gt;= 4) {</span>
-<span class="nc" id="L157">                val mode = parts[0]</span>
-<span class="nc bnc" id="L158" title="All 2 branches missed.">                val size = parts[1].toLongOrNull() ?: 0L</span>
-<span class="nc bnc" id="L159" title="All 2 branches missed.">                val time = parts[2].toLongOrNull() ?: 0L</span>
-<span class="nc" id="L160">                val rawName = parts.subList(3, parts.size).joinToString(&quot;\t&quot;).removePrefix(&quot;./&quot;)</span>
-<span class="nc bnc" id="L161" title="All 8 branches missed.">                if (rawName != &quot;.&quot; &amp;&amp; rawName != &quot;..&quot; &amp;&amp; rawName.isNotEmpty()) {</span>
-<span class="nc" id="L162">                    RemoteEntry(rawName, child(path, rawName), mode, size, time)</span>
-<span class="nc" id="L163">                } else null</span>
-<span class="nc" id="L164">            } else null</span>
-<span class="nc" id="L165">        }.toList().sortedWith(compareByDescending&lt;RemoteEntry&gt; { it.isDirectory }.thenBy { it.name.lowercase() })</span>
+<span class="nc" id="L154">        val p = quote(normalize(path))</span>
+<span class="nc" id="L155">        val cmd = &quot;cd $p &amp;&amp; { (toybox stat -c '%A\\t%s\\t%Y\\t%n' ./* ./.* 2&gt;/dev/null || stat -c '%A\\t%s\\t%Y\\t%n' ./* ./.* 2&gt;/dev/null) || true; }&quot;</span>
+<span class="nc" id="L156">        val raw = checked(cmd)</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">        if (raw.isBlank()) return emptyList()</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        return raw.lineSequence().filter { it.isNotBlank() }.mapNotNull { line -&gt;</span>
+<span class="nc" id="L159">            val parts = line.split('\t')</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            if (parts.size &gt;= 4) {</span>
+<span class="nc" id="L161">                val mode = parts[0]</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                val size = parts[1].toLongOrNull() ?: 0L</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                val time = parts[2].toLongOrNull() ?: 0L</span>
+<span class="nc" id="L164">                val rawName = parts.subList(3, parts.size).joinToString(&quot;\t&quot;).removePrefix(&quot;./&quot;)</span>
+<span class="nc bnc" id="L165" title="All 8 branches missed.">                if (rawName != &quot;.&quot; &amp;&amp; rawName != &quot;..&quot; &amp;&amp; rawName.isNotEmpty()) {</span>
+<span class="nc" id="L166">                    RemoteEntry(rawName, child(path, rawName), mode, size, time)</span>
+<span class="nc" id="L167">                } else null</span>
+<span class="nc" id="L168">            } else null</span>
+<span class="nc" id="L169">        }.toList().sortedWith(compareByDescending&lt;RemoteEntry&gt; { it.isDirectory }.thenBy { it.name.lowercase() })</span>
     }
 
-<span class="nc" id="L168">    fun mkdir(directory: String, name: String) = checked(&quot;mkdir -- ${quote(child(directory, name))}&quot;)</span>
+<span class="nc" id="L172">    fun mkdir(directory: String, name: String) = checked(&quot;mkdir -- ${quote(child(directory, name))}&quot;)</span>
 
     fun delete(entry: RemoteEntry) {
-<span class="nc bnc" id="L171" title="All 4 branches missed.">        require(normalize(entry.path) != &quot;/&quot;)</span>
-<span class="nc" id="L172">        checked(&quot;rm -r -- ${quote(entry.path)}&quot;)</span>
-<span class="nc" id="L173">    }</span>
+<span class="nc bnc" id="L175" title="All 4 branches missed.">        require(normalize(entry.path) != &quot;/&quot;)</span>
+<span class="nc" id="L176">        checked(&quot;rm -r -- ${quote(entry.path)}&quot;)</span>
+<span class="nc" id="L177">    }</span>
 
     private fun absent(path: String): String {
-<span class="nc" id="L176">        val q = quote(path)</span>
-<span class="nc" id="L177">        return &quot;if [ -e $q ] || [ -L $q ]; then printf '目标已存在 / Destination exists\\n' &gt;&amp;2; false; else &quot;</span>
+<span class="nc" id="L180">        val q = quote(path)</span>
+<span class="nc" id="L181">        return &quot;if [ -e $q ] || [ -L $q ]; then printf '目标已存在 / Destination exists\\n' &gt;&amp;2; false; else &quot;</span>
     }
 
     fun rename(entry: RemoteEntry, name: String) {
-<span class="nc" id="L181">        val target = child(parent(entry.path), name)</span>
-<span class="nc bnc" id="L182" title="All 4 branches missed.">        require(target != entry.path) { &quot;名称未改变 / Name unchanged&quot; }</span>
-<span class="nc" id="L183">        checked(absent(target) + &quot;mv -n -- ${quote(entry.path)} ${quote(target)} &amp;&amp; test ! -e ${quote(entry.path)} &amp;&amp; test ! -L ${quote(entry.path)}; fi&quot;)</span>
-<span class="nc" id="L184">    }</span>
+<span class="nc" id="L185">        val target = child(parent(entry.path), name)</span>
+<span class="nc bnc" id="L186" title="All 4 branches missed.">        require(target != entry.path) { &quot;名称未改变 / Name unchanged&quot; }</span>
+<span class="nc" id="L187">        checked(absent(target) + &quot;mv -n -- ${quote(entry.path)} ${quote(target)} &amp;&amp; test ! -e ${quote(entry.path)} &amp;&amp; test ! -L ${quote(entry.path)}; fi&quot;)</span>
+<span class="nc" id="L188">    }</span>
 
     fun transfer(entry: RemoteEntry, directory: String, move: Boolean) {
-<span class="nc" id="L187">        val target = child(directory, entry.name)</span>
+<span class="nc" id="L191">        val target = child(directory, entry.name)</span>
         // readlink -f 识别目录别名，防止目录复制到自身或其子目录。
-<span class="nc" id="L189">        val sourceReal = checked(&quot;readlink -f -- ${quote(entry.path)}&quot;).trimEnd('\n')</span>
-<span class="nc" id="L190">        val dirReal = checked(&quot;readlink -f -- ${quote(directory)}&quot;).trimEnd('\n')</span>
-<span class="nc" id="L191">        val targetReal = child(dirReal, entry.name)</span>
-<span class="nc bnc" id="L192" title="All 8 branches missed.">        require(targetReal != sourceReal &amp;&amp; (!entry.isDirectory || !targetReal.startsWith(sourceReal.trimEnd('/') + &quot;/&quot;))) {</span>
-<span class="nc" id="L193">            &quot;目标不能是自身或子目录 / Destination is inside source&quot;</span>
+<span class="nc" id="L193">        val sourceReal = checked(&quot;readlink -f -- ${quote(entry.path)}&quot;).trimEnd('\n')</span>
+<span class="nc" id="L194">        val dirReal = checked(&quot;readlink -f -- ${quote(directory)}&quot;).trimEnd('\n')</span>
+<span class="nc" id="L195">        val targetReal = child(dirReal, entry.name)</span>
+<span class="nc bnc" id="L196" title="All 8 branches missed.">        require(targetReal != sourceReal &amp;&amp; (!entry.isDirectory || !targetReal.startsWith(sourceReal.trimEnd('/') + &quot;/&quot;))) {</span>
+<span class="nc" id="L197">            &quot;目标不能是自身或子目录 / Destination is inside source&quot;</span>
         }
-<span class="nc bnc" id="L195" title="All 2 branches missed.">        val operation = if (move) &quot;mv -n&quot; else &quot;cp -R -P -n&quot;</span>
-<span class="nc" id="L196">        try {</span>
-<span class="nc" id="L197">            checked(absent(target) + &quot;$operation -- ${quote(entry.path)} ${quote(target)}; fi&quot;)</span>
-<span class="nc bnc" id="L198" title="All 2 branches missed.">            if (move) checked(&quot;test ! -e ${quote(entry.path)} &amp;&amp; test ! -L ${quote(entry.path)}&quot;)</span>
-<span class="nc" id="L199">        } catch (e: Exception) {</span>
-<span class="nc" id="L200">            throw IllegalStateException(&quot;${e.message}\n请检查目标是否存在部分内容；移动失败时请同时检查源目录。 / Inspect both source and destination after failure.&quot;, e)</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">        val operation = if (move) &quot;mv -n&quot; else &quot;cp -R -P -n&quot;</span>
+<span class="nc" id="L200">        try {</span>
+<span class="nc" id="L201">            checked(absent(target) + &quot;$operation -- ${quote(entry.path)} ${quote(target)}; fi&quot;)</span>
+<span class="nc bnc" id="L202" title="All 2 branches missed.">            if (move) checked(&quot;test ! -e ${quote(entry.path)} &amp;&amp; test ! -L ${quote(entry.path)}&quot;)</span>
+<span class="nc" id="L203">        } catch (e: Exception) {</span>
+<span class="nc" id="L204">            throw IllegalStateException(&quot;${e.message}\n请检查目标是否存在部分内容；移动失败时请同时检查源目录。 / Inspect both source and destination after failure.&quot;, e)</span>
         }
-<span class="nc" id="L202">    }</span>
+<span class="nc" id="L206">    }</span>
 
-<span class="nc" id="L204">    fun properties(entry: RemoteEntry): String = checked(&quot;stat -- ${quote(entry.path)}&quot;)</span>
+<span class="nc" id="L208">    fun properties(entry: RemoteEntry): String = checked(&quot;stat -- ${quote(entry.path)}&quot;)</span>
 
-    internal fun permissions(entry: RemoteEntry): FilePermissions {
-<span class="nc" id="L207">        val target = quote(normalize(entry.path))</span>
-<span class="nc" id="L208">        val format = &quot;'%a|%u|%g|%U|%G|%A|%d|%i'&quot;</span>
-<span class="nc" id="L209">        val result = permissionCommand(&quot;if command -v stat &gt;/dev/null 2&gt;&amp;1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi&quot;)</span>
-<span class="nc bnc" id="L210" title="All 8 branches missed.">        if (result.exitCode != 0) throw FilePermissionReadException(result.output.takeIf { it.isNotBlank() })</span>
-<span class="nc" id="L211">        val parts = result.output.trimEnd('\r', '\n').split('|')</span>
-<span class="nc bnc" id="L212" title="All 10 branches missed.">        val mode = parts.getOrNull(0)?.toIntOrNull(8)?.takeIf { it in 0..0xFFF }</span>
-<span class="nc bnc" id="L213" title="All 10 branches missed.">        val uid = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }</span>
-<span class="nc bnc" id="L214" title="All 10 branches missed.">        val gid = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }</span>
-<span class="nc bnc" id="L215" title="All 10 branches missed.">        if (parts.size != 8 || mode == null || uid == null || gid == null || parts[5].length &lt; 10) {</span>
-<span class="nc" id="L216">            throw FilePermissionReadException(null)</span>
+<span class="nc" id="L210">    internal fun permissions(entry: RemoteEntry, su: Boolean = false): FilePermissions {</span>
+<span class="nc" id="L211">        val target = quote(normalize(entry.path))</span>
+<span class="nc" id="L212">        val format = &quot;'%a|%u|%g|%U|%G|%A|%d|%i'&quot;</span>
+<span class="nc" id="L213">        val command = &quot;if command -v stat &gt;/dev/null 2&gt;&amp;1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi&quot;</span>
+<span class="nc" id="L214">        val result = permissionCommand(privileged(command, su))</span>
+<span class="nc bnc" id="L215" title="All 8 branches missed.">        if (result.exitCode != 0) throw FilePermissionReadException(result.output.takeIf { it.isNotBlank() })</span>
+<span class="nc" id="L216">        val parts = result.output.trimEnd('\r', '\n').split('|')</span>
+<span class="nc bnc" id="L217" title="All 10 branches missed.">        val mode = parts.getOrNull(0)?.toIntOrNull(8)?.takeIf { it in 0..0xFFF }</span>
+<span class="nc bnc" id="L218" title="All 10 branches missed.">        val uid = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }</span>
+<span class="nc bnc" id="L219" title="All 10 branches missed.">        val gid = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it in 0..MAX_FILE_ID }</span>
+<span class="nc bnc" id="L220" title="All 10 branches missed.">        if (parts.size != 8 || mode == null || uid == null || gid == null || parts[5].length &lt; 10) {</span>
+<span class="nc" id="L221">            throw FilePermissionReadException(null)</span>
         }
-<span class="nc" id="L218">        return FilePermissions(mode, FileIdentity(uid, parts[3]), FileIdentity(gid, parts[4]), parts[5], parts[6], parts[7])</span>
+<span class="nc" id="L223">        return FilePermissions(mode, FileIdentity(uid, parts[3]), FileIdentity(gid, parts[4]), parts[5], parts[6], parts[7])</span>
     }
 
-    internal fun permissionCandidates(kind: FilePermissionKind, current: FileIdentity): List&lt;FileIdentity&gt; {
-<span class="nc bnc" id="L222" title="All 4 branches missed.">        require(kind != FilePermissionKind.MODE)</span>
-<span class="nc bnc" id="L223" title="All 2 branches missed.">        val database = if (kind == FilePermissionKind.OWNER) &quot;passwd&quot; else &quot;group&quot;</span>
-<span class="nc bnc" id="L224" title="All 2 branches missed.">        val processIds = if (kind == FilePermissionKind.OWNER) &quot;id -u&quot; else &quot;id -G&quot;</span>
-<span class="nc" id="L225">        val raw = permissionCommand(</span>
-<span class="nc" id="L226">            &quot;if command -v getent &gt;/dev/null 2&gt;&amp;1; then getent $database 2&gt;/dev/null; fi; &quot; +</span>
-<span class="nc" id="L227">                &quot;for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do &quot; +</span>
-                &quot;if [ -r \&quot;\$f\&quot; ]; then cat \&quot;\$f\&quot; 2&gt;/dev/null; printf '\\n'; fi; done; &quot; +
-<span class="nc" id="L229">                &quot;printf '\\n'; $processIds 2&gt;/dev/null; true&quot;</span>
-<span class="nc" id="L230">        ).output</span>
-<span class="nc" id="L231">        val candidates = linkedMapOf(current.id to current)</span>
+<span class="nc" id="L226">    internal fun permissionCandidates(kind: FilePermissionKind, current: FileIdentity, su: Boolean = false): List&lt;FileIdentity&gt; {</span>
+<span class="nc bnc" id="L227" title="All 4 branches missed.">        require(kind != FilePermissionKind.MODE)</span>
+<span class="nc bnc" id="L228" title="All 2 branches missed.">        val database = if (kind == FilePermissionKind.OWNER) &quot;passwd&quot; else &quot;group&quot;</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">        val processIds = if (kind == FilePermissionKind.OWNER) &quot;id -u&quot; else &quot;id -G&quot;</span>
+<span class="nc" id="L230">        val command = &quot;if command -v getent &gt;/dev/null 2&gt;&amp;1; then getent $database 2&gt;/dev/null; fi; &quot; +</span>
+<span class="nc" id="L231">            &quot;for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do &quot; +</span>
+            &quot;if [ -r \&quot;\$f\&quot; ]; then cat \&quot;\$f\&quot; 2&gt;/dev/null; printf '\\n'; fi; done; &quot; +
+<span class="nc" id="L233">            &quot;printf '\\n'; $processIds 2&gt;/dev/null; true&quot;</span>
+<span class="nc" id="L234">        val raw = permissionCommand(privileged(command, su)).output</span>
+<span class="nc" id="L235">        val candidates = linkedMapOf(current.id to current)</span>
         fun add(id: Long?, name: String) {
-<span class="nc bnc" id="L233" title="All 8 branches missed.">            if (id == null || id !in 0..MAX_FILE_ID) return</span>
-<span class="nc bnc" id="L234" title="All 6 branches missed.">            if (candidates[id]?.hasName != true) candidates[id] = FileIdentity(id, name)</span>
-<span class="nc" id="L235">        }</span>
-<span class="nc" id="L236">        raw.lineSequence().forEach { line -&gt;</span>
-<span class="nc" id="L237">            val fields = line.split(':', limit = 4)</span>
-<span class="nc bnc" id="L238" title="All 2 branches missed.">            if (fields.size &gt;= 3) {</span>
-<span class="nc" id="L239">                add(fields[2].toLongOrNull(), fields[0])</span>
+<span class="nc bnc" id="L237" title="All 8 branches missed.">            if (id == null || id !in 0..MAX_FILE_ID) return</span>
+<span class="nc bnc" id="L238" title="All 6 branches missed.">            if (candidates[id]?.hasName != true) candidates[id] = FileIdentity(id, name)</span>
+<span class="nc" id="L239">        }</span>
+<span class="nc" id="L240">        raw.lineSequence().forEach { line -&gt;</span>
+<span class="nc" id="L241">            val fields = line.split(':', limit = 4)</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            if (fields.size &gt;= 3) {</span>
+<span class="nc" id="L243">                add(fields[2].toLongOrNull(), fields[0])</span>
             } else {
-<span class="nc" id="L241">                line.trim().split(' ').forEach { add(it.toLongOrNull(), &quot;&quot;) }</span>
+<span class="nc" id="L245">                line.trim().split(' ').forEach { add(it.toLongOrNull(), &quot;&quot;) }</span>
             }
-<span class="nc" id="L243">        }</span>
-<span class="nc" id="L244">        return candidates.values.sortedWith(compareBy&lt;FileIdentity&gt; { it.id != current.id }.thenBy { it.id })</span>
+<span class="nc" id="L247">        }</span>
+<span class="nc" id="L248">        return candidates.values.sortedWith(compareBy&lt;FileIdentity&gt; { it.id != current.id }.thenBy { it.id })</span>
     }
 
-    internal fun changePermission(entry: RemoteEntry, expected: FilePermissions, kind: FilePermissionKind, value: Long): FilePermissionChange {
-<span class="nc bnc" id="L248" title="All 6 branches missed.">        require(entry.isFile &amp;&amp; expected.flags.startsWith('-'))</span>
-<span class="nc" id="L249">        val before = permissions(entry)</span>
-<span class="nc bnc" id="L250" title="All 4 branches missed.">        if (!before.sameFile(expected) || !before.flags.startsWith('-')) return FilePermissionChange(null)</span>
-<span class="nc" id="L251">        val target = quote(normalize(entry.path))</span>
-<span class="nc bnc" id="L252" title="All 3 branches missed.">        val tool = when (kind) {</span>
-<span class="nc" id="L253">            FilePermissionKind.OWNER -&gt; &quot;chown&quot;</span>
-<span class="nc" id="L254">            FilePermissionKind.GROUP -&gt; &quot;chgrp&quot;</span>
-<span class="nc" id="L255">            FilePermissionKind.MODE -&gt; &quot;chmod&quot;</span>
+<span class="nc" id="L251">    internal fun changePermission(entry: RemoteEntry, expected: FilePermissions, kind: FilePermissionKind, value: Long, su: Boolean = false): FilePermissionChange {</span>
+<span class="nc bnc" id="L252" title="All 6 branches missed.">        require(entry.isFile &amp;&amp; expected.flags.startsWith('-'))</span>
+<span class="nc" id="L253">        val before = permissions(entry, su)</span>
+<span class="nc bnc" id="L254" title="All 4 branches missed.">        if (!before.sameFile(expected) || !before.flags.startsWith('-')) return FilePermissionChange(null)</span>
+<span class="nc" id="L255">        val target = quote(normalize(entry.path))</span>
+<span class="nc bnc" id="L256" title="All 3 branches missed.">        val tool = when (kind) {</span>
+<span class="nc" id="L257">            FilePermissionKind.OWNER -&gt; &quot;chown&quot;</span>
+<span class="nc" id="L258">            FilePermissionKind.GROUP -&gt; &quot;chgrp&quot;</span>
+<span class="nc" id="L259">            FilePermissionKind.MODE -&gt; &quot;chmod&quot;</span>
         }
-<span class="nc bnc" id="L257" title="All 2 branches missed.">        val argument = if (kind == FilePermissionKind.MODE) {</span>
-<span class="nc bnc" id="L258" title="All 6 branches missed.">            require(value in 0L..0x1FFL)</span>
-<span class="nc" id="L259">            (before.mode and 0xE00 or value.toInt()).toString(8).padStart(4, '0')</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">        val argument = if (kind == FilePermissionKind.MODE) {</span>
+<span class="nc bnc" id="L262" title="All 6 branches missed.">            require(value in 0L..0x1FFL)</span>
+<span class="nc" id="L263">            (before.mode and 0xE00 or value.toInt()).toString(8).padStart(4, '0')</span>
         } else {
-<span class="nc bnc" id="L261" title="All 6 branches missed.">            require(value in 0..MAX_FILE_ID)</span>
-<span class="nc" id="L262">            value.toString()</span>
+<span class="nc bnc" id="L265" title="All 6 branches missed.">            require(value in 0..MAX_FILE_ID)</span>
+<span class="nc" id="L266">            value.toString()</span>
         }
-<span class="nc bnc" id="L264" title="All 2 branches missed.">        val requestedMode = if (kind == FilePermissionKind.MODE) argument.toInt(8) else null</span>
-<span class="nc bnc" id="L265" title="All 3 branches missed.">        fun matches(snapshot: FilePermissions?): Boolean = when (kind) {</span>
-<span class="nc bnc" id="L266" title="All 6 branches missed.">            FilePermissionKind.OWNER -&gt; snapshot?.owner?.id == value</span>
-<span class="nc bnc" id="L267" title="All 6 branches missed.">            FilePermissionKind.GROUP -&gt; snapshot?.group?.id == value</span>
-<span class="nc bnc" id="L268" title="All 6 branches missed.">            FilePermissionKind.MODE -&gt; snapshot != null &amp;&amp; snapshot.mode == requestedMode</span>
-<span class="nc" id="L269">        }</span>
-<span class="nc bnc" id="L270" title="All 2 branches missed.">        if (matches(before)) return FilePermissionChange(before, FilePermissionOutcome.UNCHANGED)</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">        val requestedMode = if (kind == FilePermissionKind.MODE) argument.toInt(8) else null</span>
+<span class="nc bnc" id="L269" title="All 3 branches missed.">        fun matches(snapshot: FilePermissions?): Boolean = when (kind) {</span>
+<span class="nc bnc" id="L270" title="All 6 branches missed.">            FilePermissionKind.OWNER -&gt; snapshot?.owner?.id == value</span>
+<span class="nc bnc" id="L271" title="All 6 branches missed.">            FilePermissionKind.GROUP -&gt; snapshot?.group?.id == value</span>
+<span class="nc bnc" id="L272" title="All 6 branches missed.">            FilePermissionKind.MODE -&gt; snapshot != null &amp;&amp; snapshot.mode == requestedMode</span>
+<span class="nc" id="L273">        }</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">        if (matches(before)) return FilePermissionChange(before, FilePermissionOutcome.UNCHANGED)</span>
 
-<span class="nc" id="L272">        val mutation = try {</span>
-<span class="nc" id="L273">            permissionCommand(&quot;if [ -f $target ] &amp;&amp; [ ! -L $target ]; then &quot; +</span>
-<span class="nc" id="L274">                &quot;if command -v $tool &gt;/dev/null 2&gt;&amp;1; then $tool $argument -- $target; else toybox $tool $argument -- $target; fi; &quot; +</span>
-                &quot;else false; fi&quot;)
-<span class="nc" id="L276">        } catch (e: InterruptedException) {</span>
-<span class="nc" id="L277">            throw e</span>
-<span class="nc" id="L278">        } catch (_: Exception) {</span>
-<span class="nc" id="L279">            null</span>
+<span class="nc" id="L276">        val mutation = try {</span>
+<span class="nc" id="L277">            val command = &quot;if [ -f $target ] &amp;&amp; [ ! -L $target ]; then &quot; +</span>
+<span class="nc" id="L278">                &quot;if command -v $tool &gt;/dev/null 2&gt;&amp;1; then $tool $argument -- $target; else toybox $tool $argument -- $target; fi; &quot; +</span>
+                &quot;else false; fi&quot;
+<span class="nc" id="L280">            permissionCommand(privileged(command, su))</span>
+<span class="nc" id="L281">        } catch (e: InterruptedException) {</span>
+<span class="nc" id="L282">            throw e</span>
+<span class="nc" id="L283">        } catch (_: Exception) {</span>
+<span class="nc" id="L284">            null</span>
         }
-<span class="nc" id="L281">        val after = try {</span>
-<span class="nc bnc" id="L282" title="All 6 branches missed.">            permissions(entry).takeIf { it.sameFile(before) &amp;&amp; it.flags.startsWith('-') }</span>
-<span class="nc" id="L283">        } catch (e: InterruptedException) {</span>
-<span class="nc" id="L284">            throw e</span>
-<span class="nc" id="L285">        } catch (_: Exception) {</span>
-<span class="nc" id="L286">            null</span>
+<span class="nc" id="L286">        val after = try {</span>
+<span class="nc bnc" id="L287" title="All 6 branches missed.">            permissions(entry, su).takeIf { it.sameFile(before) &amp;&amp; it.flags.startsWith('-') }</span>
+<span class="nc" id="L288">        } catch (e: InterruptedException) {</span>
+<span class="nc" id="L289">            throw e</span>
+<span class="nc" id="L290">        } catch (_: Exception) {</span>
+<span class="nc" id="L291">            null</span>
         }
-<span class="nc bnc" id="L288" title="All 2 branches missed.">        val outcome = FilePermissionOutcome.fromCommand(mutation?.exitCode, matches(after))</span>
-<span class="nc bnc" id="L289" title="All 10 branches missed.">        val rawError = if (outcome == FilePermissionOutcome.FAILED) mutation?.output?.takeIf { it.isNotBlank() } else null</span>
-<span class="nc" id="L290">        return FilePermissionChange(after, outcome, rawError)</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        val outcome = FilePermissionOutcome.fromCommand(mutation?.exitCode, matches(after))</span>
+<span class="nc bnc" id="L294" title="All 10 branches missed.">        val rawError = if (outcome == FilePermissionOutcome.FAILED) mutation?.output?.takeIf { it.isNotBlank() } else null</span>
+<span class="nc" id="L295">        return FilePermissionChange(after, outcome, rawError)</span>
     }
 
     private fun permissionCommand(command: String): PermissionCommandResult {
-<span class="nc" id="L294">        val marker = &quot;__PERMISSIONS_${UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)}__&quot;</span>
-<span class="nc" id="L295">        val raw = client.exec(&quot;{ $command; } 2&gt;&amp;1; rc=\$?; printf '\\n$marker%s\\n' \&quot;\$rc\&quot;&quot;)</span>
-<span class="nc" id="L296">        val offset = raw.lastIndexOf(&quot;\n$marker&quot;)</span>
-<span class="nc bnc" id="L297" title="All 2 branches missed.">        if (offset &lt; 0) return PermissionCommandResult(raw, null)</span>
-<span class="nc" id="L298">        return PermissionCommandResult(raw.substring(0, offset), raw.substring(offset + marker.length + 1).trim().toIntOrNull())</span>
+<span class="nc" id="L299">        val marker = &quot;__PERMISSIONS_${UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;)}__&quot;</span>
+<span class="nc" id="L300">        val raw = client.exec(&quot;{ $command; } 2&gt;&amp;1; rc=\$?; printf '\\n$marker%s\\n' \&quot;\$rc\&quot;&quot;)</span>
+<span class="nc" id="L301">        val offset = raw.lastIndexOf(&quot;\n$marker&quot;)</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        if (offset &lt; 0) return PermissionCommandResult(raw, null)</span>
+<span class="nc" id="L303">        return PermissionCommandResult(raw.substring(0, offset), raw.substring(offset + marker.length + 1).trim().toIntOrNull())</span>
     }
 
     /** 安全读取文本文件内容（默认最多读取前 128KB 避免超大文件造成内存压力） */
-<span class="nc" id="L302">    fun readText(path: String, maxBytes: Int = 131072): String {</span>
-<span class="nc" id="L303">        return checked(&quot;head -c $maxBytes -- ${quote(path)}&quot;)</span>
+<span class="nc" id="L307">    fun readText(path: String, maxBytes: Int = 131072): String {</span>
+<span class="nc" id="L308">        return checked(&quot;head -c $maxBytes -- ${quote(path)}&quot;)</span>
     }
 
     /** 读取远端二进制数据（用于图片解码，带最大字节上限） */
-<span class="nc" id="L307">    fun readBytes(path: String, maxBytes: Long = 15 * 1024 * 1024): ByteArray {</span>
-<span class="nc" id="L308">        val out = object : java.io.ByteArrayOutputStream() {</span>
+<span class="nc" id="L312">    fun readBytes(path: String, maxBytes: Long = 15 * 1024 * 1024): ByteArray {</span>
+<span class="nc" id="L313">        val out = object : java.io.ByteArrayOutputStream() {</span>
             override fun write(b: ByteArray, off: Int, len: Int) {
-<span class="nc bnc" id="L310" title="All 4 branches missed.">                check(count.toLong() + len &lt;= maxBytes) { &quot;文件过大，超出预览限制 / File exceeds preview limit&quot; }</span>
-<span class="nc" id="L311">                super.write(b, off, len)</span>
-<span class="nc" id="L312">            }</span>
+<span class="nc bnc" id="L315" title="All 4 branches missed.">                check(count.toLong() + len &lt;= maxBytes) { &quot;文件过大，超出预览限制 / File exceeds preview limit&quot; }</span>
+<span class="nc" id="L316">                super.write(b, off, len)</span>
+<span class="nc" id="L317">            }</span>
         }
-<span class="nc" id="L314">        client.download(path, out, -1L) {}</span>
-<span class="nc" id="L315">        return out.toByteArray()</span>
+<span class="nc" id="L319">        client.download(path, out, -1L) {}</span>
+<span class="nc" id="L320">        return out.toByteArray()</span>
     }
 
     /** 上传到独占临时目录，成功后发布，失败时保留目标原文件。 */
     fun upload(directory: String, name: String, input: java.io.InputStream, size: Long, progress: (Float) -&gt; Unit) {
-<span class="nc" id="L320">        val target = child(directory, name)</span>
-<span class="nc" id="L321">        val tempDir = child(directory, &quot;.aoooa-upload-${UUID.randomUUID()}&quot;)</span>
-<span class="nc" id="L322">        checked(&quot;mkdir -- ${quote(tempDir)}&quot;)</span>
-<span class="nc" id="L323">        try {</span>
-<span class="nc" id="L324">            val tempPath = child(tempDir, name)</span>
-<span class="nc" id="L325">            client.upload(tempPath, input, size, progress)</span>
-<span class="nc" id="L326">            checked(absent(target) + &quot;mv -n -- ${quote(tempPath)} ${quote(target)}; fi&quot;)</span>
-<span class="nc" id="L327">            checked(&quot;test ! -e ${quote(tempPath)}&quot;)</span>
+<span class="nc" id="L325">        val target = child(directory, name)</span>
+<span class="nc" id="L326">        val tempDir = child(directory, &quot;.aoooa-upload-${UUID.randomUUID()}&quot;)</span>
+<span class="nc" id="L327">        checked(&quot;mkdir -- ${quote(tempDir)}&quot;)</span>
+<span class="nc" id="L328">        try {</span>
+<span class="nc" id="L329">            val tempPath = child(tempDir, name)</span>
+<span class="nc" id="L330">            client.upload(tempPath, input, size, progress)</span>
+<span class="nc" id="L331">            checked(absent(target) + &quot;mv -n -- ${quote(tempPath)} ${quote(target)}; fi&quot;)</span>
+<span class="nc" id="L332">            checked(&quot;test ! -e ${quote(tempPath)}&quot;)</span>
         } finally {
-<span class="nc" id="L329">            runCatching { checked(&quot;rm -r -- ${quote(tempDir)}&quot;) }</span>
-<span class="nc" id="L330">        }</span>
-<span class="nc" id="L331">    }</span>
+<span class="nc" id="L334">            runCatching { checked(&quot;rm -r -- ${quote(tempDir)}&quot;) }</span>
+<span class="nc" id="L335">        }</span>
+<span class="nc" id="L336">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
