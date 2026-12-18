@@ -11,6 +11,11 @@ import com.aoooa.adb.ui.i18n.controlErrorMessage
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.View
+import android.view.ViewParent
+import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -86,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -286,29 +292,58 @@ fun ControlModeScreen(
 @Composable
 private fun ImmersiveEffect(enabled: Boolean) {
     val view = LocalView.current
+    val context = LocalContext.current
     DisposableEffect(enabled) {
-        val activity = view.context as? Activity
-        val window = activity?.window
-        val controller = if (window != null) {
-            WindowCompat.getInsetsController(window, window.decorView)
-        } else null
+        // Dialog 内容位于对话框窗口，context 不是 Activity；优先沿父 View 取 Dialog 自身窗口。
+        val dialogWindow = view.findDialogWindow()
+        val activityWindow = context.findActivity()?.window
+        val window = dialogWindow ?: activityWindow
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
 
+        fun hideBars() {
+            if (enabled && controller != null) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
+        var active = true
         if (enabled && window != null && controller != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+            hideBars()
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // 对话框首次展示时可能尚未获得焦点，布局完成后再隐藏一次系统栏。
+            window.decorView.post { if (active) hideBars() }
         }
 
         onDispose {
-            if (window != null && controller != null) {
-                controller.show(WindowInsetsCompat.Type.systemBars())
-                WindowCompat.setDecorFitsSystemWindows(window, true)
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            active = false
+            if (enabled) {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
             }
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activityWindow?.let { WindowCompat.setDecorFitsSystemWindows(it, true) }
         }
     }
+}
+
+private fun View.findDialogWindow(): Window? {
+    var parent: ViewParent? = this.parent
+    while (parent != null) {
+        if (parent is DialogWindowProvider) return parent.window
+        parent = parent.parent
+    }
+    return null
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 @Composable
