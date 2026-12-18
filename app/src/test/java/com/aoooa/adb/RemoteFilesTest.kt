@@ -74,6 +74,13 @@ class RemoteFilesTest {
     }
 
     @Test
+    fun testNormalizeStripsNewlinesAndOuterWhitespace() {
+        assertEquals("/data/local/tmp", RemoteFiles.normalize("/data/local/tmp\n"))
+        assertEquals("/data/local/tmp", RemoteFiles.normalize("/data/local/\r\ntmp\n"))
+        assertEquals("/sdcard", RemoteFiles.normalize("  /sdcard \n"))
+    }
+
+    @Test
     fun testNormalizeCollapsesParentDir() {
         assertEquals("/a/c", RemoteFiles.normalize("/a/b/../c"))
     }

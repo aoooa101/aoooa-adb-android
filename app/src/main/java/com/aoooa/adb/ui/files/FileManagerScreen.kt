@@ -316,7 +316,7 @@ fun FileManagerScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = pathInput,
-                    onValueChange = { pathInput = it },
+                    onValueChange = { pathInput = it.filterNot { c -> c == '\n' || c == '\r' } },
                     label = { Text(s.fileDevicePath) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
