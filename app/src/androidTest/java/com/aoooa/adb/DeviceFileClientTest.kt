@@ -141,10 +141,10 @@ class DeviceFileClientTest {
         val nameBytes = name.toByteArray(Charsets.UTF_8)
         val header = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(mode).putInt(size).putInt(time).putInt(nameBytes.size).array()
-        return syncFrame("DENT", header + nameBytes)
+        return "DENT".toByteArray(Charsets.US_ASCII) + header + nameBytes
     }
 
-    private fun doneFrame(): ByteArray = syncFrame("DONE", ByteArray(16))
+    private fun doneFrame(): ByteArray = "DONE".toByteArray(Charsets.US_ASCII) + ByteArray(16)
 
     @Test
     fun execReturnsOutputAndClosesStream() = fixture { peer, client ->

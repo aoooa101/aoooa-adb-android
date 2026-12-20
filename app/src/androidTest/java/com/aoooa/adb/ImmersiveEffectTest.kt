@@ -33,8 +33,11 @@ class ImmersiveEffectTest {
 
         compose.waitUntil(timeoutMillis = 5_000) { !barsVisible() }
         assertTrue(!barsVisible())
+        // 等待隐藏请求在系统侧稳定后再退出，避免恢复请求与隐藏请求相互抵消
+        compose.waitForIdle()
+        android.os.SystemClock.sleep(500)
 
         compose.runOnUiThread { active = false }
-        compose.waitUntil(timeoutMillis = 5_000) { barsVisible() }
+        compose.waitUntil(timeoutMillis = 10_000) { barsVisible() }
     }
 }
