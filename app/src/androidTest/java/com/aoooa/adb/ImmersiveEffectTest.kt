@@ -1,0 +1,40 @@
+package com.aoooa.adb
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.aoooa.adb.ui.control.ImmersiveEffect
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** 全屏会话的沉浸效果：进入时隐藏系统栏，退出后恢复，避免界面残留错误内边距。 */
+class ImmersiveEffectTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun barsVisible(): Boolean {
+        val decor = compose.activity.window.decorView
+        val insets = ViewCompat.getRootWindowInsets(decor) ?: return true
+        return insets.isVisible(WindowInsetsCompat.Type.systemBars())
+    }
+
+    @Test
+    fun hidesSystemBarsWhileActiveAndRestoresAfterLeaving() {
+        var active by mutableStateOf(true)
+        compose.setContent {
+            if (active) ImmersiveEffect(enabled = true)
+        }
+
+        compose.waitUntil(timeoutMillis = 5_000) { !barsVisible() }
+        assertTrue(!barsVisible())
+
+        compose.runOnUiThread { active = false }
+        compose.waitUntil(timeoutMillis = 5_000) { barsVisible() }
+    }
+}

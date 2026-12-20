@@ -99,4 +99,17 @@ class FilePermissionsDialogTest {
         compose.onNodeWithText(strings.close).performClick()
         compose.runOnIdle { assertEquals(1, closes) }
     }
+
+    @Test fun suReadFailureReturnsToSummarySoElevationCanBeUnchecked() {
+        var closes = 0
+        show(load = { su -> if (su) throw IllegalStateException() else initial }, onClose = { closes++ })
+        compose.onNodeWithText(labels.elevate).performClick()
+        compose.onNodeWithText(labels.unavailable).assertIsDisplayed()
+        compose.onNodeWithText(strings.close).performClick()
+        compose.onNodeWithText(labels.elevate).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(false, true, false), loadFlags)
+            assertEquals(0, closes)
+        }
+    }
 }
