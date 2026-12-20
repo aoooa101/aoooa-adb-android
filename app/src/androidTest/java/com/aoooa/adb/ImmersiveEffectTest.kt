@@ -27,7 +27,9 @@ class ImmersiveEffectTest {
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
         ui.executeShellCommand("input keyevent KEYCODE_WAKEUP").use { }
         ui.executeShellCommand("wm dismiss-keyguard").use { }
-        compose.activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            compose.activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         android.os.SystemClock.sleep(300)
     }
 
