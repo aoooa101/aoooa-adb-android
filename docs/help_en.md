@@ -268,3 +268,5 @@ These official resources cover system settings and third-party tools, not the co
 ## Afterword
 
 Before connecting, transferring a file, or installing an app, check whether the action applies to the controller or the target. If the guide does not match what you see, follow the steps in [Feedback](#3-feedback) and include your app version and where the instructions differ.
+
+If this project helps you, please consider giving it a Star on [GitHub](https://github.com/aoooa101/aoooa-adb-android).

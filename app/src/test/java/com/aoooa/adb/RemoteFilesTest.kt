@@ -2,8 +2,10 @@ package com.aoooa.adb
 
 import com.aoooa.adb.files.RemoteEntry
 import com.aoooa.adb.files.RemoteFiles
+import com.aoooa.adb.files.SuStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +36,26 @@ class RemoteFilesTest {
         val cmd = "chmod 644 -- '/a b'"
         assertEquals("su -c " + RemoteFiles.quote(cmd), RemoteFiles.privileged(cmd, su = true))
         assertTrue(RemoteFiles.privileged(cmd, su = true).startsWith("su -c 'chmod 644 -- '"))
+    }
+
+    @Test
+    fun privilegedSupportsAospSuSyntax() {
+        assertEquals("su 0 sh -c 'id'", RemoteFiles.privileged("id", su = true, style = SuStyle.AOSP))
+        assertEquals("id", RemoteFiles.privileged("id", su = false, style = SuStyle.AOSP))
+        val cmd = "chmod 644 -- '/a b'"
+        assertEquals(
+            "su 0 sh -c " + RemoteFiles.quote(cmd),
+            RemoteFiles.privileged(cmd, su = true, style = SuStyle.AOSP)
+        )
+    }
+
+    @Test
+    fun suStyleFromProbePrefersWorkingSyntax() {
+        assertEquals(SuStyle.DASHC, RemoteFiles.suStyleFromProbe("0\n", null))
+        assertEquals(SuStyle.AOSP, RemoteFiles.suStyleFromProbe("su: invalid uid/gid '-c'\n", "0\n"))
+        assertEquals(SuStyle.AOSP, RemoteFiles.suStyleFromProbe("su: invalid uid/gid '-c'", null))
+        assertNull(RemoteFiles.suStyleFromProbe("Permission denied", "Permission denied"))
+        assertNull(RemoteFiles.suStyleFromProbe(null, null))
     }
 
     // ---- quote：shell 单引号转义（防注入） ----

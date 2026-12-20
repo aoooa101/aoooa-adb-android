@@ -27,10 +27,10 @@
 - **实时日志系统**：支持 Logcat 实时日志流抓取、应用白/黑名单过滤、关键字搜索与日志导出。
 - **Fastboot 调试与镜像刷写**：支持 Fastboot 模式设备直连、变量查询、分区重启与镜像刷写。
 - **应用特权批量授权**：扫描并批量为常见特权与框架应用（Shizuku / Dhizuku / Scene / 权限狗 等）授予 ADB 权限。
-- **文件与应用管理**：支持 ADB Push 文件推送与 APK 流式安装。
+- **文件与应用管理**：支持 ADB Push 文件推送、APK 流式安装与文件权限编辑（含 SU 提权）。
 - **快捷指令与配置备份**：内置常用调试命令预设，支持自定义分类、批量管理与配置 JSON 导入导出。
 - **ADB 代理**：内置轻量 ADB 代理服务（默认监听端口 5037，可自定义），将已连接的 ADB 设备以 ADB Server 风格接口提供给本机其他应用或局域网内设备访问，支持局域网访问开关与风险提示（仅覆盖部分 ADB 服务，非完整官方 ADB Server）。
-- **ADB MCP 服务 (Model Context Protocol)**：内置原生 HTTP / SSE 双模服务端，支持主流 AI 大模型（Claude Desktop / Cursor 等）通过标准 MCP 协议直接调度与调试 Android 设备，集成 Bearer Token 安全认证、危险命令规则引擎拦截与超长输出分页缓存。
+- **ADB MCP 服务 (Model Context Protocol)**：内置原生 HTTP / SSE 双模服务端，支持主流 AI 大模型（Claude Desktop / Cursor 等）通过标准 MCP 协议直接调度与调试 Android 设备，支持协议版本协商与多客户端会话隔离，集成 Bearer Token 安全认证、危险命令规则引擎拦截与超长输出分页缓存。
 
 ## 网页版
 
@@ -95,9 +95,19 @@ app/src/main/
 | `REQUEST_INSTALL_PACKAGES` | 应用内检查更新后调用系统安装器安装新版本 APK |
 | `moe.shizuku.manager.permission.API_V23` | Shizuku 特权 API 授权与免外部设备日志抓取（可选） |
 
+## 支持项目
+
+如果这个项目对你有帮助，欢迎在 [GitHub 仓库](https://github.com/aoooa101/aoooa-adb-android) 点个 Star 支持一下。
+
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date)](https://star-history.com/#aoooa101/aoooa-adb-android&Date)
+<a href="https://star-history.com/#aoooa101/aoooa-adb-android&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date" />
+  </picture>
+</a>
 
 ## 参与贡献
 

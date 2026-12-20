@@ -53,9 +53,17 @@ internal class FilePermissionReadException(message: String?) : IllegalStateExcep
 
 private data class PermissionCommandResult(val output: String, val exitCode: Int?)
 
+/** su 命令风格：Magisk/KernelSU 等支持 -c；AOSP 自带 su 使用 `su [WHO [COMMAND...]]`。 */
+enum class SuStyle { DASHC, AOSP }
+
 /** 远端文件操作，所有路径均作为单个 shell 参数传入。 */
 class RemoteFiles(connection: AdbConnection) {
     val client = DeviceFileClient(connection)
+
+    private val suStyleLock = Any()
+
+    @Volatile
+    private var suStyleCache: SuStyle? = null
 
     companion object {
         fun quote(value: String): String {
@@ -63,9 +71,20 @@ class RemoteFiles(connection: AdbConnection) {
             return "'" + value.replace("'", "'\"'\"'") + "'"
         }
 
-        /** 提权时以 su -c 执行完整命令，命令整体按单引号转义。 */
-        fun privileged(command: String, su: Boolean): String =
-            if (su) "su -c " + quote(command) else command
+        /** 提权时按 su 风格包装完整命令，命令整体按单引号转义。 */
+        fun privileged(command: String, su: Boolean, style: SuStyle = SuStyle.DASHC): String = when {
+            !su -> command
+            style == SuStyle.AOSP -> "su 0 sh -c " + quote(command)
+            else -> "su -c " + quote(command)
+        }
+
+        /** 根据两种 su 写法的探测输出选择可用风格；AOSP su 对 -c 会报 invalid uid/gid。无明确结论时返回 null。 */
+        fun suStyleFromProbe(dashOutput: String?, aospOutput: String?): SuStyle? {
+            if (dashOutput?.trim() == "0") return SuStyle.DASHC
+            if (aospOutput?.trim() == "0") return SuStyle.AOSP
+            if (dashOutput?.contains("invalid uid/gid", ignoreCase = true) == true) return SuStyle.AOSP
+            return null
+        }
 
         fun normalize(path: String): String {
             require(path.startsWith('/') && '\u0000' !in path) { "请输入绝对路径 / Absolute path required" }
@@ -211,7 +230,7 @@ class RemoteFiles(connection: AdbConnection) {
         val target = quote(normalize(entry.path))
         val format = "'%a|%u|%g|%U|%G|%A|%d|%i'"
         val command = "if command -v stat >/dev/null 2>&1; then stat -c $format -- $target; else toybox stat -c $format -- $target; fi"
-        val result = permissionCommand(privileged(command, su))
+        val result = permissionCommand(wrap(command, su))
         if (result.exitCode != 0) throw FilePermissionReadException(result.output.takeIf { it.isNotBlank() })
         val parts = result.output.trimEnd('\r', '\n').split('|')
         val mode = parts.getOrNull(0)?.toIntOrNull(8)?.takeIf { it in 0..0xFFF }
@@ -231,7 +250,7 @@ class RemoteFiles(connection: AdbConnection) {
             "for f in /system/etc/$database /vendor/etc/$database /odm/etc/$database /product/etc/$database /system_ext/etc/$database /etc/$database; do " +
             "if [ -r \"\$f\" ]; then cat \"\$f\" 2>/dev/null; printf '\\n'; fi; done; " +
             "printf '\\n'; $processIds 2>/dev/null; true"
-        val raw = permissionCommand(privileged(command, su)).output
+        val raw = permissionCommand(wrap(command, su)).output
         val candidates = linkedMapOf(current.id to current)
         fun add(id: Long?, name: String) {
             if (id == null || id !in 0..MAX_FILE_ID) return
@@ -277,7 +296,7 @@ class RemoteFiles(connection: AdbConnection) {
             val command = "if [ -f $target ] && [ ! -L $target ]; then " +
                 "if command -v $tool >/dev/null 2>&1; then $tool $argument -- $target; else toybox $tool $argument -- $target; fi; " +
                 "else false; fi"
-            permissionCommand(privileged(command, su))
+            permissionCommand(wrap(command, su))
         } catch (e: InterruptedException) {
             throw e
         } catch (_: Exception) {
@@ -293,6 +312,25 @@ class RemoteFiles(connection: AdbConnection) {
         val outcome = FilePermissionOutcome.fromCommand(mutation?.exitCode, matches(after))
         val rawError = if (outcome == FilePermissionOutcome.FAILED) mutation?.output?.takeIf { it.isNotBlank() } else null
         return FilePermissionChange(after, outcome, rawError)
+    }
+
+    /** 按当前连接缓存已确认的 su 风格；探测无结论时本次暂按 DASHC 执行且不缓存，下次重新探测。 */
+    private fun wrap(command: String, su: Boolean): String =
+        privileged(command, su, if (su) resolveSuStyle() else SuStyle.DASHC)
+
+    private fun resolveSuStyle(): SuStyle = suStyleCache ?: synchronized(suStyleLock) {
+        suStyleCache ?: run {
+            val detected = detectSuStyle()
+            if (detected != null) suStyleCache = detected
+            detected ?: SuStyle.DASHC
+        }
+    }
+
+    private fun detectSuStyle(): SuStyle? {
+        val dash = runCatching { client.exec("su -c 'id -u' 2>&1") }.getOrNull()
+        val aosp = if (dash?.trim() == "0") null
+            else runCatching { client.exec("su 0 sh -c 'id -u' 2>&1") }.getOrNull()
+        return suStyleFromProbe(dash, aosp)
     }
 
     private fun permissionCommand(command: String): PermissionCommandResult {

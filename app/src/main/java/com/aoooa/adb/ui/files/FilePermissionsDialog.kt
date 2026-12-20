@@ -30,7 +30,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class PermissionNotice(val text: String, val closeEditor: Boolean = false)
+private data class PermissionNotice(
+    val text: String,
+    val closeEditor: Boolean = false,
+    val resetElevation: Boolean = false
+)
 
 @Composable
 internal fun FilePermissionsDialog(s: Strings, entry: RemoteEntry, files: RemoteFiles, onClose: () -> Unit) {
@@ -74,7 +78,11 @@ internal fun FilePermissionsDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable, closeEditor = true)
+            notice = PermissionNotice(
+                e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable,
+                closeEditor = !su,
+                resetElevation = su
+            )
         }
     }
 
@@ -89,7 +97,10 @@ internal fun FilePermissionsDialog(
             throw e
         } catch (e: Exception) {
             kind = null
-            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable)
+            notice = PermissionNotice(
+                e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable,
+                resetElevation = su
+            )
         }
     }
 
@@ -106,7 +117,12 @@ internal fun FilePermissionsDialog(
 
     val message = notice
     if (message != null) {
-        val dismiss = { if (message.closeEditor) onClose() else notice = null }
+        val dismiss = {
+            if (message.closeEditor) onClose() else {
+                notice = null
+                if (message.resetElevation) su = false
+            }
+        }
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text(labels.permissions) },

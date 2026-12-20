@@ -321,14 +321,13 @@ fun ControlFullscreenSession(
 }
 
 @Composable
-private fun ImmersiveEffect(enabled: Boolean) {
+internal fun ImmersiveEffect(enabled: Boolean) {
     val view = LocalView.current
     val context = LocalContext.current
     DisposableEffect(enabled) {
-        // Dialog 内容位于对话框窗口，context 不是 Activity；优先沿父 View 取 Dialog 自身窗口。
-        val dialogWindow = view.findDialogWindow()
-        val activityWindow = context.findActivity()?.window
-        val window = dialogWindow ?: activityWindow
+        // 沉浸模式仅切换系统栏可见性；运行时修改 decorFits 会使 Compose 的 WindowInsets
+        // 与窗口 fit 状态不同步，退出后界面保留错误的内边距。
+        val window = view.findDialogWindow() ?: context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
 
         fun hideBars() {
@@ -341,10 +340,9 @@ private fun ImmersiveEffect(enabled: Boolean) {
 
         var active = true
         if (enabled && window != null && controller != null) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
             hideBars()
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            // 对话框首次展示时可能尚未获得焦点，布局完成后再隐藏一次系统栏。
+            // 界面首次展示时可能尚未获得焦点，布局完成后再隐藏一次系统栏。
             window.decorView.post { if (active) hideBars() }
         }
 
@@ -354,7 +352,6 @@ private fun ImmersiveEffect(enabled: Boolean) {
                 controller?.show(WindowInsetsCompat.Type.systemBars())
             }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activityWindow?.let { WindowCompat.setDecorFitsSystemWindows(it, true) }
         }
     }
 }
@@ -726,6 +723,16 @@ private fun ControlSessionPane(
     }
 }
 
+/** 视频按比例居中显示时的适配参数；返回 null 表示尺寸未知或容器无界，回退为填满。 */
+internal data class VideoFit(val ratio: Float, val matchHeight: Boolean)
+
+internal fun videoFit(videoWidth: Int, videoHeight: Int, maxWidth: Int, maxHeight: Int): VideoFit? {
+    if (videoWidth <= 0 || videoHeight <= 0) return null
+    if (maxWidth <= 0 || maxHeight <= 0 || maxWidth == Int.MAX_VALUE || maxHeight == Int.MAX_VALUE) return null
+    val matchHeight = videoWidth.toLong() * maxHeight < videoHeight.toLong() * maxWidth
+    return VideoFit(videoWidth.toFloat() / videoHeight, matchHeight)
+}
+
 @Composable
 private fun RemoteVideoSurface(
     s: Strings,
@@ -753,13 +760,10 @@ private fun RemoteVideoSurface(
             .background(Color.Black)
             .border(1.dp, Color(0xFF1E293B))
     ) {
-        val videoModifier = if (videoW > 0 && videoH > 0 &&
-            constraints.hasBoundedWidth && constraints.hasBoundedHeight
-        ) {
-            val ratio = videoW.toFloat() / videoH
-            val matchHeight = videoW.toLong() * constraints.maxHeight <
-                videoH.toLong() * constraints.maxWidth
-            Modifier.align(Alignment.Center).aspectRatio(ratio, matchHeightConstraintsFirst = matchHeight)
+        val fit = videoFit(videoW, videoH, constraints.maxWidth, constraints.maxHeight)
+        val videoModifier = if (fit != null) {
+            Modifier.align(Alignment.Center)
+                .aspectRatio(fit.ratio, matchHeightConstraintsFirst = fit.matchHeight)
         } else Modifier.fillMaxSize()
         AndroidView(
             factory = { ctx ->

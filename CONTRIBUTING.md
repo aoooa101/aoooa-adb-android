@@ -21,7 +21,8 @@
   - CMake: `3.22.1`
   - Android NDK: 推荐 25.x ~ 27.x
 - **核心架构约束**：
-  - 本项目 Native C 模块与应用同时构建 **`arm64-v8a`** 与 **`armeabi-v7a`** 两个 ABI，不支持 x86 / x86_64。模拟器如需运行原生模块，请使用这两种架构之一的系统镜像。
+  - 本项目 Native C 模块与正式构建同时构建 **`arm64-v8a`** 与 **`armeabi-v7a`** 两个 ABI。
+  - 仪器化测试可通过 `-PinstrumentedTestAbi=x86_64` 单独构建 x86_64 测试包，供模拟器（如 CI 所用镜像）运行。
 
 ---
 
@@ -52,6 +53,12 @@ cd aoooa-adb-android
   ```bash
   ./gradlew lint
   ```
+
+- **仪器化测试（需模拟器或真机）**：
+  ```bash
+  ./gradlew :app:connectedDebugAndroidTest -PinstrumentedTestAbi=x86_64
+  ```
+  覆盖率合并与 USB 真机测试的详细步骤见 [docs/coverage.md](docs/coverage.md) 和 [docs/usb-hardware.md](docs/usb-hardware.md)。
 
 *注：也可以使用 Android Studio 直接打开项目构建。*
 
