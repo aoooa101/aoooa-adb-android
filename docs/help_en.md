@@ -137,7 +137,7 @@ The "Security Rules" section blocks high-risk commands requested by clients and 
 
 ## 3 Feedback
 
-If something goes wrong, save the logs first, then restart the app and try again. If the problem persists, you can also restart your phone after saving the logs. Do not clear the logs or app data first, as this may remove information needed to investigate.
+If something goes wrong, retry the feature first. If you see an error message you do not understand, try searching for it online. If that does not resolve the problem, save the logs, then restart the app and try again; if the problem persists, you can also restart your phone after saving the logs. Do not clear the logs or app data first, as this may remove information needed to investigate.
 
 - **Home screen logs**: Tap "Copy Log" in the home screen's log panel, then paste the text into a file or note and save it. Do not rely on the clipboard alone to keep your logs.
 - **App diagnostics**: On the controller, open "Settings > App diagnostics" and tap "Export all logs" to save a ZIP. To export a single log, tap "View all logs", open the log, and tap "Export". To export several, choose "Edit" from the menu in the top-right, select the logs, and export them as a ZIP. You can also open "Usage guide" and "Feedback" from App diagnostics.
