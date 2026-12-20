@@ -34,7 +34,9 @@ class UsbReportRunner : AndroidJUnitRunner() {
             return
         }
         directory = dir
-        args.putString("class", UsbHardwareTest::class.java.name)
+        if (args.getString("class").isNullOrBlank()) {
+            args.putString("class", UsbHardwareTest::class.java.name)
+        }
         args.putString("coverage", "true")
         args.putString("coverageFile", File(dir, "coverage.ec").absolutePath)
         super.onCreate(args)

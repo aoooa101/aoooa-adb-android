@@ -8,6 +8,8 @@
 am instrument -w -r com.aoooa.adb.hardwaretest.test/com.aoooa.adb.UsbReportRunner
 ```
 
+未指定 class 时运行器自动选择 USB 专项测试；追加 `-e class <完整类名>` 可改为运行指定测试类（例如 `-e class com.aoooa.adb.ImmersiveEffectTest`），仍开启覆盖率并产出同样的报告文件。
+
 运行器自动选择 USB 专项测试并开启覆盖率。终端的 usbReportDir 显示实际路径，通常在 Android/data/com.aoooa.adb.hardwaretest/files/reports/ 下，每次单独建目录。result.txt 记录步骤和测试输出，summary.json 记录状态、耗时和错误，coverage.ec 保存原始覆盖率。JUnit 通过与覆盖率是否写成功分开判断；文件为空或缺失时查看 usbCoverageError。应用崩溃或进程被结束时可能只有部分记录。卸载前将报告复制出来。
 
 连同本次 commit.txt 留档。用 report.txt 里的命令生成报告时将 usb.ec 换成 coverage.ec，类文件与源码须与测试包同批次。读循环无数据时的轮询也算启动，不代表已建立完整 ADB 会话。测试不执行目标设备命令。硬件任务属于同一工作流，会消耗一次 run_number。

@@ -1,5 +1,6 @@
 package com.aoooa.adb
 
+import android.os.Build
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -11,6 +12,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aoooa.adb.ui.control.ImmersiveEffect
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -22,7 +24,8 @@ class ImmersiveEffectTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Before
-    fun wakeScreen() {
+    fun prepareDevice() {
+        Assume.assumeFalse("模拟器上系统栏 insets 恢复行为不可靠，仅真机验证", isEmulator())
         // 模拟器长跑时可能已熄屏，熄屏状态下系统栏 insets 不报告可见，先唤醒并保持常亮
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
         ui.executeShellCommand("input keyevent KEYCODE_WAKEUP").use { }
@@ -32,6 +35,14 @@ class ImmersiveEffectTest {
         }
         android.os.SystemClock.sleep(300)
     }
+
+    private fun isEmulator(): Boolean =
+        Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.contains("emulator", ignoreCase = true) ||
+            Build.MODEL.contains("sdk", ignoreCase = true) ||
+            Build.HARDWARE.contains("goldfish") ||
+            Build.HARDWARE.contains("ranchu") ||
+            Build.PRODUCT.contains("sdk", ignoreCase = true)
 
     private fun barsVisible(): Boolean {
         val decor = compose.activity.window.decorView
