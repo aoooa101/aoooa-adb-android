@@ -78,15 +78,12 @@ class RemoteFiles(connection: AdbConnection) {
             else -> "su -c " + quote(command)
         }
 
-        /** 根据两种 su 写法的探测输出选择可用风格；AOSP su 对 -c 会报 invalid uid/gid。 */
-        fun suStyleFromProbe(dashOutput: String?, aospOutput: String?): SuStyle {
+        /** 根据两种 su 写法的探测输出选择可用风格；AOSP su 对 -c 会报 invalid uid/gid。无明确结论时返回 null。 */
+        fun suStyleFromProbe(dashOutput: String?, aospOutput: String?): SuStyle? {
             if (dashOutput?.trim() == "0") return SuStyle.DASHC
             if (aospOutput?.trim() == "0") return SuStyle.AOSP
-            return if (dashOutput?.contains("invalid uid/gid", ignoreCase = true) == true) {
-                SuStyle.AOSP
-            } else {
-                SuStyle.DASHC
-            }
+            if (dashOutput?.contains("invalid uid/gid", ignoreCase = true) == true) return SuStyle.AOSP
+            return null
         }
 
         fun normalize(path: String): String {
@@ -317,15 +314,19 @@ class RemoteFiles(connection: AdbConnection) {
         return FilePermissionChange(after, outcome, rawError)
     }
 
-    /** 按当前连接缓存的 su 风格包装提权命令；首次使用提权时探测一次。 */
+    /** 按当前连接缓存已确认的 su 风格；探测无结论时本次暂按 DASHC 执行且不缓存，下次重新探测。 */
     private fun wrap(command: String, su: Boolean): String =
         privileged(command, su, if (su) resolveSuStyle() else SuStyle.DASHC)
 
     private fun resolveSuStyle(): SuStyle = suStyleCache ?: synchronized(suStyleLock) {
-        suStyleCache ?: detectSuStyle().also { suStyleCache = it }
+        suStyleCache ?: run {
+            val detected = detectSuStyle()
+            if (detected != null) suStyleCache = detected
+            detected ?: SuStyle.DASHC
+        }
     }
 
-    private fun detectSuStyle(): SuStyle {
+    private fun detectSuStyle(): SuStyle? {
         val dash = runCatching { client.exec("su -c 'id -u' 2>&1") }.getOrNull()
         val aosp = if (dash?.trim() == "0") null
             else runCatching { client.exec("su 0 sh -c 'id -u' 2>&1") }.getOrNull()

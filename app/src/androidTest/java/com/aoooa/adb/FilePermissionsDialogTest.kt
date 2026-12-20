@@ -30,6 +30,7 @@ class FilePermissionsDialogTest {
 
     private fun show(
         load: suspend (Boolean) -> FilePermissions = { initial },
+        loadCandidates: (suspend (FilePermissionKind, FileIdentity, Boolean) -> List<FileIdentity>)? = null,
         result: FilePermissionChange = FilePermissionChange(initial, FilePermissionOutcome.VERIFIED),
         onClose: () -> Unit = {}
     ) {
@@ -38,7 +39,7 @@ class FilePermissionsDialogTest {
                 FilePermissionsDialog(
                     s = strings,
                     load = { su -> loadFlags.add(su); load(su) },
-                    loadCandidates = { _, identity, _ -> listOf(identity, alternate) },
+                    loadCandidates = loadCandidates ?: { _, identity, _ -> listOf(identity, alternate) },
                     save = { _, kind, value, su -> saveFlags.add(su); requests.add(kind to value); result },
                     onClose = onClose
                 )
@@ -104,6 +105,23 @@ class FilePermissionsDialogTest {
         var closes = 0
         show(load = { su -> if (su) throw IllegalStateException() else initial }, onClose = { closes++ })
         compose.onNodeWithText(labels.elevate).performClick()
+        compose.onNodeWithText(labels.unavailable).assertIsDisplayed()
+        compose.onNodeWithText(strings.close).performClick()
+        compose.onNodeWithText(labels.elevate).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(false, true, false), loadFlags)
+            assertEquals(0, closes)
+        }
+    }
+
+    @Test fun suCandidateLoadFailureReturnsToSummarySoElevationCanBeUnchecked() {
+        var closes = 0
+        show(
+            loadCandidates = { _, identity, su -> if (su) throw IllegalStateException() else listOf(identity, alternate) },
+            onClose = { closes++ }
+        )
+        compose.onNodeWithText(labels.elevate).performClick()
+        compose.onNodeWithText(labels.field(labels.changeOwner, shell.label)).performClick()
         compose.onNodeWithText(labels.unavailable).assertIsDisplayed()
         compose.onNodeWithText(strings.close).performClick()
         compose.onNodeWithText(labels.elevate).assertIsDisplayed()

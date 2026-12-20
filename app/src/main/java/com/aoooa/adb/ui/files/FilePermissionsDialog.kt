@@ -97,7 +97,10 @@ internal fun FilePermissionsDialog(
             throw e
         } catch (e: Exception) {
             kind = null
-            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable)
+            notice = PermissionNotice(
+                e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable,
+                resetElevation = su
+            )
         }
     }
 

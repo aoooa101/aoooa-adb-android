@@ -5,6 +5,7 @@ import com.aoooa.adb.files.RemoteFiles
 import com.aoooa.adb.files.SuStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,8 +54,8 @@ class RemoteFilesTest {
         assertEquals(SuStyle.DASHC, RemoteFiles.suStyleFromProbe("0\n", null))
         assertEquals(SuStyle.AOSP, RemoteFiles.suStyleFromProbe("su: invalid uid/gid '-c'\n", "0\n"))
         assertEquals(SuStyle.AOSP, RemoteFiles.suStyleFromProbe("su: invalid uid/gid '-c'", null))
-        assertEquals(SuStyle.DASHC, RemoteFiles.suStyleFromProbe("Permission denied", "Permission denied"))
-        assertEquals(SuStyle.DASHC, RemoteFiles.suStyleFromProbe(null, null))
+        assertNull(RemoteFiles.suStyleFromProbe("Permission denied", "Permission denied"))
+        assertNull(RemoteFiles.suStyleFromProbe(null, null))
     }
 
     // ---- quote：shell 单引号转义（防注入） ----
