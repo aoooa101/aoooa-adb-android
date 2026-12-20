@@ -54,7 +54,7 @@ internal class FilePermissionReadException(message: String?) : IllegalStateExcep
 private data class PermissionCommandResult(val output: String, val exitCode: Int?)
 
 /** su 命令风格：Magisk/KernelSU 等支持 -c；AOSP 自带 su 使用 `su [WHO [COMMAND...]]`。 */
-internal enum class SuStyle { DASHC, AOSP }
+enum class SuStyle { DASHC, AOSP }
 
 /** 远端文件操作，所有路径均作为单个 shell 参数传入。 */
 class RemoteFiles(connection: AdbConnection) {
