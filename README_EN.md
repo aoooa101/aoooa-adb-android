@@ -27,10 +27,10 @@ A native Android-based ADB / Fastboot debugging and console tool. Debug devices,
 - **Real-time Logging System**: Supports streaming Logcat capture, package whitelist/blacklist filtering, keyword search, and log export.
 - **Fastboot Flashing & Debugging**: Direct connection in Fastboot mode for querying device variables, rebooting partitions, and flashing images.
 - **Batch App Privilege Authorization**: Scans and grants ADB privileges to common third-party tools (Shizuku, Dhizuku, Scene, PermissionDog, etc.).
-- **File & App Management**: Supports ADB Push file transfers and streaming APK installations.
+- **File & App Management**: Supports ADB Push file transfers, streaming APK installations, and file permission editing (including SU elevation).
 - **Shortcut Presets & Backup**: Built-in debugging presets with custom categories, batch management, and JSON configuration import/export.
 - **ADB Proxy**: Built-in lightweight ADB proxy service (listening on port 5037 by default, customizable), exposing the connected ADB device through an ADB Server-style interface to other local apps or LAN devices, with a LAN access toggle and risk warning (covers a subset of ADB services, not a full official ADB Server).
-- **ADB MCP Service (Model Context Protocol)**: Built-in native HTTP / SSE dual-mode server, allowing LLMs (Claude Desktop, Cursor, etc.) to control and debug Android devices over standard MCP, featuring Bearer Token authentication, customizable command blocking rules, and paginated output caching.
+- **ADB MCP Service (Model Context Protocol)**: Built-in native HTTP / SSE dual-mode server, allowing LLMs (Claude Desktop, Cursor, etc.) to control and debug Android devices over standard MCP, with protocol version negotiation and multi-client session isolation, featuring Bearer Token authentication, customizable command blocking rules, and paginated output caching.
 
 ## Web Version
 
@@ -95,9 +95,19 @@ app/src/main/
 | `REQUEST_INSTALL_PACKAGES` | Launches package installer for in-app updates (Android 8.0+) |
 | `moe.shizuku.manager.permission.API_V23` | Shizuku privileged API authorization (Optional) |
 
+## Support the Project
+
+If this project helps you, please consider giving it a Star on [GitHub](https://github.com/aoooa101/aoooa-adb-android).
+
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date)](https://star-history.com/#aoooa101/aoooa-adb-android&Date)
+<a href="https://star-history.com/#aoooa101/aoooa-adb-android&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=aoooa101/aoooa-adb-android&type=Date" />
+  </picture>
+</a>
 
 ## Contributing
 
