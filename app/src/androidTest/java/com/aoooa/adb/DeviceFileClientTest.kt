@@ -137,10 +137,6 @@ class DeviceFileClientTest {
         }
     }
 
-    private fun syncFrame(id: String, payload: ByteArray): ByteArray =
-        ByteBuffer.allocate(8 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
-            .put(id.toByteArray(Charsets.US_ASCII)).putInt(payload.size).put(payload).array()
-
     private fun dent(name: String, mode: Int, size: Int, time: Int): ByteArray {
         val nameBytes = name.toByteArray(Charsets.UTF_8)
         val header = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
@@ -229,3 +225,7 @@ class DeviceFileClientTest {
         assertTrue(error.exceptionOrNull()!!.message!!.contains("device storage full"))
     }
 }
+
+private fun syncFrame(id: String, payload: ByteArray): ByteArray =
+    ByteBuffer.allocate(8 + payload.size).order(ByteOrder.LITTLE_ENDIAN)
+        .put(id.toByteArray(Charsets.US_ASCII)).putInt(payload.size).put(payload).array()
