@@ -46,7 +46,15 @@ class AdbServerProxyTest {
         val port = startProxy()
         assertEquals("127.0.0.1", AdbServerProxy.status().address)
         AdbServerProxy.stop()
-        AdbServerProxy.start(port, allowLan = true)
+        // 前一监听套接字关闭后端口释放可能晚于 stop 返回，绑定失败时重试启动
+        var attempts = 0
+        while (attempts < 20) {
+            AdbServerProxy.start(port, allowLan = true)
+            val status = AdbServerProxy.status()
+            if (status.starting || status.port == port) break
+            attempts++
+            Thread.sleep(100)
+        }
         awaitAccepting(port)
         assertEquals("0.0.0.0", AdbServerProxy.status().address)
     }
