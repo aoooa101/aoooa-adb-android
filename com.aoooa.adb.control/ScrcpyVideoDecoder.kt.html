@@ -42,19 +42,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 <span class="fc" id="L42">    private var codecOperation = &quot;idle&quot;</span>
 <span class="fc" id="L43">    private val drainOutput = object : Runnable {</span>
         override fun run() {
-<span class="pc bpc" id="L45" title="1 of 2 branches missed.">            val owner = handler ?: return</span>
-<span class="nc bnc" id="L46" title="All 4 branches missed.">            if (!running.get() || android.os.Looper.myLooper() !== owner.looper) return</span>
-<span class="nc" id="L47">            synchronized(sync) {</span>
-<span class="nc bnc" id="L48" title="All 4 branches missed.">                if (!running.get() || handler !== owner) return</span>
-<span class="nc" id="L49">                try {</span>
-<span class="nc bnc" id="L50" title="All 10 branches missed.">                    inputQueue.setMediaEnabled(surface?.isValid == true &amp;&amp; width &gt; 0 &amp;&amp; height &gt; 0 &amp;&amp;</span>
-<span class="nc bnc" id="L51" title="All 2 branches missed.">                        android.os.SystemClock.elapsedRealtime() &gt;= recreateAfterMs)</span>
-<span class="nc bnc" id="L52" title="All 2 branches missed.">                    codec?.let { drainOutputLocked(it) }</span>
-<span class="nc bnc" id="L53" title="All 2 branches missed.">                    if (inputQueue.needsReset()) retryFrame = null</span>
-<span class="nc" id="L54">                    val retry = retryFrame</span>
-<span class="nc" id="L55">                    retryFrame = null</span>
-<span class="nc bnc" id="L56" title="All 2 branches missed.">                    val next = if (retry == null) inputQueue.poll() else VideoFrameQueue.Next(retry, false)</span>
-<span class="nc bnc" id="L57" title="All 2 branches missed.">                    if (next != null) {</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">            val owner = handler ?: return</span>
+<span class="pc bpc" id="L46" title="1 of 4 branches missed.">            if (!running.get() || android.os.Looper.myLooper() !== owner.looper) return</span>
+<span class="pc" id="L47">            synchronized(sync) {</span>
+<span class="pc bpc" id="L48" title="2 of 4 branches missed.">                if (!running.get() || handler !== owner) return</span>
+<span class="fc" id="L49">                try {</span>
+<span class="pc bpc" id="L50" title="8 of 10 branches missed.">                    inputQueue.setMediaEnabled(surface?.isValid == true &amp;&amp; width &gt; 0 &amp;&amp; height &gt; 0 &amp;&amp;</span>
+<span class="pc bnc" id="L51" title="All 2 branches missed.">                        android.os.SystemClock.elapsedRealtime() &gt;= recreateAfterMs)</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">                    codec?.let { drainOutputLocked(it) }</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">                    if (inputQueue.needsReset()) retryFrame = null</span>
+<span class="fc" id="L54">                    val retry = retryFrame</span>
+<span class="fc" id="L55">                    retryFrame = null</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">                    val next = if (retry == null) inputQueue.poll() else VideoFrameQueue.Next(retry, false)</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">                    if (next != null) {</span>
 <span class="nc bnc" id="L58" title="All 2 branches missed.">                        if (next.reset) {</span>
 <span class="nc" id="L59">                            diagnose(stats.beginRecovery(&quot;queue_overload&quot;))</span>
 <span class="nc" id="L60">                            retryFrame = null</span>
@@ -72,14 +72,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 <span class="nc" id="L72">                } catch (e: Exception) {</span>
 <span class="nc" id="L73">                    recoverCodecLocked(&quot;decoder_output&quot;, e)</span>
                 }
-<span class="nc" id="L75">            }</span>
-<span class="nc bnc" id="L76" title="All 4 branches missed.">            if (running.get() &amp;&amp; handler === owner) {</span>
-<span class="nc bnc" id="L77" title="All 2 branches missed.">                stats.summary()?.let {</span>
+<span class="fc" id="L75">            }</span>
+<span class="pc bpc" id="L76" title="1 of 4 branches missed.">            if (running.get() &amp;&amp; handler === owner) {</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">                stats.summary()?.let {</span>
 <span class="nc bnc" id="L78" title="All 6 branches missed.">                    diagnose(&quot;$it ${inputQueue.diagnostics()} decoderWaitingKey=$needKeyFrame surfaceValid=${surface?.isValid == true} configured=$configured retryHeld=${retryFrame != null} cooldownMs=${(recreateAfterMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)} skippedMissingConfig=$skippedMissingConfig skippedWaitingKey=$skippedWaitingKey deferredNotReady=$deferredNotReady&quot;)</span>
 <span class="nc" id="L79">                }</span>
-<span class="nc bnc" id="L80" title="All 4 branches missed.">                owner.postDelayed(this, if (retryFrame == null &amp;&amp; inputQueue.hasConsumableFrames()) 0L else 5L)</span>
+<span class="pc bpc" id="L80" title="2 of 4 branches missed.">                owner.postDelayed(this, if (retryFrame == null &amp;&amp; inputQueue.hasConsumableFrames()) 0L else 5L)</span>
             }
-<span class="nc" id="L82">        }</span>
+<span class="fc" id="L82">        }</span>
     }
 
     fun attachSurface(surface: Surface?) {

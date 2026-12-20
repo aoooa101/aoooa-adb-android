@@ -32,16 +32,16 @@ import java.io.InputStream
 <span class="nc" id="L32">    useCompatibleMode: Boolean = false,</span>
     onProgress: (percent: Float) -&gt; Unit
 ): String {
-<span class="nc bnc" id="L35" title="All 2 branches missed.">    if (!isAuthenticated) return I18n.current.installNotConnected</span>
-<span class="nc bnc" id="L36" title="All 2 branches missed.">    if (!file.exists()) return I18n.current.installLocalApkMissing</span>
-<span class="nc" id="L37">    val size = file.length()</span>
-<span class="nc bnc" id="L38" title="All 2 branches missed.">    if (size &lt;= 0) return I18n.current.installApkSizeUnreadable</span>
-<span class="nc" id="L39">    val input = try {</span>
-<span class="nc" id="L40">        java.io.FileInputStream(file)</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">    if (!isAuthenticated) return I18n.current.installNotConnected</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">    if (!file.exists()) return I18n.current.installLocalApkMissing</span>
+<span class="fc" id="L37">    val size = file.length()</span>
+<span class="pc bpc" id="L38" title="1 of 2 branches missed.">    if (size &lt;= 0) return I18n.current.installApkSizeUnreadable</span>
+<span class="fc" id="L39">    val input = try {</span>
+<span class="fc" id="L40">        java.io.FileInputStream(file)</span>
 <span class="nc" id="L41">    } catch (error: Exception) {</span>
 <span class="nc bnc" id="L42" title="All 2 branches missed.">        return String.format(I18n.current.installReadError, error.message ?: &quot;&quot;)</span>
     }
-<span class="nc" id="L44">    return installFromInput(input, size, useCompatibleMode, onProgress)</span>
+<span class="fc" id="L44">    return installFromInput(input, size, useCompatibleMode, onProgress)</span>
 }
 
 private fun AdbConnection.installFromInput(
@@ -50,34 +50,34 @@ private fun AdbConnection.installFromInput(
     compatible: Boolean,
     progress: (Float) -&gt; Unit
 ): String {
-<span class="nc" id="L53">    var unfinishedSession: Int? = null</span>
-<span class="nc" id="L54">    try {</span>
-<span class="nc" id="L55">        var createOut = openService(InstallCommands.create(size))</span>
-<span class="nc bnc" id="L56" title="All 4 branches missed.">        if (createOut.isBlank() || !createOut.contains(&quot;[&quot;)) {</span>
-<span class="nc" id="L57">            createOut = openService(InstallCommands.createFallback(size))</span>
+<span class="fc" id="L53">    var unfinishedSession: Int? = null</span>
+<span class="fc" id="L54">    try {</span>
+<span class="fc" id="L55">        var createOut = openService(InstallCommands.create(size))</span>
+<span class="pc bpc" id="L56" title="1 of 4 branches missed.">        if (createOut.isBlank() || !createOut.contains(&quot;[&quot;)) {</span>
+<span class="fc" id="L57">            createOut = openService(InstallCommands.createFallback(size))</span>
         }
-<span class="nc bnc" id="L59" title="All 2 branches missed.">        val sessionId = InstallCommands.parseSessionId(createOut)</span>
-<span class="nc" id="L60">            ?: return String.format(I18n.current.installSessionCreateFailed, createOut)</span>
-<span class="nc" id="L61">        unfinishedSession = sessionId</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        val sessionId = InstallCommands.parseSessionId(createOut)</span>
+<span class="fc" id="L60">            ?: return String.format(I18n.current.installSessionCreateFailed, createOut)</span>
+<span class="fc" id="L61">        unfinishedSession = sessionId</span>
 
-<span class="nc" id="L63">        val writeText = writeInstallSession(input, size, sessionId, compatible, progress)</span>
-<span class="nc bnc" id="L64" title="All 4 branches missed.">        if (writeText.isNotEmpty()) onDebugLog(&quot;install-write 输出: $writeText&quot;)</span>
-<span class="nc bnc" id="L65" title="All 2 branches missed.">        if (!writeText.contains(&quot;Success&quot;, ignoreCase = true)) {</span>
+<span class="fc" id="L63">        val writeText = writeInstallSession(input, size, sessionId, compatible, progress)</span>
+<span class="pc bpc" id="L64" title="2 of 4 branches missed.">        if (writeText.isNotEmpty()) onDebugLog(&quot;install-write 输出: $writeText&quot;)</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        if (!writeText.contains(&quot;Success&quot;, ignoreCase = true)) {</span>
 <span class="nc bnc" id="L66" title="All 2 branches missed.">            return writeText.ifBlank { I18n.current.installRemoteClosedEarly }</span>
         }
 
-<span class="nc" id="L69">        var commitOut = openService(InstallCommands.commit(sessionId))</span>
-<span class="nc bnc" id="L70" title="All 2 branches missed.">        if (commitOut.isBlank()) commitOut = openService(InstallCommands.commitFallback(sessionId))</span>
-<span class="nc" id="L71">        val success = commitOut.contains(&quot;Success&quot;, ignoreCase = true)</span>
-<span class="nc bnc" id="L72" title="All 2 branches missed.">        if (success) unfinishedSession = null</span>
-<span class="nc bnc" id="L73" title="All 2 branches missed.">        return if (success) I18n.current.installSuccessTag else commitOut</span>
+<span class="fc" id="L69">        var commitOut = openService(InstallCommands.commit(sessionId))</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        if (commitOut.isBlank()) commitOut = openService(InstallCommands.commitFallback(sessionId))</span>
+<span class="fc" id="L71">        val success = commitOut.contains(&quot;Success&quot;, ignoreCase = true)</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (success) unfinishedSession = null</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        return if (success) I18n.current.installSuccessTag else commitOut</span>
 <span class="nc" id="L74">    } catch (error: Exception) {</span>
 <span class="nc bnc" id="L75" title="All 2 branches missed.">        if (error is InterruptedException) Thread.currentThread().interrupt()</span>
 <span class="nc bnc" id="L76" title="All 2 branches missed.">        return String.format(I18n.current.installStreamError, error.message ?: &quot;&quot;)</span>
     } finally {
-<span class="nc" id="L78">        try { input.close() } catch (_: Exception) {}</span>
-<span class="nc" id="L79">        InstallSessionCleanup.abandon(unfinishedSession, isAuthenticated,</span>
-<span class="nc" id="L80">            execute = { openService(it) }, log = { onDebugLog(it) })</span>
+<span class="pc" id="L78">        try { input.close() } catch (_: Exception) {}</span>
+<span class="pc" id="L79">        InstallSessionCleanup.abandon(unfinishedSession, isAuthenticated,</span>
+<span class="pc" id="L80">            execute = { openService(it) }, log = { onDebugLog(it) })</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

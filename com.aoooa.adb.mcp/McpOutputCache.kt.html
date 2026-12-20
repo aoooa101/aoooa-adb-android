@@ -84,7 +84,7 @@ import java.util.UUID
 
             // 启动 60 秒超时自毁协程
 <span class="fc" id="L86">            expireJob = scope.launch {</span>
-<span class="fc" id="L87">                delay(CACHE_TTL_MS)</span>
+<span class="nc" id="L87">                delay(CACHE_TTL_MS)</span>
 <span class="nc" id="L88">                synchronized(lock) {</span>
 <span class="nc bnc" id="L89" title="All 4 branches missed.">                    if (activeSession?.sessionId == sessionId) {</span>
 <span class="nc" id="L90">                        activeSession = null</span>

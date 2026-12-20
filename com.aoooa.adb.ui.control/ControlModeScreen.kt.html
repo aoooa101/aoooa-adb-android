@@ -321,60 +321,57 @@ fun ControlFullscreenSession(
 }
 
 @Composable
-<span class="nc" id="L324">private fun ImmersiveEffect(enabled: Boolean) {</span>
+<span class="nc" id="L324">internal fun ImmersiveEffect(enabled: Boolean) {</span>
 <span class="nc" id="L325">    val view = LocalView.current</span>
 <span class="nc" id="L326">    val context = LocalContext.current</span>
 <span class="nc bnc" id="L327" title="All 2 branches missed.">    DisposableEffect(enabled) {</span>
-        // Dialog 内容位于对话框窗口，context 不是 Activity；优先沿父 View 取 Dialog 自身窗口。
-<span class="nc" id="L329">        val dialogWindow = view.findDialogWindow()</span>
-<span class="nc bnc" id="L330" title="All 2 branches missed.">        val activityWindow = context.findActivity()?.window</span>
-<span class="nc bnc" id="L331" title="All 2 branches missed.">        val window = dialogWindow ?: activityWindow</span>
-<span class="nc bnc" id="L332" title="All 2 branches missed.">        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }</span>
+        // 沉浸模式仅切换系统栏可见性；运行时修改 decorFits 会使 Compose 的 WindowInsets
+        // 与窗口 fit 状态不同步，退出后界面保留错误的内边距。
+<span class="nc bnc" id="L330" title="All 4 branches missed.">        val window = view.findDialogWindow() ?: context.findActivity()?.window</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }</span>
 
         fun hideBars() {
-<span class="nc bnc" id="L335" title="All 4 branches missed.">            if (enabled &amp;&amp; controller != null) {</span>
-<span class="nc" id="L336">                controller.systemBarsBehavior =</span>
-<span class="nc" id="L337">                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE</span>
-<span class="nc" id="L338">                controller.hide(WindowInsetsCompat.Type.systemBars())</span>
+<span class="nc bnc" id="L334" title="All 4 branches missed.">            if (enabled &amp;&amp; controller != null) {</span>
+<span class="nc" id="L335">                controller.systemBarsBehavior =</span>
+<span class="nc" id="L336">                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE</span>
+<span class="nc" id="L337">                controller.hide(WindowInsetsCompat.Type.systemBars())</span>
             }
-<span class="nc" id="L340">        }</span>
+<span class="nc" id="L339">        }</span>
 
-<span class="nc" id="L342">        var active = true</span>
-<span class="nc bnc" id="L343" title="All 6 branches missed.">        if (enabled &amp;&amp; window != null &amp;&amp; controller != null) {</span>
-<span class="nc" id="L344">            WindowCompat.setDecorFitsSystemWindows(window, false)</span>
-<span class="nc" id="L345">            hideBars()</span>
-<span class="nc" id="L346">            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)</span>
-            // 对话框首次展示时可能尚未获得焦点，布局完成后再隐藏一次系统栏。
-<span class="nc bnc" id="L348" title="All 2 branches missed.">            window.decorView.post { if (active) hideBars() }</span>
+<span class="nc" id="L341">        var active = true</span>
+<span class="nc bnc" id="L342" title="All 6 branches missed.">        if (enabled &amp;&amp; window != null &amp;&amp; controller != null) {</span>
+<span class="nc" id="L343">            hideBars()</span>
+<span class="nc" id="L344">            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)</span>
+            // 界面首次展示时可能尚未获得焦点，布局完成后再隐藏一次系统栏。
+<span class="nc bnc" id="L346" title="All 2 branches missed.">            window.decorView.post { if (active) hideBars() }</span>
         }
 
-<span class="nc" id="L351">        onDispose {</span>
-<span class="nc" id="L352">            active = false</span>
-<span class="nc" id="L353">            if (enabled) {</span>
-<span class="nc" id="L354">                controller?.show(WindowInsetsCompat.Type.systemBars())</span>
+<span class="nc" id="L349">        onDispose {</span>
+<span class="nc" id="L350">            active = false</span>
+<span class="nc" id="L351">            if (enabled) {</span>
+<span class="nc" id="L352">                controller?.show(WindowInsetsCompat.Type.systemBars())</span>
             }
-<span class="nc" id="L356">            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)</span>
-<span class="nc" id="L357">            activityWindow?.let { WindowCompat.setDecorFitsSystemWindows(it, true) }</span>
-<span class="nc" id="L358">        }</span>
+<span class="nc" id="L354">            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)</span>
+<span class="nc" id="L355">        }</span>
     }
 }
 
 private fun View.findDialogWindow(): Window? {
-<span class="nc" id="L363">    var parent: ViewParent? = this.parent</span>
-<span class="nc bnc" id="L364" title="All 2 branches missed.">    while (parent != null) {</span>
-<span class="nc bnc" id="L365" title="All 2 branches missed.">        if (parent is DialogWindowProvider) return parent.window</span>
-<span class="nc" id="L366">        parent = parent.parent</span>
+<span class="nc" id="L360">    var parent: ViewParent? = this.parent</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">    while (parent != null) {</span>
+<span class="nc bnc" id="L362" title="All 2 branches missed.">        if (parent is DialogWindowProvider) return parent.window</span>
+<span class="nc" id="L363">        parent = parent.parent</span>
     }
-<span class="nc" id="L368">    return null</span>
+<span class="nc" id="L365">    return null</span>
 }
 
 private fun Context.findActivity(): Activity? {
-<span class="nc" id="L372">    var current: Context? = this</span>
-<span class="nc bnc" id="L373" title="All 2 branches missed.">    while (current is ContextWrapper) {</span>
-<span class="nc bnc" id="L374" title="All 2 branches missed.">        if (current is Activity) return current</span>
-<span class="nc" id="L375">        current = current.baseContext</span>
+<span class="nc" id="L369">    var current: Context? = this</span>
+<span class="nc bnc" id="L370" title="All 2 branches missed.">    while (current is ContextWrapper) {</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">        if (current is Activity) return current</span>
+<span class="nc" id="L372">        current = current.baseContext</span>
     }
-<span class="nc" id="L377">    return null</span>
+<span class="nc" id="L374">    return null</span>
 }
 
 @Composable
@@ -396,228 +393,228 @@ private fun ControlSetupPane(
     onAllowControlChange: (Boolean) -&gt; Unit,
     onAudioEnabledChange: (Boolean) -&gt; Unit,
     onConnect: () -&gt; Unit,
-<span class="nc" id="L399">    modifier: Modifier = Modifier</span>
-<span class="nc bnc" id="L400" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L401">    val statusText = when {</span>
-<span class="nc bnc" id="L402" title="All 2 branches missed.">        isFastboot -&gt; s.controlStatusFastboot</span>
-<span class="nc bnc" id="L403" title="All 4 branches missed.">        connected -&gt; s.controlStatusConnected.format(deviceName.ifBlank { s.statusConnected })</span>
-<span class="nc" id="L404">        else -&gt; s.controlStatusDisconnected</span>
+<span class="nc" id="L396">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L397" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L398">    val statusText = when {</span>
+<span class="nc bnc" id="L399" title="All 2 branches missed.">        isFastboot -&gt; s.controlStatusFastboot</span>
+<span class="nc bnc" id="L400" title="All 4 branches missed.">        connected -&gt; s.controlStatusConnected.format(deviceName.ifBlank { s.statusConnected })</span>
+<span class="nc" id="L401">        else -&gt; s.controlStatusDisconnected</span>
     }
-<span class="nc" id="L406">    val statusColor = when {</span>
-<span class="nc bnc" id="L407" title="All 2 branches missed.">        isFastboot -&gt; MaterialTheme.colorScheme.error</span>
-<span class="nc bnc" id="L408" title="All 2 branches missed.">        connected -&gt; MaterialTheme.colorScheme.primary</span>
-<span class="nc" id="L409">        else -&gt; MaterialTheme.colorScheme.error</span>
+<span class="nc" id="L403">    val statusColor = when {</span>
+<span class="nc bnc" id="L404" title="All 2 branches missed.">        isFastboot -&gt; MaterialTheme.colorScheme.error</span>
+<span class="nc bnc" id="L405" title="All 2 branches missed.">        connected -&gt; MaterialTheme.colorScheme.primary</span>
+<span class="nc" id="L406">        else -&gt; MaterialTheme.colorScheme.error</span>
     }
 
-<span class="nc" id="L412">    Column(</span>
-<span class="nc" id="L413">        modifier = modifier</span>
-<span class="nc" id="L414">            .fillMaxSize()</span>
-<span class="nc" id="L415">            .padding(horizontal = 4.dp, vertical = 4.dp)</span>
+<span class="nc" id="L409">    Column(</span>
+<span class="nc" id="L410">        modifier = modifier</span>
+<span class="nc" id="L411">            .fillMaxSize()</span>
+<span class="nc" id="L412">            .padding(horizontal = 4.dp, vertical = 4.dp)</span>
     ) {
-<span class="nc" id="L417">        Column(</span>
-<span class="nc" id="L418">            modifier = Modifier</span>
-<span class="nc" id="L419">                .weight(1f)</span>
-<span class="nc" id="L420">                .fillMaxWidth()</span>
-<span class="nc" id="L421">                .verticalScroll(rememberScrollState()),</span>
-<span class="nc" id="L422">            verticalArrangement = Arrangement.spacedBy(12.dp)</span>
+<span class="nc" id="L414">        Column(</span>
+<span class="nc" id="L415">            modifier = Modifier</span>
+<span class="nc" id="L416">                .weight(1f)</span>
+<span class="nc" id="L417">                .fillMaxWidth()</span>
+<span class="nc" id="L418">                .verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L419">            verticalArrangement = Arrangement.spacedBy(12.dp)</span>
         ) {
-<span class="nc" id="L424">            Text(</span>
-<span class="nc" id="L425">                text = s.controlTitle,</span>
-<span class="nc" id="L426">                style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L427">                fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L421">            Text(</span>
+<span class="nc" id="L422">                text = s.controlTitle,</span>
+<span class="nc" id="L423">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L424">                fontWeight = FontWeight.Bold</span>
             )
 
-<span class="nc" id="L430">            Card(</span>
-<span class="nc" id="L431">                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),</span>
-<span class="nc" id="L432">                modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L433">            ) {</span>
-<span class="nc" id="L434">                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {</span>
-<span class="nc" id="L435">                    Text(</span>
-<span class="nc" id="L436">                        text = statusText,</span>
-<span class="nc" id="L437">                        color = statusColor,</span>
-<span class="nc" id="L438">                        style = MaterialTheme.typography.bodyMedium,</span>
-<span class="nc" id="L439">                        fontWeight = FontWeight.Medium</span>
+<span class="nc" id="L427">            Card(</span>
+<span class="nc" id="L428">                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),</span>
+<span class="nc" id="L429">                modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L430">            ) {</span>
+<span class="nc" id="L431">                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L432">                    Text(</span>
+<span class="nc" id="L433">                        text = statusText,</span>
+<span class="nc" id="L434">                        color = statusColor,</span>
+<span class="nc" id="L435">                        style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L436">                        fontWeight = FontWeight.Medium</span>
                     )
-<span class="nc bnc" id="L441" title="All 4 branches missed.">                    if (!connected || isFastboot) {</span>
-<span class="nc" id="L442">                        Text(</span>
-<span class="nc bnc" id="L443" title="All 2 branches missed.">                            text = if (isFastboot) s.controlStatusFastboot else s.controlGoHomeConnect,</span>
-<span class="nc" id="L444">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L445">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc bnc" id="L438" title="All 4 branches missed.">                    if (!connected || isFastboot) {</span>
+<span class="nc" id="L439">                        Text(</span>
+<span class="nc bnc" id="L440" title="All 2 branches missed.">                            text = if (isFastboot) s.controlStatusFastboot else s.controlGoHomeConnect,</span>
+<span class="nc" id="L441">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L442">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                         )
                     }
-<span class="nc bnc" id="L448" title="All 4 branches missed.">                    if (statusHint.isNotBlank()) {</span>
-<span class="nc" id="L449">                        Text(</span>
-<span class="nc" id="L450">                            text = statusHint,</span>
-<span class="nc" id="L451">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L452">                            color = MaterialTheme.colorScheme.error</span>
+<span class="nc bnc" id="L445" title="All 4 branches missed.">                    if (statusHint.isNotBlank()) {</span>
+<span class="nc" id="L446">                        Text(</span>
+<span class="nc" id="L447">                            text = statusHint,</span>
+<span class="nc" id="L448">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L449">                            color = MaterialTheme.colorScheme.error</span>
                         )
                     }
-<span class="nc" id="L455">                }</span>
+<span class="nc" id="L452">                }</span>
             }
 
-<span class="nc" id="L458">            Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L459">                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
-<span class="nc" id="L460">                    Text(</span>
-<span class="nc" id="L461">                        text = s.controlQualityLabel,</span>
-<span class="nc" id="L462">                        style = MaterialTheme.typography.titleSmall,</span>
-<span class="nc" id="L463">                        fontWeight = FontWeight.SemiBold</span>
+<span class="nc" id="L455">            Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L456">                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {</span>
+<span class="nc" id="L457">                    Text(</span>
+<span class="nc" id="L458">                        text = s.controlQualityLabel,</span>
+<span class="nc" id="L459">                        style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L460">                        fontWeight = FontWeight.SemiBold</span>
                     )
-<span class="nc" id="L465">                    Row(</span>
-<span class="nc" id="L466">                        horizontalArrangement = Arrangement.spacedBy(8.dp),</span>
-<span class="nc" id="L467">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L462">                    Row(</span>
+<span class="nc" id="L463">                        horizontalArrangement = Arrangement.spacedBy(8.dp),</span>
+<span class="nc" id="L464">                        modifier = Modifier.fillMaxWidth()</span>
                     ) {
-<span class="nc" id="L469">                        listOf(480, 720, 1080).forEach { tier -&gt;</span>
-<span class="nc" id="L470">                            FilterChip(</span>
-<span class="nc bnc" id="L471" title="All 2 branches missed.">                                selected = maxSize == tier,</span>
-<span class="nc bnc" id="L472" title="All 2 branches missed.">                                onClick = { if (!preparing) onMaxSizeChange(tier) },</span>
-<span class="nc bnc" id="L473" title="All 2 branches missed.">                                enabled = !preparing,</span>
-<span class="nc" id="L474">                                label = { Text(&quot;${tier}p&quot;) }</span>
+<span class="nc" id="L466">                        listOf(480, 720, 1080).forEach { tier -&gt;</span>
+<span class="nc" id="L467">                            FilterChip(</span>
+<span class="nc bnc" id="L468" title="All 2 branches missed.">                                selected = maxSize == tier,</span>
+<span class="nc bnc" id="L469" title="All 2 branches missed.">                                onClick = { if (!preparing) onMaxSizeChange(tier) },</span>
+<span class="nc bnc" id="L470" title="All 2 branches missed.">                                enabled = !preparing,</span>
+<span class="nc" id="L471">                                label = { Text(&quot;${tier}p&quot;) }</span>
                             )
-<span class="nc" id="L476">                        }</span>
-<span class="nc" id="L477">                    }</span>
-<span class="nc" id="L478">                    Text(</span>
-<span class="nc" id="L479">                        text = s.controlQualityHint,</span>
-<span class="nc" id="L480">                        style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L481">                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L473">                        }</span>
+<span class="nc" id="L474">                    }</span>
+<span class="nc" id="L475">                    Text(</span>
+<span class="nc" id="L476">                        text = s.controlQualityHint,</span>
+<span class="nc" id="L477">                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L478">                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                     )
-<span class="nc" id="L483">                }</span>
+<span class="nc" id="L480">                }</span>
             }
 
-<span class="nc" id="L486">            Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L487">                Row(</span>
-<span class="nc" id="L488">                    modifier = Modifier</span>
-<span class="nc" id="L489">                        .fillMaxWidth()</span>
-<span class="nc" id="L490">                        .padding(horizontal = 6.dp, vertical = 8.dp),</span>
-<span class="nc" id="L491">                    verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L483">            Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L484">                Row(</span>
+<span class="nc" id="L485">                    modifier = Modifier</span>
+<span class="nc" id="L486">                        .fillMaxWidth()</span>
+<span class="nc" id="L487">                        .padding(horizontal = 6.dp, vertical = 8.dp),</span>
+<span class="nc" id="L488">                    verticalAlignment = Alignment.CenterVertically</span>
                 ) {
-<span class="nc" id="L493">                    Checkbox(</span>
-<span class="nc" id="L494">                        checked = halfScreen,</span>
-<span class="nc bnc" id="L495" title="All 2 branches missed.">                        onCheckedChange = { if (!preparing) onHalfScreenChange(it) },</span>
-<span class="nc bnc" id="L496" title="All 2 branches missed.">                        enabled = !preparing</span>
+<span class="nc" id="L490">                    Checkbox(</span>
+<span class="nc" id="L491">                        checked = halfScreen,</span>
+<span class="nc bnc" id="L492" title="All 2 branches missed.">                        onCheckedChange = { if (!preparing) onHalfScreenChange(it) },</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">                        enabled = !preparing</span>
                     )
-<span class="nc" id="L498">                    Column(modifier = Modifier.padding(end = 8.dp)) {</span>
-<span class="nc" id="L499">                        Text(</span>
-<span class="nc" id="L500">                            text = s.controlHalfScreenLabel,</span>
-<span class="nc" id="L501">                            style = MaterialTheme.typography.titleSmall,</span>
-<span class="nc" id="L502">                            fontWeight = FontWeight.SemiBold</span>
+<span class="nc" id="L495">                    Column(modifier = Modifier.padding(end = 8.dp)) {</span>
+<span class="nc" id="L496">                        Text(</span>
+<span class="nc" id="L497">                            text = s.controlHalfScreenLabel,</span>
+<span class="nc" id="L498">                            style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L499">                            fontWeight = FontWeight.SemiBold</span>
                         )
-<span class="nc" id="L504">                        Text(</span>
-<span class="nc" id="L505">                            text = s.controlHalfScreenHint,</span>
-<span class="nc" id="L506">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L507">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L501">                        Text(</span>
+<span class="nc" id="L502">                            text = s.controlHalfScreenHint,</span>
+<span class="nc" id="L503">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L504">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                         )
-<span class="nc" id="L509">                    }</span>
-<span class="nc" id="L510">                }</span>
+<span class="nc" id="L506">                    }</span>
+<span class="nc" id="L507">                }</span>
             }
 
-<span class="nc" id="L513">            Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L514">                Row(</span>
-<span class="nc" id="L515">                    modifier = Modifier</span>
-<span class="nc" id="L516">                        .fillMaxWidth()</span>
-<span class="nc" id="L517">                        .padding(horizontal = 6.dp, vertical = 8.dp),</span>
-<span class="nc" id="L518">                    verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L510">            Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L511">                Row(</span>
+<span class="nc" id="L512">                    modifier = Modifier</span>
+<span class="nc" id="L513">                        .fillMaxWidth()</span>
+<span class="nc" id="L514">                        .padding(horizontal = 6.dp, vertical = 8.dp),</span>
+<span class="nc" id="L515">                    verticalAlignment = Alignment.CenterVertically</span>
                 ) {
-<span class="nc" id="L520">                    Checkbox(</span>
-<span class="nc" id="L521">                        checked = allowControl,</span>
-<span class="nc bnc" id="L522" title="All 2 branches missed.">                        onCheckedChange = { if (!preparing) onAllowControlChange(it) },</span>
-<span class="nc bnc" id="L523" title="All 2 branches missed.">                        enabled = !preparing</span>
+<span class="nc" id="L517">                    Checkbox(</span>
+<span class="nc" id="L518">                        checked = allowControl,</span>
+<span class="nc bnc" id="L519" title="All 2 branches missed.">                        onCheckedChange = { if (!preparing) onAllowControlChange(it) },</span>
+<span class="nc bnc" id="L520" title="All 2 branches missed.">                        enabled = !preparing</span>
                     )
-<span class="nc" id="L525">                    Column(modifier = Modifier.padding(end = 8.dp)) {</span>
-<span class="nc" id="L526">                        Text(</span>
-<span class="nc" id="L527">                            text = s.controlAllowControlLabel,</span>
-<span class="nc" id="L528">                            style = MaterialTheme.typography.titleSmall,</span>
-<span class="nc" id="L529">                            fontWeight = FontWeight.SemiBold</span>
+<span class="nc" id="L522">                    Column(modifier = Modifier.padding(end = 8.dp)) {</span>
+<span class="nc" id="L523">                        Text(</span>
+<span class="nc" id="L524">                            text = s.controlAllowControlLabel,</span>
+<span class="nc" id="L525">                            style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L526">                            fontWeight = FontWeight.SemiBold</span>
                         )
-<span class="nc" id="L531">                        Text(</span>
-<span class="nc" id="L532">                            text = s.controlAllowControlHint,</span>
-<span class="nc" id="L533">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L534">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L528">                        Text(</span>
+<span class="nc" id="L529">                            text = s.controlAllowControlHint,</span>
+<span class="nc" id="L530">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L531">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                         )
-<span class="nc" id="L536">                    }</span>
-<span class="nc" id="L537">                }</span>
+<span class="nc" id="L533">                    }</span>
+<span class="nc" id="L534">                }</span>
             }
 
-<span class="nc" id="L540">            Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L541">                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {</span>
-<span class="nc" id="L542">                    Row(</span>
-<span class="nc" id="L543">                        modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L544">                        verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L537">            Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L538">                Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {</span>
+<span class="nc" id="L539">                    Row(</span>
+<span class="nc" id="L540">                        modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L541">                        verticalAlignment = Alignment.CenterVertically</span>
                     ) {
-<span class="nc" id="L546">                        Checkbox(</span>
-<span class="nc" id="L547">                            checked = audioEnabled,</span>
-<span class="nc bnc" id="L548" title="All 2 branches missed.">                            onCheckedChange = { if (!preparing) onAudioEnabledChange(it) },</span>
-<span class="nc bnc" id="L549" title="All 2 branches missed.">                            enabled = !preparing</span>
+<span class="nc" id="L543">                        Checkbox(</span>
+<span class="nc" id="L544">                            checked = audioEnabled,</span>
+<span class="nc bnc" id="L545" title="All 2 branches missed.">                            onCheckedChange = { if (!preparing) onAudioEnabledChange(it) },</span>
+<span class="nc bnc" id="L546" title="All 2 branches missed.">                            enabled = !preparing</span>
                         )
-<span class="nc" id="L551">                        Column(modifier = Modifier.padding(end = 8.dp)) {</span>
-<span class="nc" id="L552">                            Text(</span>
-<span class="nc" id="L553">                                text = s.controlAudioLabel,</span>
-<span class="nc" id="L554">                                style = MaterialTheme.typography.titleSmall,</span>
-<span class="nc" id="L555">                                fontWeight = FontWeight.SemiBold</span>
+<span class="nc" id="L548">                        Column(modifier = Modifier.padding(end = 8.dp)) {</span>
+<span class="nc" id="L549">                            Text(</span>
+<span class="nc" id="L550">                                text = s.controlAudioLabel,</span>
+<span class="nc" id="L551">                                style = MaterialTheme.typography.titleSmall,</span>
+<span class="nc" id="L552">                                fontWeight = FontWeight.SemiBold</span>
                             )
-<span class="nc" id="L557">                            Text(</span>
-<span class="nc" id="L558">                                text = s.controlAudioHint,</span>
-<span class="nc" id="L559">                                style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L560">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L554">                            Text(</span>
+<span class="nc" id="L555">                                text = s.controlAudioHint,</span>
+<span class="nc" id="L556">                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L557">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                             )
-<span class="nc" id="L562">                        }</span>
-<span class="nc" id="L563">                    }</span>
-<span class="nc bnc" id="L564" title="All 4 branches missed.">                    if (audioWarning.isNotBlank()) {</span>
-<span class="nc" id="L565">                        Text(</span>
-<span class="nc" id="L566">                            text = audioWarning,</span>
-<span class="nc" id="L567">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L568">                            color = MaterialTheme.colorScheme.error,</span>
-<span class="nc" id="L569">                            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)</span>
+<span class="nc" id="L559">                        }</span>
+<span class="nc" id="L560">                    }</span>
+<span class="nc bnc" id="L561" title="All 4 branches missed.">                    if (audioWarning.isNotBlank()) {</span>
+<span class="nc" id="L562">                        Text(</span>
+<span class="nc" id="L563">                            text = audioWarning,</span>
+<span class="nc" id="L564">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L565">                            color = MaterialTheme.colorScheme.error,</span>
+<span class="nc" id="L566">                            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)</span>
                         )
                     }
-<span class="nc" id="L572">                }</span>
+<span class="nc" id="L569">                }</span>
             }
 
-<span class="nc" id="L575">            Text(</span>
-<span class="nc" id="L576">                text = s.controlPlaceholderReady,</span>
-<span class="nc" id="L577">                style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L578">                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L572">            Text(</span>
+<span class="nc" id="L573">                text = s.controlPlaceholderReady,</span>
+<span class="nc" id="L574">                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L575">                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
             )
-<span class="nc" id="L580">        }</span>
+<span class="nc" id="L577">        }</span>
 
-<span class="nc" id="L582">        Spacer(Modifier.height(10.dp))</span>
-<span class="nc" id="L583">        HorizontalDivider()</span>
-<span class="nc" id="L584">        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L579">        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L580">        HorizontalDivider()</span>
+<span class="nc" id="L581">        Spacer(Modifier.height(10.dp))</span>
 
-<span class="nc" id="L586">        Button(</span>
-<span class="nc" id="L587">            onClick = onConnect,</span>
-<span class="nc bnc" id="L588" title="All 4 branches missed.">            enabled = canStart &amp;&amp; !preparing,</span>
-<span class="nc" id="L589">            modifier = Modifier</span>
-<span class="nc" id="L590">                .fillMaxWidth()</span>
-<span class="nc" id="L591">                .height(48.dp)</span>
-<span class="nc" id="L592">        ) {</span>
+<span class="nc" id="L583">        Button(</span>
+<span class="nc" id="L584">            onClick = onConnect,</span>
+<span class="nc bnc" id="L585" title="All 4 branches missed.">            enabled = canStart &amp;&amp; !preparing,</span>
+<span class="nc" id="L586">            modifier = Modifier</span>
+<span class="nc" id="L587">                .fillMaxWidth()</span>
+<span class="nc" id="L588">                .height(48.dp)</span>
+<span class="nc" id="L589">        ) {</span>
             // 按钮内容区用 Row+spacedBy 排布，避免 Spacer 命名参数在 CI 上编译翻车
-<span class="nc bnc" id="L594" title="All 2 branches missed.">            if (preparing) {</span>
-<span class="nc" id="L595">                Row(</span>
-<span class="nc" id="L596">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L597">                    horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
+<span class="nc bnc" id="L591" title="All 2 branches missed.">            if (preparing) {</span>
+<span class="nc" id="L592">                Row(</span>
+<span class="nc" id="L593">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L594">                    horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
                 ) {
-<span class="nc" id="L599">                    CircularProgressIndicator(</span>
-<span class="nc" id="L600">                        modifier = Modifier.size(18.dp),</span>
-<span class="nc" id="L601">                        strokeWidth = 2.dp,</span>
-<span class="nc" id="L602">                        color = MaterialTheme.colorScheme.onPrimary</span>
+<span class="nc" id="L596">                    CircularProgressIndicator(</span>
+<span class="nc" id="L597">                        modifier = Modifier.size(18.dp),</span>
+<span class="nc" id="L598">                        strokeWidth = 2.dp,</span>
+<span class="nc" id="L599">                        color = MaterialTheme.colorScheme.onPrimary</span>
                     )
-<span class="nc" id="L604">                    Text(s.controlConnecting)</span>
-<span class="nc" id="L605">                }</span>
+<span class="nc" id="L601">                    Text(s.controlConnecting)</span>
+<span class="nc" id="L602">                }</span>
             } else {
-<span class="nc" id="L607">                Row(</span>
-<span class="nc" id="L608">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L609">                    horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
+<span class="nc" id="L604">                Row(</span>
+<span class="nc" id="L605">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L606">                    horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
                 ) {
-<span class="nc" id="L611">                    Icon(</span>
-<span class="nc" id="L612">                        Icons.Filled.Videocam,</span>
-<span class="nc" id="L613">                        contentDescription = null,</span>
-<span class="nc" id="L614">                        modifier = Modifier.size(18.dp)</span>
+<span class="nc" id="L608">                    Icon(</span>
+<span class="nc" id="L609">                        Icons.Filled.Videocam,</span>
+<span class="nc" id="L610">                        contentDescription = null,</span>
+<span class="nc" id="L611">                        modifier = Modifier.size(18.dp)</span>
                     )
-<span class="nc" id="L616">                    Text(s.controlConnectBtn)</span>
-<span class="nc" id="L617">                }</span>
+<span class="nc" id="L613">                    Text(s.controlConnectBtn)</span>
+<span class="nc" id="L614">                }</span>
             }
         }
-<span class="nc" id="L620">    }</span>
+<span class="nc" id="L617">    }</span>
 }
 
 @Composable
@@ -631,150 +628,157 @@ private fun ControlSessionPane(
     onNavBack: () -&gt; Unit,
     onNavHome: () -&gt; Unit,
     onNavRecents: () -&gt; Unit,
-<span class="nc" id="L634">    modifier: Modifier = Modifier</span>
-<span class="nc bnc" id="L635" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L636">    Box(modifier = modifier.fillMaxSize()) {</span>
-<span class="nc bnc" id="L637" title="All 3 branches missed.">        when (displayMode) {</span>
-<span class="nc" id="L638">            ControlDisplayMode.HALF -&gt; {</span>
-<span class="nc" id="L639">                Column(modifier = Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L640">                    Surface(</span>
-<span class="nc" id="L641">                        color = MaterialTheme.colorScheme.surfaceVariant,</span>
-<span class="nc" id="L642">                        modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L643">                    ) {</span>
-<span class="nc" id="L644">                        Row(</span>
-<span class="nc" id="L645">                            modifier = Modifier</span>
-<span class="nc" id="L646">                                .fillMaxWidth()</span>
-<span class="nc" id="L647">                                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
-<span class="nc" id="L648">                            verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L649">                            horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="nc" id="L631">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L632" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L633">    Box(modifier = modifier.fillMaxSize()) {</span>
+<span class="nc bnc" id="L634" title="All 3 branches missed.">        when (displayMode) {</span>
+<span class="nc" id="L635">            ControlDisplayMode.HALF -&gt; {</span>
+<span class="nc" id="L636">                Column(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L637">                    Surface(</span>
+<span class="nc" id="L638">                        color = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="nc" id="L639">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L640">                    ) {</span>
+<span class="nc" id="L641">                        Row(</span>
+<span class="nc" id="L642">                            modifier = Modifier</span>
+<span class="nc" id="L643">                                .fillMaxWidth()</span>
+<span class="nc" id="L644">                                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L645">                            verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L646">                            horizontalArrangement = Arrangement.SpaceBetween</span>
                         ) {
-<span class="nc" id="L651">                            Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L652">                                Text(</span>
-<span class="nc" id="L653">                                    text = s.controlTitle,</span>
-<span class="nc" id="L654">                                    style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L655">                                    fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L648">                            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L649">                                Text(</span>
+<span class="nc" id="L650">                                    text = s.controlTitle,</span>
+<span class="nc" id="L651">                                    style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L652">                                    fontWeight = FontWeight.Bold</span>
                                 )
-<span class="nc" id="L657">                                Text(</span>
-<span class="nc" id="L658">                                    text = &quot;$deviceLabel · ${maxSize}p · &quot; +</span>
-<span class="nc bnc" id="L659" title="All 2 branches missed.">                                        if (controlEnabled) s.controlAllowControlLabel else s.controlReadonlyBadge,</span>
-<span class="nc" id="L660">                                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L661">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L654">                                Text(</span>
+<span class="nc" id="L655">                                    text = &quot;$deviceLabel · ${maxSize}p · &quot; +</span>
+<span class="nc bnc" id="L656" title="All 2 branches missed.">                                        if (controlEnabled) s.controlAllowControlLabel else s.controlReadonlyBadge,</span>
+<span class="nc" id="L657">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L658">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                                 )
-<span class="nc" id="L663">                            }</span>
-<span class="nc" id="L664">                            OutlinedButton(onClick = onDisconnect) {</span>
-<span class="nc" id="L665">                                Text(s.controlDisconnectBtn)</span>
+<span class="nc" id="L660">                            }</span>
+<span class="nc" id="L661">                            OutlinedButton(onClick = onDisconnect) {</span>
+<span class="nc" id="L662">                                Text(s.controlDisconnectBtn)</span>
                             }
-<span class="nc" id="L667">                        }</span>
+<span class="nc" id="L664">                        }</span>
                     }
 
-<span class="nc" id="L670">                    RemoteVideoSurface(</span>
-<span class="nc" id="L671">                        s = s,</span>
-<span class="nc" id="L672">                        controlEnabled = controlEnabled,</span>
-<span class="nc" id="L673">                        modifier = Modifier</span>
-<span class="nc" id="L674">                            .fillMaxWidth()</span>
-<span class="nc" id="L675">                            .weight(0.58f)</span>
+<span class="nc" id="L667">                    RemoteVideoSurface(</span>
+<span class="nc" id="L668">                        s = s,</span>
+<span class="nc" id="L669">                        controlEnabled = controlEnabled,</span>
+<span class="nc" id="L670">                        modifier = Modifier</span>
+<span class="nc" id="L671">                            .fillMaxWidth()</span>
+<span class="nc" id="L672">                            .weight(0.58f)</span>
                     )
 
-<span class="nc" id="L678">                    Column(</span>
-<span class="nc" id="L679">                        modifier = Modifier</span>
-<span class="nc" id="L680">                            .fillMaxWidth()</span>
-<span class="nc" id="L681">                            .weight(0.42f)</span>
-<span class="nc" id="L682">                            .background(MaterialTheme.colorScheme.surface)</span>
-<span class="nc" id="L683">                            .padding(12.dp),</span>
-<span class="nc" id="L684">                        verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+<span class="nc" id="L675">                    Column(</span>
+<span class="nc" id="L676">                        modifier = Modifier</span>
+<span class="nc" id="L677">                            .fillMaxWidth()</span>
+<span class="nc" id="L678">                            .weight(0.42f)</span>
+<span class="nc" id="L679">                            .background(MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L680">                            .padding(12.dp),</span>
+<span class="nc" id="L681">                        verticalArrangement = Arrangement.spacedBy(8.dp)</span>
                     ) {
-<span class="nc bnc" id="L686" title="All 2 branches missed.">                        if (!controlEnabled) {</span>
-<span class="nc" id="L687">                            Text(</span>
-<span class="nc" id="L688">                                text = s.controlSessionStubHint,</span>
-<span class="nc" id="L689">                                style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L690">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc bnc" id="L683" title="All 2 branches missed.">                        if (!controlEnabled) {</span>
+<span class="nc" id="L684">                            Text(</span>
+<span class="nc" id="L685">                                text = s.controlSessionStubHint,</span>
+<span class="nc" id="L686">                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L687">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                             )
                         }
 
-<span class="nc" id="L694">                    }</span>
-<span class="nc" id="L695">                }</span>
+<span class="nc" id="L691">                    }</span>
+<span class="nc" id="L692">                }</span>
             }
 
-<span class="nc" id="L698">            ControlDisplayMode.FULL_COMPAT -&gt; {</span>
-<span class="nc" id="L699">                Box(modifier = Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L700">                    RemoteVideoSurface(</span>
-<span class="nc" id="L701">                        s = s,</span>
-<span class="nc" id="L702">                        controlEnabled = controlEnabled,</span>
-<span class="nc" id="L703">                        modifier = Modifier.fillMaxSize()</span>
+<span class="nc" id="L695">            ControlDisplayMode.FULL_COMPAT -&gt; {</span>
+<span class="nc" id="L696">                Box(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L697">                    RemoteVideoSurface(</span>
+<span class="nc" id="L698">                        s = s,</span>
+<span class="nc" id="L699">                        controlEnabled = controlEnabled,</span>
+<span class="nc" id="L700">                        modifier = Modifier.fillMaxSize()</span>
                     )
-<span class="nc" id="L705">                    OutlinedButton(</span>
-<span class="nc" id="L706">                        onClick = onDisconnect,</span>
-<span class="nc" id="L707">                        modifier = Modifier</span>
-<span class="nc" id="L708">                            .align(Alignment.TopEnd)</span>
-<span class="nc" id="L709">                            .padding(10.dp)</span>
-<span class="nc" id="L710">                    ) {</span>
-<span class="nc" id="L711">                        Text(s.controlDisconnectBtn)</span>
+<span class="nc" id="L702">                    OutlinedButton(</span>
+<span class="nc" id="L703">                        onClick = onDisconnect,</span>
+<span class="nc" id="L704">                        modifier = Modifier</span>
+<span class="nc" id="L705">                            .align(Alignment.TopEnd)</span>
+<span class="nc" id="L706">                            .padding(10.dp)</span>
+<span class="nc" id="L707">                    ) {</span>
+<span class="nc" id="L708">                        Text(s.controlDisconnectBtn)</span>
                     }
-<span class="nc" id="L713">                }</span>
+<span class="nc" id="L710">                }</span>
             }
         }
 
-<span class="nc bnc" id="L717" title="All 2 branches missed.">        if (controlEnabled) {</span>
-<span class="nc" id="L718">            FloatingNavCluster(</span>
-<span class="nc" id="L719">                s = s,</span>
-<span class="nc" id="L720">                onBack = onNavBack,</span>
-<span class="nc" id="L721">                onHome = onNavHome,</span>
-<span class="nc" id="L722">                onRecents = onNavRecents,</span>
-<span class="nc" id="L723">                modifier = Modifier.fillMaxSize()</span>
+<span class="nc bnc" id="L714" title="All 2 branches missed.">        if (controlEnabled) {</span>
+<span class="nc" id="L715">            FloatingNavCluster(</span>
+<span class="nc" id="L716">                s = s,</span>
+<span class="nc" id="L717">                onBack = onNavBack,</span>
+<span class="nc" id="L718">                onHome = onNavHome,</span>
+<span class="nc" id="L719">                onRecents = onNavRecents,</span>
+<span class="nc" id="L720">                modifier = Modifier.fillMaxSize()</span>
             )
         }
-<span class="nc" id="L726">    }</span>
+<span class="nc" id="L723">    }</span>
+}
+
+/** 视频按比例居中显示时的适配参数；返回 null 表示尺寸未知或容器无界，回退为填满。 */
+<span class="fc" id="L727">internal data class VideoFit(val ratio: Float, val matchHeight: Boolean)</span>
+
+internal fun videoFit(videoWidth: Int, videoHeight: Int, maxWidth: Int, maxHeight: Int): VideoFit? {
+<span class="fc bfc" id="L730" title="All 4 branches covered.">    if (videoWidth &lt;= 0 || videoHeight &lt;= 0) return null</span>
+<span class="pc bpc" id="L731" title="2 of 8 branches missed.">    if (maxWidth &lt;= 0 || maxHeight &lt;= 0 || maxWidth == Int.MAX_VALUE || maxHeight == Int.MAX_VALUE) return null</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">    val matchHeight = videoWidth.toLong() * maxHeight &lt; videoHeight.toLong() * maxWidth</span>
+<span class="fc" id="L733">    return VideoFit(videoWidth.toFloat() / videoHeight, matchHeight)</span>
 }
 
 @Composable
 private fun RemoteVideoSurface(
     s: Strings,
     controlEnabled: Boolean,
-<span class="nc" id="L733">    modifier: Modifier = Modifier</span>
-<span class="nc bnc" id="L734" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L735">    val videoW by ControlSessionManager.videoWidth</span>
-<span class="nc" id="L736">    val videoH by ControlSessionManager.videoHeight</span>
-<span class="nc" id="L737">    var hasSurface by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L738">    val currentControlEnabled = androidx.compose.runtime.rememberUpdatedState(controlEnabled)</span>
-<span class="nc" id="L739">    val touchHandler = remember {</span>
-<span class="nc" id="L740">        com.aoooa.adb.control.RemoteTouchHandler { action, id, x, y, width, height -&gt;</span>
-<span class="nc" id="L741">            ControlSessionManager.injectTouch(action, x, y, id, width, height)</span>
-<span class="nc" id="L742">        }</span>
+<span class="nc" id="L740">    modifier: Modifier = Modifier</span>
+<span class="nc bnc" id="L741" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L742">    val videoW by ControlSessionManager.videoWidth</span>
+<span class="nc" id="L743">    val videoH by ControlSessionManager.videoHeight</span>
+<span class="nc" id="L744">    var hasSurface by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L745">    val currentControlEnabled = androidx.compose.runtime.rememberUpdatedState(controlEnabled)</span>
+<span class="nc" id="L746">    val touchHandler = remember {</span>
+<span class="nc" id="L747">        com.aoooa.adb.control.RemoteTouchHandler { action, id, x, y, width, height -&gt;</span>
+<span class="nc" id="L748">            ControlSessionManager.injectTouch(action, x, y, id, width, height)</span>
+<span class="nc" id="L749">        }</span>
     }
-<span class="nc" id="L744">    DisposableEffect(touchHandler) {</span>
-<span class="nc" id="L745">        onDispose { touchHandler.releaseAll() }</span>
+<span class="nc" id="L751">    DisposableEffect(touchHandler) {</span>
+<span class="nc" id="L752">        onDispose { touchHandler.releaseAll() }</span>
     }
-<span class="nc bnc" id="L747" title="All 2 branches missed.">    LaunchedEffect(controlEnabled) {</span>
-<span class="nc bnc" id="L748" title="All 2 branches missed.">        if (!controlEnabled) touchHandler.releaseAll()</span>
-<span class="nc" id="L749">    }</span>
+<span class="nc bnc" id="L754" title="All 2 branches missed.">    LaunchedEffect(controlEnabled) {</span>
+<span class="nc bnc" id="L755" title="All 2 branches missed.">        if (!controlEnabled) touchHandler.releaseAll()</span>
+<span class="nc" id="L756">    }</span>
 
-<span class="nc" id="L751">    BoxWithConstraints(</span>
-<span class="nc" id="L752">        modifier = modifier</span>
-<span class="nc" id="L753">            .background(Color.Black)</span>
-<span class="nc" id="L754">            .border(1.dp, Color(0xFF1E293B))</span>
-<span class="nc" id="L755">    ) {</span>
-<span class="nc bnc" id="L756" title="All 4 branches missed.">        val videoModifier = if (videoW &gt; 0 &amp;&amp; videoH &gt; 0 &amp;&amp;</span>
-<span class="nc bnc" id="L757" title="All 4 branches missed.">            constraints.hasBoundedWidth &amp;&amp; constraints.hasBoundedHeight</span>
-        ) {
-<span class="nc" id="L759">            val ratio = videoW.toFloat() / videoH</span>
-<span class="nc bnc" id="L760" title="All 2 branches missed.">            val matchHeight = videoW.toLong() * constraints.maxHeight &lt;</span>
-<span class="nc" id="L761">                videoH.toLong() * constraints.maxWidth</span>
-<span class="nc" id="L762">            Modifier.align(Alignment.Center).aspectRatio(ratio, matchHeightConstraintsFirst = matchHeight)</span>
-<span class="nc" id="L763">        } else Modifier.fillMaxSize()</span>
-<span class="nc" id="L764">        AndroidView(</span>
-<span class="nc" id="L765">            factory = { ctx -&gt;</span>
-<span class="nc" id="L766">                object : SurfaceView(ctx) {</span>
+<span class="nc" id="L758">    BoxWithConstraints(</span>
+<span class="nc" id="L759">        modifier = modifier</span>
+<span class="nc" id="L760">            .background(Color.Black)</span>
+<span class="nc" id="L761">            .border(1.dp, Color(0xFF1E293B))</span>
+<span class="nc" id="L762">    ) {</span>
+<span class="nc" id="L763">        val fit = videoFit(videoW, videoH, constraints.maxWidth, constraints.maxHeight)</span>
+<span class="nc bnc" id="L764" title="All 2 branches missed.">        val videoModifier = if (fit != null) {</span>
+<span class="nc" id="L765">            Modifier.align(Alignment.Center)</span>
+<span class="nc" id="L766">                .aspectRatio(fit.ratio, matchHeightConstraintsFirst = fit.matchHeight)</span>
+<span class="nc" id="L767">        } else Modifier.fillMaxSize()</span>
+<span class="nc" id="L768">        AndroidView(</span>
+<span class="nc" id="L769">            factory = { ctx -&gt;</span>
+<span class="nc" id="L770">                object : SurfaceView(ctx) {</span>
                     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
-<span class="nc" id="L768">                        super.onWindowFocusChanged(hasWindowFocus)</span>
-<span class="nc bnc" id="L769" title="All 2 branches missed.">                        if (!hasWindowFocus) touchHandler.releaseAll()</span>
-<span class="nc" id="L770">                    }</span>
-<span class="nc" id="L771">                }.apply {</span>
-<span class="nc" id="L772">                    setZOrderMediaOverlay(true)</span>
-<span class="nc" id="L773">                    holder.addCallback(object : SurfaceHolder.Callback {</span>
+<span class="nc" id="L772">                        super.onWindowFocusChanged(hasWindowFocus)</span>
+<span class="nc bnc" id="L773" title="All 2 branches missed.">                        if (!hasWindowFocus) touchHandler.releaseAll()</span>
+<span class="nc" id="L774">                    }</span>
+<span class="nc" id="L775">                }.apply {</span>
+<span class="nc" id="L776">                    setZOrderMediaOverlay(true)</span>
+<span class="nc" id="L777">                    holder.addCallback(object : SurfaceHolder.Callback {</span>
                         override fun surfaceCreated(holder: SurfaceHolder) {
-<span class="nc" id="L775">                            hasSurface = true</span>
-<span class="nc" id="L776">                            ControlSessionManager.attachSurface(holder.surface)</span>
-<span class="nc" id="L777">                        }</span>
+<span class="nc" id="L779">                            hasSurface = true</span>
+<span class="nc" id="L780">                            ControlSessionManager.attachSurface(holder.surface)</span>
+<span class="nc" id="L781">                        }</span>
 
                         override fun surfaceChanged(
                             holder: SurfaceHolder,
@@ -782,93 +786,93 @@ private fun RemoteVideoSurface(
                             width: Int,
                             height: Int
                         ) {
-<span class="nc" id="L785">                            touchHandler.releaseAll()</span>
-<span class="nc" id="L786">                            ControlSessionManager.attachSurface(holder.surface)</span>
-<span class="nc" id="L787">                        }</span>
+<span class="nc" id="L789">                            touchHandler.releaseAll()</span>
+<span class="nc" id="L790">                            ControlSessionManager.attachSurface(holder.surface)</span>
+<span class="nc" id="L791">                        }</span>
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
-<span class="nc" id="L790">                            touchHandler.releaseAll()</span>
-<span class="nc" id="L791">                            hasSurface = false</span>
-<span class="nc" id="L792">                            ControlSessionManager.attachSurface(null)</span>
-<span class="nc" id="L793">                        }</span>
+<span class="nc" id="L794">                            touchHandler.releaseAll()</span>
+<span class="nc" id="L795">                            hasSurface = false</span>
+<span class="nc" id="L796">                            ControlSessionManager.attachSurface(null)</span>
+<span class="nc" id="L797">                        }</span>
                     })
-<span class="nc" id="L795">                    setOnTouchListener { v, event -&gt;</span>
-<span class="nc bnc" id="L796" title="All 4 branches missed.">                        if (!currentControlEnabled.value || !ControlSessionManager.allowControlNow) {</span>
-<span class="nc" id="L797">                            touchHandler.releaseAll()</span>
-<span class="nc" id="L798">                            return@setOnTouchListener false</span>
+<span class="nc" id="L799">                    setOnTouchListener { v, event -&gt;</span>
+<span class="nc bnc" id="L800" title="All 4 branches missed.">                        if (!currentControlEnabled.value || !ControlSessionManager.allowControlNow) {</span>
+<span class="nc" id="L801">                            touchHandler.releaseAll()</span>
+<span class="nc" id="L802">                            return@setOnTouchListener false</span>
                         }
-<span class="nc" id="L800">                        touchHandler.updateGeometry(</span>
-<span class="nc" id="L801">                            com.aoooa.adb.control.RemoteTouchHandler.Geometry(</span>
-<span class="nc" id="L802">                                v.width, v.height,</span>
-<span class="nc" id="L803">                                ControlSessionManager.videoWidth.intValue,</span>
-<span class="nc" id="L804">                                ControlSessionManager.videoHeight.intValue</span>
+<span class="nc" id="L804">                        touchHandler.updateGeometry(</span>
+<span class="nc" id="L805">                            com.aoooa.adb.control.RemoteTouchHandler.Geometry(</span>
+<span class="nc" id="L806">                                v.width, v.height,</span>
+<span class="nc" id="L807">                                ControlSessionManager.videoWidth.intValue,</span>
+<span class="nc" id="L808">                                ControlSessionManager.videoHeight.intValue</span>
                             )
                         )
-<span class="nc" id="L807">                        val contacts = (0 until event.pointerCount).map { index -&gt;</span>
-<span class="nc" id="L808">                            com.aoooa.adb.control.RemoteTouchHandler.Contact(</span>
-<span class="nc" id="L809">                                event.getPointerId(index), event.getX(index), event.getY(index)</span>
-<span class="nc" id="L810">                            )</span>
+<span class="nc" id="L811">                        val contacts = (0 until event.pointerCount).map { index -&gt;</span>
+<span class="nc" id="L812">                            com.aoooa.adb.control.RemoteTouchHandler.Contact(</span>
+<span class="nc" id="L813">                                event.getPointerId(index), event.getX(index), event.getY(index)</span>
+<span class="nc" id="L814">                            )</span>
                         }
-<span class="nc bnc" id="L812" title="All 7 branches missed.">                        when (event.actionMasked) {</span>
+<span class="nc bnc" id="L816" title="All 7 branches missed.">                        when (event.actionMasked) {</span>
                             MotionEvent.ACTION_DOWN -&gt; {
-<span class="nc" id="L814">                                touchHandler.releaseAll()</span>
-<span class="nc bnc" id="L815" title="All 2 branches missed.">                                v.parent?.requestDisallowInterceptTouchEvent(true)</span>
-<span class="nc" id="L816">                                touchHandler.down(contacts[event.actionIndex])</span>
-                            }
-                            MotionEvent.ACTION_POINTER_DOWN -&gt; {
-<span class="nc" id="L819">                                touchHandler.move(contacts)</span>
+<span class="nc" id="L818">                                touchHandler.releaseAll()</span>
+<span class="nc bnc" id="L819" title="All 2 branches missed.">                                v.parent?.requestDisallowInterceptTouchEvent(true)</span>
 <span class="nc" id="L820">                                touchHandler.down(contacts[event.actionIndex])</span>
                             }
-<span class="nc" id="L822">                            MotionEvent.ACTION_MOVE -&gt; touchHandler.move(contacts)</span>
+                            MotionEvent.ACTION_POINTER_DOWN -&gt; {
+<span class="nc" id="L823">                                touchHandler.move(contacts)</span>
+<span class="nc" id="L824">                                touchHandler.down(contacts[event.actionIndex])</span>
+                            }
+<span class="nc" id="L826">                            MotionEvent.ACTION_MOVE -&gt; touchHandler.move(contacts)</span>
                             MotionEvent.ACTION_POINTER_UP -&gt; {
-<span class="nc" id="L824">                                touchHandler.move(contacts)</span>
-<span class="nc" id="L825">                                touchHandler.up(event.getPointerId(event.actionIndex))</span>
+<span class="nc" id="L828">                                touchHandler.move(contacts)</span>
+<span class="nc" id="L829">                                touchHandler.up(event.getPointerId(event.actionIndex))</span>
                             }
                             MotionEvent.ACTION_UP -&gt; {
-<span class="nc" id="L828">                                touchHandler.move(contacts)</span>
-<span class="nc" id="L829">                                touchHandler.releaseAll()</span>
-<span class="nc bnc" id="L830" title="All 2 branches missed.">                                v.parent?.requestDisallowInterceptTouchEvent(false)</span>
-                            }
-                            MotionEvent.ACTION_CANCEL -&gt; {
+<span class="nc" id="L832">                                touchHandler.move(contacts)</span>
 <span class="nc" id="L833">                                touchHandler.releaseAll()</span>
 <span class="nc bnc" id="L834" title="All 2 branches missed.">                                v.parent?.requestDisallowInterceptTouchEvent(false)</span>
                             }
-<span class="nc" id="L836">                            else -&gt; return@setOnTouchListener false</span>
+                            MotionEvent.ACTION_CANCEL -&gt; {
+<span class="nc" id="L837">                                touchHandler.releaseAll()</span>
+<span class="nc bnc" id="L838" title="All 2 branches missed.">                                v.parent?.requestDisallowInterceptTouchEvent(false)</span>
+                            }
+<span class="nc" id="L840">                            else -&gt; return@setOnTouchListener false</span>
                         }
-<span class="nc" id="L838">                        true</span>
+<span class="nc" id="L842">                        true</span>
                     }
-<span class="nc" id="L840">                }</span>
+<span class="nc" id="L844">                }</span>
             },
-<span class="nc" id="L842">            modifier = videoModifier,</span>
-<span class="nc" id="L843">            update = { view -&gt;</span>
-<span class="nc" id="L844">                touchHandler.updateGeometry(</span>
-<span class="nc" id="L845">                    com.aoooa.adb.control.RemoteTouchHandler.Geometry(</span>
-<span class="nc" id="L846">                        view.width, view.height, videoW, videoH</span>
+<span class="nc" id="L846">            modifier = videoModifier,</span>
+<span class="nc" id="L847">            update = { view -&gt;</span>
+<span class="nc" id="L848">                touchHandler.updateGeometry(</span>
+<span class="nc" id="L849">                    com.aoooa.adb.control.RemoteTouchHandler.Geometry(</span>
+<span class="nc" id="L850">                        view.width, view.height, videoW, videoH</span>
                     )
                 )
-<span class="nc" id="L849">            }</span>
+<span class="nc" id="L853">            }</span>
         )
 
-<span class="nc bnc" id="L852" title="All 4 branches missed.">        if (!hasSurface || videoW &lt;= 0) {</span>
-<span class="nc" id="L853">            Column(</span>
-<span class="nc" id="L854">                horizontalAlignment = Alignment.CenterHorizontally,</span>
-<span class="nc" id="L855">                modifier = Modifier</span>
-<span class="nc" id="L856">                    .align(Alignment.Center)</span>
-<span class="nc" id="L857">                    .padding(16.dp)</span>
+<span class="nc bnc" id="L856" title="All 4 branches missed.">        if (!hasSurface || videoW &lt;= 0) {</span>
+<span class="nc" id="L857">            Column(</span>
+<span class="nc" id="L858">                horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="nc" id="L859">                modifier = Modifier</span>
+<span class="nc" id="L860">                    .align(Alignment.Center)</span>
+<span class="nc" id="L861">                    .padding(16.dp)</span>
             ) {
-<span class="nc" id="L859">                CircularProgressIndicator(</span>
-<span class="nc" id="L860">                    modifier = Modifier.size(28.dp),</span>
-<span class="nc" id="L861">                    strokeWidth = 2.dp,</span>
-<span class="nc" id="L862">                    color = Color(0xFF94A3B8)</span>
+<span class="nc" id="L863">                CircularProgressIndicator(</span>
+<span class="nc" id="L864">                    modifier = Modifier.size(28.dp),</span>
+<span class="nc" id="L865">                    strokeWidth = 2.dp,</span>
+<span class="nc" id="L866">                    color = Color(0xFF94A3B8)</span>
                 )
-<span class="nc" id="L864">                Spacer(Modifier.height(10.dp))</span>
-<span class="nc" id="L865">                Text(</span>
-<span class="nc" id="L866">                    text = s.controlPlaceholderRunning,</span>
-<span class="nc" id="L867">                    color = Color(0xFF94A3B8),</span>
-<span class="nc" id="L868">                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L869">                    textAlign = TextAlign.Center</span>
+<span class="nc" id="L868">                Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L869">                Text(</span>
+<span class="nc" id="L870">                    text = s.controlPlaceholderRunning,</span>
+<span class="nc" id="L871">                    color = Color(0xFF94A3B8),</span>
+<span class="nc" id="L872">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L873">                    textAlign = TextAlign.Center</span>
                 )
-<span class="nc" id="L871">            }</span>
+<span class="nc" id="L875">            }</span>
         }
     }
 }
@@ -879,121 +883,121 @@ internal fun FloatingNavCluster(
     onBack: () -&gt; Unit,
     onHome: () -&gt; Unit,
     onRecents: () -&gt; Unit,
-<span class="pc" id="L882">    modifier: Modifier = Modifier</span>
-<span class="pc bpc" id="L883" title="1 of 2 branches missed.">) {</span>
-<span class="fc" id="L884">    BoxWithConstraints(modifier = modifier) {</span>
-<span class="fc" id="L885">        val density = LocalDensity.current</span>
-<span class="fc" id="L886">        var expanded by remember { mutableStateOf(true) }</span>
-<span class="fc" id="L887">        var pressed by remember { mutableStateOf(false) }</span>
-<span class="fc" id="L888">        var activityTick by remember { mutableLongStateOf(0L) }</span>
-<span class="fc" id="L889">        val clusterWidthPx = with(density) { 56.dp.toPx() }</span>
-<span class="fc" id="L890">        val toolScrollState = rememberScrollState()</span>
-<span class="fc" id="L891">        LaunchedEffect(expanded) { toolScrollState.scrollTo(0) }</span>
-<span class="fc bfc" id="L892" title="All 2 branches covered.">        val clusterHeightPx = with(density) { (if (expanded) 338.dp else 48.dp).toPx() }</span>
-<span class="pc bpc" id="L893" title="1 of 4 branches missed.">        val needsScroll = expanded &amp;&amp; clusterHeightPx &gt; constraints.maxHeight</span>
-<span class="fc" id="L894">        val maxX = (constraints.maxWidth - clusterWidthPx).coerceAtLeast(0f)</span>
-<span class="fc" id="L895">        val maxY = (constraints.maxHeight - clusterHeightPx).coerceAtLeast(0f)</span>
+<span class="pc" id="L886">    modifier: Modifier = Modifier</span>
+<span class="pc bpc" id="L887" title="1 of 2 branches missed.">) {</span>
+<span class="fc" id="L888">    BoxWithConstraints(modifier = modifier) {</span>
+<span class="fc" id="L889">        val density = LocalDensity.current</span>
+<span class="fc" id="L890">        var expanded by remember { mutableStateOf(true) }</span>
+<span class="fc" id="L891">        var pressed by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L892">        var activityTick by remember { mutableLongStateOf(0L) }</span>
+<span class="fc" id="L893">        val clusterWidthPx = with(density) { 56.dp.toPx() }</span>
+<span class="fc" id="L894">        val toolScrollState = rememberScrollState()</span>
+<span class="fc" id="L895">        LaunchedEffect(expanded) { toolScrollState.scrollTo(0) }</span>
+<span class="fc bfc" id="L896" title="All 2 branches covered.">        val clusterHeightPx = with(density) { (if (expanded) 338.dp else 48.dp).toPx() }</span>
+<span class="pc bpc" id="L897" title="1 of 4 branches missed.">        val needsScroll = expanded &amp;&amp; clusterHeightPx &gt; constraints.maxHeight</span>
+<span class="fc" id="L898">        val maxX = (constraints.maxWidth - clusterWidthPx).coerceAtLeast(0f)</span>
+<span class="fc" id="L899">        val maxY = (constraints.maxHeight - clusterHeightPx).coerceAtLeast(0f)</span>
 
-<span class="fc" id="L897">        var offsetX by remember { mutableFloatStateOf(maxX) }</span>
-<span class="fc" id="L898">        var offsetY by remember { mutableFloatStateOf(maxY * 0.42f) }</span>
-<span class="fc" id="L899">        var dockRight by remember { mutableStateOf(true) }</span>
+<span class="fc" id="L901">        var offsetX by remember { mutableFloatStateOf(maxX) }</span>
+<span class="fc" id="L902">        var offsetY by remember { mutableFloatStateOf(maxY * 0.42f) }</span>
+<span class="fc" id="L903">        var dockRight by remember { mutableStateOf(true) }</span>
 
-<span class="fc" id="L901">        LaunchedEffect(maxX, maxY) {</span>
-<span class="pc bpc" id="L902" title="1 of 2 branches missed.">            offsetX = if (dockRight) maxX else 0f</span>
-<span class="fc" id="L903">            offsetY = offsetY.coerceIn(0f, maxY)</span>
-<span class="fc" id="L904">        }</span>
-<span class="fc" id="L905">        LaunchedEffect(expanded, pressed, activityTick) {</span>
-<span class="fc bfc" id="L906" title="All 4 branches covered.">            if (expanded &amp;&amp; !pressed) {</span>
-<span class="fc" id="L907">                kotlinx.coroutines.delay(5_000L)</span>
-<span class="fc" id="L908">                expanded = false</span>
+<span class="fc" id="L905">        LaunchedEffect(maxX, maxY) {</span>
+<span class="pc bpc" id="L906" title="1 of 2 branches missed.">            offsetX = if (dockRight) maxX else 0f</span>
+<span class="fc" id="L907">            offsetY = offsetY.coerceIn(0f, maxY)</span>
+<span class="fc" id="L908">        }</span>
+<span class="fc" id="L909">        LaunchedEffect(expanded, pressed, activityTick) {</span>
+<span class="fc bfc" id="L910" title="All 4 branches covered.">            if (expanded &amp;&amp; !pressed) {</span>
+<span class="fc" id="L911">                kotlinx.coroutines.delay(5_000L)</span>
+<span class="fc" id="L912">                expanded = false</span>
             }
-<span class="fc" id="L910">        }</span>
+<span class="fc" id="L914">        }</span>
 
-<span class="fc" id="L912">        Column(</span>
-<span class="fc" id="L913">            modifier = Modifier</span>
-<span class="fc" id="L914">                .offset {</span>
-<span class="fc" id="L915">                    IntOffset(</span>
-<span class="fc" id="L916">                        offsetX.coerceIn(0f, maxX).roundToInt(),</span>
-<span class="fc" id="L917">                        offsetY.coerceIn(0f, maxY).roundToInt()</span>
-<span class="fc" id="L918">                    )</span>
+<span class="fc" id="L916">        Column(</span>
+<span class="fc" id="L917">            modifier = Modifier</span>
+<span class="fc" id="L918">                .offset {</span>
+<span class="fc" id="L919">                    IntOffset(</span>
+<span class="fc" id="L920">                        offsetX.coerceIn(0f, maxX).roundToInt(),</span>
+<span class="fc" id="L921">                        offsetY.coerceIn(0f, maxY).roundToInt()</span>
+<span class="fc" id="L922">                    )</span>
                 }
-<span class="fc" id="L920">                .width(56.dp)</span>
-<span class="fc" id="L921">                .heightIn(max = maxHeight)</span>
-<span class="fc" id="L922">                .verticalScroll(toolScrollState, enabled = needsScroll)</span>
-<span class="pc bpc" id="L923" title="2 of 3 branches missed.">                .pointerInput(Unit) {</span>
-<span class="pc bpc" id="L924" title="2 of 6 branches missed.">                    awaitEachGesture {</span>
-<span class="pc bpc" id="L925" title="1 of 2 branches missed.">                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)</span>
-<span class="fc" id="L926">                        pressed = true</span>
-<span class="fc" id="L927">                        activityTick++</span>
-<span class="fc" id="L928">                        try {</span>
+<span class="fc" id="L924">                .width(56.dp)</span>
+<span class="fc" id="L925">                .heightIn(max = maxHeight)</span>
+<span class="fc" id="L926">                .verticalScroll(toolScrollState, enabled = needsScroll)</span>
+<span class="pc bpc" id="L927" title="2 of 3 branches missed.">                .pointerInput(Unit) {</span>
+<span class="pc bpc" id="L928" title="2 of 6 branches missed.">                    awaitEachGesture {</span>
+<span class="pc bpc" id="L929" title="1 of 2 branches missed.">                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)</span>
+<span class="fc" id="L930">                        pressed = true</span>
+<span class="fc" id="L931">                        activityTick++</span>
+<span class="fc" id="L932">                        try {</span>
                             do {
-<span class="pc bpc" id="L930" title="1 of 2 branches missed.">                                val event = awaitPointerEvent(PointerEventPass.Initial)</span>
-<span class="fc" id="L931">                            } while (event.changes.any { it.pressed })</span>
+<span class="pc bpc" id="L934" title="1 of 2 branches missed.">                                val event = awaitPointerEvent(PointerEventPass.Initial)</span>
+<span class="fc" id="L935">                            } while (event.changes.any { it.pressed })</span>
                         } finally {
-<span class="fc" id="L933">                            pressed = false</span>
-<span class="fc" id="L934">                            activityTick++</span>
+<span class="fc" id="L937">                            pressed = false</span>
+<span class="fc" id="L938">                            activityTick++</span>
                         }
-<span class="fc" id="L936">                    }</span>
-<span class="nc" id="L937">                }</span>
-<span class="pc bpc" id="L938" title="3 of 4 branches missed.">                .pointerInput(maxX, maxY, needsScroll) {</span>
-<span class="fc" id="L939">                    val move: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -&gt; Unit = { change, delta -&gt;</span>
-<span class="fc" id="L940">                        change.consume()</span>
-<span class="fc" id="L941">                        offsetX = (offsetX + delta.x).coerceIn(0f, maxX)</span>
-<span class="fc" id="L942">                        offsetY = (offsetY + delta.y).coerceIn(0f, maxY)</span>
-<span class="fc" id="L943">                    }</span>
-<span class="fc" id="L944">                    val dock: () -&gt; Unit = {</span>
-<span class="pc bpc" id="L945" title="1 of 2 branches missed.">                        dockRight = offsetX &gt;= maxX / 2f</span>
-<span class="pc bpc" id="L946" title="1 of 2 branches missed.">                        offsetX = if (dockRight) maxX else 0f</span>
-<span class="fc" id="L947">                        activityTick++</span>
-<span class="fc" id="L948">                    }</span>
-<span class="pc bpc" id="L949" title="1 of 2 branches missed.">                    if (needsScroll) {</span>
-<span class="nc bnc" id="L950" title="All 2 branches missed.">                        detectDragGesturesAfterLongPress(onDragEnd = dock, onDragCancel = dock, onDrag = move)</span>
+<span class="fc" id="L940">                    }</span>
+<span class="nc" id="L941">                }</span>
+<span class="pc bpc" id="L942" title="3 of 4 branches missed.">                .pointerInput(maxX, maxY, needsScroll) {</span>
+<span class="fc" id="L943">                    val move: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -&gt; Unit = { change, delta -&gt;</span>
+<span class="fc" id="L944">                        change.consume()</span>
+<span class="fc" id="L945">                        offsetX = (offsetX + delta.x).coerceIn(0f, maxX)</span>
+<span class="fc" id="L946">                        offsetY = (offsetY + delta.y).coerceIn(0f, maxY)</span>
+<span class="fc" id="L947">                    }</span>
+<span class="fc" id="L948">                    val dock: () -&gt; Unit = {</span>
+<span class="pc bpc" id="L949" title="1 of 2 branches missed.">                        dockRight = offsetX &gt;= maxX / 2f</span>
+<span class="pc bpc" id="L950" title="1 of 2 branches missed.">                        offsetX = if (dockRight) maxX else 0f</span>
+<span class="fc" id="L951">                        activityTick++</span>
+<span class="fc" id="L952">                    }</span>
+<span class="pc bpc" id="L953" title="1 of 2 branches missed.">                    if (needsScroll) {</span>
+<span class="nc bnc" id="L954" title="All 2 branches missed.">                        detectDragGesturesAfterLongPress(onDragEnd = dock, onDragCancel = dock, onDrag = move)</span>
                     } else {
-<span class="pc bpc" id="L952" title="1 of 2 branches missed.">                        detectDragGestures(onDragEnd = dock, onDragCancel = dock, onDrag = move)</span>
+<span class="pc bpc" id="L956" title="1 of 2 branches missed.">                        detectDragGestures(onDragEnd = dock, onDragCancel = dock, onDrag = move)</span>
                     }
-<span class="nc" id="L954">                },</span>
-<span class="fc" id="L955">            verticalArrangement = Arrangement.spacedBy(10.dp),</span>
-<span class="fc" id="L956">            horizontalAlignment = Alignment.CenterHorizontally</span>
+<span class="nc" id="L958">                },</span>
+<span class="fc" id="L959">            verticalArrangement = Arrangement.spacedBy(10.dp),</span>
+<span class="fc" id="L960">            horizontalAlignment = Alignment.CenterHorizontally</span>
         ) {
-<span class="fc bfc" id="L958" title="All 2 branches covered.">            if (!expanded) {</span>
-<span class="fc" id="L959">                FloatingNavButton(</span>
-<span class="pc bpc" id="L960" title="1 of 2 branches missed.">                    icon = if (dockRight) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,</span>
-<span class="fc" id="L961">                    label = s.control.expandTools,</span>
-<span class="fc" id="L962">                    onClick = { expanded = true; activityTick++ }</span>
+<span class="fc bfc" id="L962" title="All 2 branches covered.">            if (!expanded) {</span>
+<span class="fc" id="L963">                FloatingNavButton(</span>
+<span class="pc bpc" id="L964" title="1 of 2 branches missed.">                    icon = if (dockRight) Icons.Filled.ChevronLeft else Icons.Filled.ChevronRight,</span>
+<span class="fc" id="L965">                    label = s.control.expandTools,</span>
+<span class="fc" id="L966">                    onClick = { expanded = true; activityTick++ }</span>
                 )
-<span class="fc" id="L964">            } else {</span>
-<span class="fc" id="L965">                FloatingNavButton(</span>
-<span class="pc bpc" id="L966" title="1 of 2 branches missed.">                    icon = if (dockRight) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,</span>
-<span class="fc" id="L967">                    label = s.control.collapseTools,</span>
-<span class="fc" id="L968">                    onClick = { expanded = false; activityTick++ }</span>
+<span class="fc" id="L968">            } else {</span>
+<span class="fc" id="L969">                FloatingNavButton(</span>
+<span class="pc bpc" id="L970" title="1 of 2 branches missed.">                    icon = if (dockRight) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,</span>
+<span class="fc" id="L971">                    label = s.control.collapseTools,</span>
+<span class="fc" id="L972">                    onClick = { expanded = false; activityTick++ }</span>
                 )
-<span class="fc" id="L970">                FloatingNavButton(</span>
-<span class="fc" id="L971">                    icon = Icons.AutoMirrored.Filled.ArrowBack,</span>
-<span class="fc" id="L972">                    label = s.controlNavBack,</span>
-<span class="pc" id="L973">                    onClick = { activityTick++; onBack() }</span>
+<span class="fc" id="L974">                FloatingNavButton(</span>
+<span class="fc" id="L975">                    icon = Icons.AutoMirrored.Filled.ArrowBack,</span>
+<span class="fc" id="L976">                    label = s.controlNavBack,</span>
+<span class="pc" id="L977">                    onClick = { activityTick++; onBack() }</span>
                 )
-<span class="fc" id="L975">                FloatingNavButton(</span>
-<span class="fc" id="L976">                    icon = Icons.Filled.Home,</span>
-<span class="fc" id="L977">                    label = s.controlNavHome,</span>
-<span class="pc" id="L978">                    onClick = { activityTick++; onHome() }</span>
+<span class="fc" id="L979">                FloatingNavButton(</span>
+<span class="fc" id="L980">                    icon = Icons.Filled.Home,</span>
+<span class="fc" id="L981">                    label = s.controlNavHome,</span>
+<span class="pc" id="L982">                    onClick = { activityTick++; onHome() }</span>
                 )
-<span class="fc" id="L980">                FloatingNavButton(</span>
-<span class="fc" id="L981">                    icon = Icons.Filled.RadioButtonUnchecked,</span>
-<span class="fc" id="L982">                    label = s.controlNavRecents,</span>
-<span class="pc" id="L983">                    onClick = { activityTick++; onRecents() }</span>
+<span class="fc" id="L984">                FloatingNavButton(</span>
+<span class="fc" id="L985">                    icon = Icons.Filled.RadioButtonUnchecked,</span>
+<span class="fc" id="L986">                    label = s.controlNavRecents,</span>
+<span class="pc" id="L987">                    onClick = { activityTick++; onRecents() }</span>
                 )
-<span class="fc" id="L985">                FloatingNavButton(</span>
-<span class="fc" id="L986">                    icon = Icons.AutoMirrored.Filled.VolumeUp,</span>
-<span class="fc" id="L987">                    label = s.control.volumeUp,</span>
-<span class="pc" id="L988">                    onClick = { activityTick++; ControlSessionManager.injectKey(KeyEvent.KEYCODE_VOLUME_UP) }</span>
+<span class="fc" id="L989">                FloatingNavButton(</span>
+<span class="fc" id="L990">                    icon = Icons.AutoMirrored.Filled.VolumeUp,</span>
+<span class="fc" id="L991">                    label = s.control.volumeUp,</span>
+<span class="pc" id="L992">                    onClick = { activityTick++; ControlSessionManager.injectKey(KeyEvent.KEYCODE_VOLUME_UP) }</span>
                 )
-<span class="fc" id="L990">                FloatingNavButton(</span>
-<span class="fc" id="L991">                    icon = Icons.AutoMirrored.Filled.VolumeDown,</span>
-<span class="fc" id="L992">                    label = s.control.volumeDown,</span>
-<span class="pc" id="L993">                    onClick = { activityTick++; ControlSessionManager.injectKey(KeyEvent.KEYCODE_VOLUME_DOWN) }</span>
+<span class="fc" id="L994">                FloatingNavButton(</span>
+<span class="fc" id="L995">                    icon = Icons.AutoMirrored.Filled.VolumeDown,</span>
+<span class="fc" id="L996">                    label = s.control.volumeDown,</span>
+<span class="pc" id="L997">                    onClick = { activityTick++; ControlSessionManager.injectKey(KeyEvent.KEYCODE_VOLUME_DOWN) }</span>
                 )
             }
-<span class="fc" id="L996">        }</span>
+<span class="fc" id="L1000">        }</span>
     }
 }
 
@@ -1002,19 +1006,19 @@ private fun FloatingNavButton(
     icon: ImageVector,
     label: String,
     onClick: () -&gt; Unit
-<span class="fc" id="L1005">) {</span>
-<span class="fc" id="L1006">    Surface(</span>
-<span class="fc" id="L1007">        shape = CircleShape,</span>
-<span class="fc" id="L1008">        color = Color(0xE6101829),</span>
-<span class="fc" id="L1009">        shadowElevation = 4.dp,</span>
-<span class="fc" id="L1010">        modifier = Modifier</span>
-<span class="fc" id="L1011">            .size(48.dp)</span>
-<span class="fc" id="L1012">            .clip(CircleShape)</span>
-<span class="fc" id="L1013">            .clickable(onClick = onClick)</span>
-<span class="fc" id="L1014">    ) {</span>
-<span class="fc" id="L1015">        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {</span>
-<span class="fc" id="L1016">            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))</span>
-<span class="fc" id="L1017">        }</span>
+<span class="fc" id="L1009">) {</span>
+<span class="fc" id="L1010">    Surface(</span>
+<span class="fc" id="L1011">        shape = CircleShape,</span>
+<span class="fc" id="L1012">        color = Color(0xE6101829),</span>
+<span class="fc" id="L1013">        shadowElevation = 4.dp,</span>
+<span class="fc" id="L1014">        modifier = Modifier</span>
+<span class="fc" id="L1015">            .size(48.dp)</span>
+<span class="fc" id="L1016">            .clip(CircleShape)</span>
+<span class="fc" id="L1017">            .clickable(onClick = onClick)</span>
+<span class="fc" id="L1018">    ) {</span>
+<span class="fc" id="L1019">        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {</span>
+<span class="fc" id="L1020">            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))</span>
+<span class="fc" id="L1021">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

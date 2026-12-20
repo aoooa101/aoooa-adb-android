@@ -71,7 +71,7 @@ import com.aoooa.adb.Prefs
 <span class="pc" id="L71">    var notifStopSearch: String = &quot;&quot;</span>
 <span class="pc" id="L72">    var notifCancel: String = &quot;&quot;</span>
 <span class="pc" id="L73">    var notifSuccessTitle: String = &quot;&quot;</span>
-<span class="pc" id="L74">    var notifErrorTitle: String = &quot;&quot;</span>
+<span class="fc" id="L74">    var notifErrorTitle: String = &quot;&quot;</span>
     // 局域网 ADB 扫描
 <span class="pc" id="L76">    var lanScanDialogTitle: String = &quot;&quot;</span>
 <span class="pc" id="L77">    var lanScanning: String = &quot;&quot;</span>
@@ -297,8 +297,8 @@ import com.aoooa.adb.Prefs
 <span class="pc" id="L297">    var logMcpLanAuthOn: String = &quot;&quot;</span>
 <span class="pc" id="L298">    var logMcpLanNoAuthChosen: String = &quot;&quot;</span>
     // 无线配对（界面终端日志）
-<span class="pc" id="L300">    var logPairCodeInvalid: String = &quot;&quot;</span>
-<span class="pc" id="L301">    var logPairPortNotCaptured: String = &quot;&quot;</span>
+<span class="fc" id="L300">    var logPairCodeInvalid: String = &quot;&quot;</span>
+<span class="fc" id="L301">    var logPairPortNotCaptured: String = &quot;&quot;</span>
 <span class="pc" id="L302">    var logPairCodeSubmitted: String = &quot;&quot;</span>
 <span class="pc" id="L303">    var logPairServiceStopped: String = &quot;&quot;</span>
     // 设置与其他（界面终端日志）
@@ -316,20 +316,20 @@ import com.aoooa.adb.Prefs
 <span class="pc" id="L316">    var toastClearFailed: String = &quot;&quot;</span>
 <span class="pc" id="L317">    var toastImportConfigFailed: String = &quot;&quot;</span>
     // 无线配对通知栏提示
-<span class="pc" id="L319">    var notifPairCodeInvalid: String = &quot;&quot;</span>
-<span class="pc" id="L320">    var notifPairPortNotFound: String = &quot;&quot;</span>
+<span class="fc" id="L319">    var notifPairCodeInvalid: String = &quot;&quot;</span>
+<span class="fc" id="L320">    var notifPairPortNotFound: String = &quot;&quot;</span>
 <span class="pc" id="L321">    var notifPairingInProgress: String = &quot;&quot;</span>
     // 流式安装结果提示（返回字符串，经 Toast / 终端展示）
-<span class="pc" id="L323">    var installNotConnected: String = &quot;&quot;</span>
+<span class="fc" id="L323">    var installNotConnected: String = &quot;&quot;</span>
 <span class="pc" id="L324">    var installApkSizeUnreadable: String = &quot;&quot;</span>
 <span class="pc" id="L325">    var installApkStreamUnavailable: String = &quot;&quot;</span>
 <span class="pc" id="L326">    var installReadError: String = &quot;&quot;</span>
-<span class="pc" id="L327">    var installSessionCreateFailed: String = &quot;&quot;</span>
+<span class="fc" id="L327">    var installSessionCreateFailed: String = &quot;&quot;</span>
 <span class="pc" id="L328">    var installWriteChannelFailed: String = &quot;&quot;</span>
 <span class="pc" id="L329">    var installRemoteClosedEarly: String = &quot;&quot;</span>
 <span class="pc" id="L330">    var installStreamError: String = &quot;&quot;</span>
-<span class="pc" id="L331">    var installLocalApkMissing: String = &quot;&quot;</span>
-<span class="pc" id="L332">    var installSuccessTag: String = &quot;&quot;</span>
+<span class="fc" id="L331">    var installLocalApkMissing: String = &quot;&quot;</span>
+<span class="fc" id="L332">    var installSuccessTag: String = &quot;&quot;</span>
     // APK 导出与恢复结果提示
 <span class="pc" id="L334">    var exportNotConnected: String = &quot;&quot;</span>
 <span class="pc" id="L335">    var exportDirNotConfigured: String = &quot;&quot;</span>
@@ -400,8 +400,8 @@ import com.aoooa.adb.Prefs
 <span class="pc" id="L400">    var statusCheckError: String = &quot;&quot;</span>
 <span class="pc" id="L401">    var ruleTypeExact: String = &quot;&quot;</span>
 <span class="pc" id="L402">    var ruleTypeVerb: String = &quot;&quot;</span>
-<span class="pc" id="L403">    var pairServiceTitle: String = &quot;&quot;</span>
-<span class="pc" id="L404">    var pairServiceDesc: String = &quot;&quot;</span>
+<span class="fc" id="L403">    var pairServiceTitle: String = &quot;&quot;</span>
+<span class="fc" id="L404">    var pairServiceDesc: String = &quot;&quot;</span>
     // 配对协议异常（经 e.message 展示）
 <span class="pc" id="L406">    var pairEkmExportFailed: String = &quot;&quot;</span>
 <span class="pc" id="L407">    var pairUnexpectedMessage: String = &quot;&quot;</span>
@@ -874,7 +874,7 @@ internal val Strings.logWirelessPairingTimeout: String
 <span class="nc bnc" id="L874" title="All 2 branches missed.">    get() = if (this === I18n.zh) &quot;无线配对超时，请重新打开设备的配对界面后重试&quot; else &quot;Wireless pairing timed out. Reopen the pairing screen and try again.&quot;</span>
 
 object I18n {
-<span class="nc bnc" id="L877" title="All 2 branches missed.">    val current: Strings get() = if (Prefs.lang == &quot;zh&quot;) zh else en</span>
+<span class="pc bpc" id="L877" title="1 of 2 branches missed.">    val current: Strings get() = if (Prefs.lang == &quot;zh&quot;) zh else en</span>
 <span class="nc" id="L878">    val strings: Strings get() = current</span>
 
 <span class="fc" id="L880">    val zh = Strings().apply {</span>

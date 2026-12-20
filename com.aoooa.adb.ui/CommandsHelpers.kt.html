@@ -48,14 +48,14 @@ import kotlinx.coroutines.withContext
 
 /** 为动态应用生成可执行授权命令：pm grant + 必要 appops */
 internal fun buildDynamicGrantCommands(pkg: String, perms: List&lt;String&gt;): List&lt;String&gt; {
-<span class="nc" id="L51">    val cmds = linkedSetOf&lt;String&gt;()</span>
-<span class="nc bnc" id="L52" title="All 2 branches missed.">    for (perm in perms.distinct()) {</span>
-<span class="nc" id="L53">        cmds.add(&quot;pm grant $pkg $perm&quot;)</span>
-<span class="nc bnc" id="L54" title="All 2 branches missed.">        ADB_PERMISSION_APPOPS[perm]?.forEach { op -&gt;</span>
-<span class="nc" id="L55">            cmds.add(&quot;appops set $pkg $op allow&quot;)</span>
-<span class="nc" id="L56">        }</span>
+<span class="fc" id="L51">    val cmds = linkedSetOf&lt;String&gt;()</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">    for (perm in perms.distinct()) {</span>
+<span class="fc" id="L53">        cmds.add(&quot;pm grant $pkg $perm&quot;)</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        ADB_PERMISSION_APPOPS[perm]?.forEach { op -&gt;</span>
+<span class="fc" id="L55">            cmds.add(&quot;appops set $pkg $op allow&quot;)</span>
+<span class="fc" id="L56">        }</span>
     }
-<span class="nc" id="L58">    return cmds.toList()</span>
+<span class="fc" id="L58">    return cmds.toList()</span>
 }
 
 /**

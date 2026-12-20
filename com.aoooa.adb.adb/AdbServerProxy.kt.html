@@ -54,7 +54,7 @@ object AdbServerProxy {
 <span class="fc" id="L54">                starting = false</span>
 <span class="fc" id="L55">            }</span>
 <span class="fc" id="L56">            AdbManager.debugLog(&quot;[AdbServerProxy] 监听 $address:$port&quot;)</span>
-<span class="pc bpc" id="L57" title="1 of 2 branches missed.">            while (active(run)) {</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">            while (active(run)) {</span>
 <span class="fc" id="L58">                val client = listener.accept()</span>
 <span class="fc" id="L59">                synchronized(this) {</span>
 <span class="pc bpc" id="L60" title="2 of 4 branches missed.">                    if (generation != run || !slots.tryAcquire()) {</span>
@@ -85,17 +85,17 @@ object AdbServerProxy {
         } finally {
 <span class="pc bfc" id="L86" title="All 2 branches covered.">            runCatching { server?.close() }</span>
 <span class="pc" id="L87">            synchronized(this) {</span>
-<span class="pc bpc" id="L88" title="4 of 6 branches missed.">                if (generation == run) {</span>
+<span class="pc bpc" id="L88" title="3 of 6 branches missed.">                if (generation == run) {</span>
 <span class="pc" id="L89">                    starting = false</span>
 <span class="pc" id="L90">                    serverSocket = null</span>
 <span class="pc" id="L91">                    clients.forEach { runCatching { it.close() } }</span>
                 }
 <span class="pc" id="L93">            }</span>
-<span class="nc" id="L94">        }</span>
+<span class="fc" id="L94">        }</span>
 <span class="fc" id="L95">    }</span>
 
     @Synchronized
-<span class="pc bpc" id="L98" title="3 of 6 branches missed.">    private fun active(run: Long) = generation == run &amp;&amp; (starting || serverSocket != null)</span>
+<span class="pc bpc" id="L98" title="2 of 6 branches missed.">    private fun active(run: Long) = generation == run &amp;&amp; (starting || serverSocket != null)</span>
 
     @Synchronized
     private fun stopGeneration(run: Long) {

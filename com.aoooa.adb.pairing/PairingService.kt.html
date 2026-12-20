@@ -34,11 +34,11 @@ import com.aoooa.adb.ui.i18n.I18n
         const val NOTIFICATION_ID = 10086
 
         @Volatile
-<span class="nc" id="L37">        var discoveredHost: String = &quot;127.0.0.1&quot;</span>
+<span class="fc" id="L37">        var discoveredHost: String = &quot;127.0.0.1&quot;</span>
             private set
 
         @Volatile
-<span class="nc" id="L41">        var discoveredPort: Int = 0</span>
+<span class="fc" id="L41">        var discoveredPort: Int = 0</span>
             private set
 
         @Volatile
@@ -64,9 +64,9 @@ import com.aoooa.adb.ui.i18n.I18n
 <span class="nc" id="L64">        }</span>
 
         fun updateNotificationError(context: Context, errorMsg: String) {
-<span class="nc bnc" id="L67" title="All 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
-<span class="nc bnc" id="L68" title="All 2 branches missed.">            nm?.notify(NOTIFICATION_ID, buildErrorNotification(context, errorMsg))</span>
-<span class="nc" id="L69">        }</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">            nm?.notify(NOTIFICATION_ID, buildErrorNotification(context, errorMsg))</span>
+<span class="fc" id="L69">        }</span>
 
         fun updateNotificationProgress(context: Context, progressMsg: String) {
 <span class="nc bnc" id="L72" title="All 2 branches missed.">            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager</span>
@@ -79,15 +79,15 @@ import com.aoooa.adb.ui.i18n.I18n
 <span class="nc" id="L79">        }</span>
 
         private fun buildErrorNotification(context: Context, msg: String): Notification {
-<span class="nc" id="L82">            createChannelIfNeeded(context)</span>
-<span class="nc bnc" id="L83" title="All 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
-<span class="nc" id="L84">            return NotificationCompat.Builder(context, CHANNEL_ID)</span>
-<span class="nc" id="L85">                .setSmallIcon(R.drawable.ic_stat_notify)</span>
-<span class="nc" id="L86">                .setContentTitle(s.notifErrorTitle)</span>
-<span class="nc" id="L87">                .setContentText(msg)</span>
-<span class="nc" id="L88">                .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
-<span class="nc" id="L89">                .setAutoCancel(true)</span>
-<span class="nc" id="L90">                .build()</span>
+<span class="fc" id="L82">            createChannelIfNeeded(context)</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">            val s = if (Prefs.lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
+<span class="fc" id="L84">            return NotificationCompat.Builder(context, CHANNEL_ID)</span>
+<span class="fc" id="L85">                .setSmallIcon(R.drawable.ic_stat_notify)</span>
+<span class="fc" id="L86">                .setContentTitle(s.notifErrorTitle)</span>
+<span class="fc" id="L87">                .setContentText(msg)</span>
+<span class="fc" id="L88">                .setPriority(NotificationCompat.PRIORITY_HIGH)</span>
+<span class="fc" id="L89">                .setAutoCancel(true)</span>
+<span class="fc" id="L90">                .build()</span>
         }
 
         private fun buildProgressNotification(context: Context, msg: String): Notification {
@@ -116,19 +116,19 @@ import com.aoooa.adb.ui.i18n.I18n
         }
 
         fun createChannelIfNeeded(context: Context) {
-<span class="nc bnc" id="L119" title="All 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
-<span class="nc" id="L120">                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager</span>
-<span class="nc" id="L121">                val channel = NotificationChannel(</span>
-<span class="nc" id="L122">                    CHANNEL_ID,</span>
-<span class="nc" id="L123">                    I18n.current.pairServiceTitle,</span>
-<span class="nc" id="L124">                    NotificationManager.IMPORTANCE_HIGH</span>
-<span class="nc" id="L125">                ).apply {</span>
-<span class="nc" id="L126">                    description = I18n.current.pairServiceDesc</span>
-<span class="nc" id="L127">                    setShowBadge(false)</span>
-<span class="nc" id="L128">                }</span>
-<span class="nc" id="L129">                nm.createNotificationChannel(channel)</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
+<span class="fc" id="L120">                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager</span>
+<span class="fc" id="L121">                val channel = NotificationChannel(</span>
+<span class="fc" id="L122">                    CHANNEL_ID,</span>
+<span class="fc" id="L123">                    I18n.current.pairServiceTitle,</span>
+<span class="fc" id="L124">                    NotificationManager.IMPORTANCE_HIGH</span>
+<span class="fc" id="L125">                ).apply {</span>
+<span class="fc" id="L126">                    description = I18n.current.pairServiceDesc</span>
+<span class="fc" id="L127">                    setShowBadge(false)</span>
+<span class="fc" id="L128">                }</span>
+<span class="fc" id="L129">                nm.createNotificationChannel(channel)</span>
             }
-<span class="nc" id="L131">        }</span>
+<span class="fc" id="L131">        }</span>
     }
 
     private var nsdManager: NsdManager? = null

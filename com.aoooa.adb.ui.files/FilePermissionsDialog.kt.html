@@ -30,17 +30,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-<span class="pc" id="L33">private data class PermissionNotice(val text: String, val closeEditor: Boolean = false)</span>
+<span class="fc" id="L33">private data class PermissionNotice(</span>
+<span class="fc" id="L34">    val text: String,</span>
+<span class="fc" id="L35">    val closeEditor: Boolean = false,</span>
+<span class="fc" id="L36">    val resetElevation: Boolean = false</span>
+<span class="fc" id="L37">)</span>
 
 @Composable
-<span class="nc" id="L36">internal fun FilePermissionsDialog(s: Strings, entry: RemoteEntry, files: RemoteFiles, onClose: () -&gt; Unit) {</span>
-<span class="nc" id="L37">    key(entry, files) {</span>
-<span class="nc" id="L38">        FilePermissionsDialog(</span>
-<span class="nc" id="L39">            s = s,</span>
-<span class="nc bnc" id="L40" title="All 9 branches missed.">            load = { su -&gt; withContext(Dispatchers.IO) { files.permissions(entry, su) } },</span>
-<span class="nc bnc" id="L41" title="All 7 branches missed.">            loadCandidates = { field, identity, su -&gt; withContext(Dispatchers.IO) { files.permissionCandidates(field, identity, su) } },</span>
-<span class="nc bnc" id="L42" title="All 9 branches missed.">            save = { snapshot, field, value, su -&gt; withContext(Dispatchers.IO) { files.changePermission(entry, snapshot, field, value, su) } },</span>
-<span class="nc" id="L43">            onClose = onClose</span>
+<span class="nc" id="L40">internal fun FilePermissionsDialog(s: Strings, entry: RemoteEntry, files: RemoteFiles, onClose: () -&gt; Unit) {</span>
+<span class="nc" id="L41">    key(entry, files) {</span>
+<span class="nc" id="L42">        FilePermissionsDialog(</span>
+<span class="nc" id="L43">            s = s,</span>
+<span class="nc bnc" id="L44" title="All 9 branches missed.">            load = { su -&gt; withContext(Dispatchers.IO) { files.permissions(entry, su) } },</span>
+<span class="nc bnc" id="L45" title="All 7 branches missed.">            loadCandidates = { field, identity, su -&gt; withContext(Dispatchers.IO) { files.permissionCandidates(field, identity, su) } },</span>
+<span class="nc bnc" id="L46" title="All 9 branches missed.">            save = { snapshot, field, value, su -&gt; withContext(Dispatchers.IO) { files.changePermission(entry, snapshot, field, value, su) } },</span>
+<span class="nc" id="L47">            onClose = onClose</span>
         )
     }
 }
@@ -52,217 +56,229 @@ internal fun FilePermissionsDialog(
     loadCandidates: suspend (FilePermissionKind, FileIdentity, Boolean) -&gt; List&lt;FileIdentity&gt;,
     save: suspend (FilePermissions, FilePermissionKind, Long, Boolean) -&gt; com.aoooa.adb.files.FilePermissionChange,
     onClose: () -&gt; Unit
-<span class="fc" id="L55">) {</span>
-<span class="fc" id="L56">    val labels = s.filePermissions</span>
-<span class="fc" id="L57">    val scope = rememberCoroutineScope()</span>
-<span class="fc" id="L58">    var current by remember { mutableStateOf&lt;FilePermissions?&gt;(null) }</span>
-<span class="fc" id="L59">    var kind by remember { mutableStateOf&lt;FilePermissionKind?&gt;(null) }</span>
-<span class="fc" id="L60">    var candidates by remember { mutableStateOf&lt;List&lt;FileIdentity&gt;?&gt;(null) }</span>
-<span class="fc" id="L61">    var selection by remember { mutableStateOf&lt;Long?&gt;(null) }</span>
-<span class="fc" id="L62">    var mode by remember { mutableIntStateOf(0) }</span>
-<span class="fc" id="L63">    var saving by remember { mutableStateOf(false) }</span>
-<span class="fc" id="L64">    var su by remember { mutableStateOf(false) }</span>
-<span class="fc" id="L65">    var notice by remember { mutableStateOf&lt;PermissionNotice?&gt;(null) }</span>
+<span class="fc" id="L59">) {</span>
+<span class="fc" id="L60">    val labels = s.filePermissions</span>
+<span class="fc" id="L61">    val scope = rememberCoroutineScope()</span>
+<span class="fc" id="L62">    var current by remember { mutableStateOf&lt;FilePermissions?&gt;(null) }</span>
+<span class="fc" id="L63">    var kind by remember { mutableStateOf&lt;FilePermissionKind?&gt;(null) }</span>
+<span class="fc" id="L64">    var candidates by remember { mutableStateOf&lt;List&lt;FileIdentity&gt;?&gt;(null) }</span>
+<span class="fc" id="L65">    var selection by remember { mutableStateOf&lt;Long?&gt;(null) }</span>
+<span class="fc" id="L66">    var mode by remember { mutableIntStateOf(0) }</span>
+<span class="fc" id="L67">    var saving by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L68">    var su by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L69">    var notice by remember { mutableStateOf&lt;PermissionNotice?&gt;(null) }</span>
 
-<span class="fc" id="L67">    LaunchedEffect(su) {</span>
-<span class="fc" id="L68">        current = null</span>
-<span class="fc" id="L69">        notice = null</span>
-<span class="fc" id="L70">        try {</span>
-<span class="fc" id="L71">            val snapshot = load(su)</span>
-<span class="pc bpc" id="L72" title="1 of 2 branches missed.">            if (snapshot.flags.startsWith('-')) current = snapshot</span>
-<span class="nc" id="L73">            else notice = PermissionNotice(labels.unavailable, closeEditor = true)</span>
-<span class="nc" id="L74">        } catch (e: CancellationException) {</span>
-<span class="nc" id="L75">            throw e</span>
-<span class="fc" id="L76">        } catch (e: Exception) {</span>
-<span class="pc bpc" id="L77" title="7 of 8 branches missed.">            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable, closeEditor = true)</span>
+<span class="fc" id="L71">    LaunchedEffect(su) {</span>
+<span class="fc" id="L72">        current = null</span>
+<span class="fc" id="L73">        notice = null</span>
+<span class="fc" id="L74">        try {</span>
+<span class="fc" id="L75">            val snapshot = load(su)</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">            if (snapshot.flags.startsWith('-')) current = snapshot</span>
+<span class="nc" id="L77">            else notice = PermissionNotice(labels.unavailable, closeEditor = true)</span>
+<span class="nc" id="L78">        } catch (e: CancellationException) {</span>
+<span class="nc" id="L79">            throw e</span>
+<span class="fc" id="L80">        } catch (e: Exception) {</span>
+<span class="fc bfc" id="L81" title="All 4 branches covered.">            notice = PermissionNotice(</span>
+<span class="pc bpc" id="L82" title="7 of 8 branches missed.">                e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable,</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">                closeEditor = !su,</span>
+<span class="fc" id="L84">                resetElevation = su</span>
+            )
         }
-<span class="fc" id="L79">    }</span>
+<span class="fc" id="L87">    }</span>
 
-<span class="fc" id="L81">    LaunchedEffect(kind, su) {</span>
-<span class="fc bfc" id="L82" title="All 2 branches covered.">        val field = kind ?: return@LaunchedEffect</span>
-<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        val snapshot = current ?: return@LaunchedEffect</span>
-<span class="fc bfc" id="L84" title="All 2 branches covered.">        if (field == FilePermissionKind.MODE) return@LaunchedEffect</span>
-<span class="pc bpc" id="L85" title="1 of 2 branches missed.">        val identity = if (field == FilePermissionKind.OWNER) snapshot.owner else snapshot.group</span>
-<span class="fc" id="L86">        try {</span>
-<span class="fc" id="L87">            candidates = loadCandidates(field, identity, su)</span>
-<span class="nc" id="L88">        } catch (e: CancellationException) {</span>
-<span class="nc" id="L89">            throw e</span>
-<span class="nc" id="L90">        } catch (e: Exception) {</span>
-<span class="nc" id="L91">            kind = null</span>
-<span class="nc bnc" id="L92" title="All 8 branches missed.">            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable)</span>
+<span class="fc" id="L89">    LaunchedEffect(kind, su) {</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        val field = kind ?: return@LaunchedEffect</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        val snapshot = current ?: return@LaunchedEffect</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (field == FilePermissionKind.MODE) return@LaunchedEffect</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        val identity = if (field == FilePermissionKind.OWNER) snapshot.owner else snapshot.group</span>
+<span class="fc" id="L94">        try {</span>
+<span class="fc" id="L95">            candidates = loadCandidates(field, identity, su)</span>
+<span class="nc" id="L96">        } catch (e: CancellationException) {</span>
+<span class="nc" id="L97">            throw e</span>
+<span class="fc" id="L98">        } catch (e: Exception) {</span>
+<span class="fc" id="L99">            kind = null</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">            notice = PermissionNotice(</span>
+<span class="pc bpc" id="L101" title="7 of 8 branches missed.">                e.message?.takeIf { it.isNotBlank() } ?: labels.unavailable,</span>
+<span class="fc" id="L102">                resetElevation = su</span>
+            )
         }
-<span class="fc" id="L94">    }</span>
-
-    fun open(field: FilePermissionKind, snapshot: FilePermissions) {
-<span class="fc" id="L97">        candidates = null</span>
-<span class="pc bpc" id="L98" title="1 of 3 branches missed.">        selection = when (field) {</span>
-<span class="fc" id="L99">            FilePermissionKind.OWNER -&gt; snapshot.owner.id</span>
-<span class="nc" id="L100">            FilePermissionKind.GROUP -&gt; snapshot.group.id</span>
-<span class="fc" id="L101">            FilePermissionKind.MODE -&gt; null</span>
-        }
-<span class="fc" id="L103">        mode = snapshot.mode and 0x1FF</span>
-<span class="fc" id="L104">        kind = field</span>
 <span class="fc" id="L105">    }</span>
 
-<span class="fc" id="L107">    val message = notice</span>
-<span class="fc bfc" id="L108" title="All 2 branches covered.">    if (message != null) {</span>
-<span class="pc bpc" id="L109" title="2 of 4 branches missed.">        val dismiss = { if (message.closeEditor) onClose() else notice = null }</span>
-<span class="fc" id="L110">        AlertDialog(</span>
-<span class="fc" id="L111">            onDismissRequest = dismiss,</span>
-<span class="fc" id="L112">            title = { Text(labels.permissions) },</span>
-<span class="fc" id="L113">            text = { Text(message.text, Modifier.verticalScroll(rememberScrollState())) },</span>
-<span class="fc" id="L114">            confirmButton = { TextButton(onClick = dismiss) { Text(s.close) } }</span>
+    fun open(field: FilePermissionKind, snapshot: FilePermissions) {
+<span class="fc" id="L108">        candidates = null</span>
+<span class="pc bpc" id="L109" title="1 of 3 branches missed.">        selection = when (field) {</span>
+<span class="fc" id="L110">            FilePermissionKind.OWNER -&gt; snapshot.owner.id</span>
+<span class="nc" id="L111">            FilePermissionKind.GROUP -&gt; snapshot.group.id</span>
+<span class="fc" id="L112">            FilePermissionKind.MODE -&gt; null</span>
+        }
+<span class="fc" id="L114">        mode = snapshot.mode and 0x1FF</span>
+<span class="fc" id="L115">        kind = field</span>
+<span class="fc" id="L116">    }</span>
+
+<span class="fc" id="L118">    val message = notice</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">    if (message != null) {</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        val dismiss = {</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            if (message.closeEditor) onClose() else {</span>
+<span class="fc" id="L122">                notice = null</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">                if (message.resetElevation) su = false</span>
+            }
+<span class="fc" id="L125">        }</span>
+<span class="fc" id="L126">        AlertDialog(</span>
+<span class="fc" id="L127">            onDismissRequest = dismiss,</span>
+<span class="fc" id="L128">            title = { Text(labels.permissions) },</span>
+<span class="fc" id="L129">            text = { Text(message.text, Modifier.verticalScroll(rememberScrollState())) },</span>
+<span class="fc" id="L130">            confirmButton = { TextButton(onClick = dismiss) { Text(s.close) } }</span>
         )
-<span class="fc" id="L116">        return</span>
+<span class="fc" id="L132">        return</span>
     }
 
-<span class="fc" id="L119">    val field = kind</span>
-<span class="fc" id="L120">    val snapshot = current</span>
-<span class="pc bpc" id="L121" title="1 of 4 branches missed.">    if (field == null || snapshot == null) {</span>
-<span class="fc" id="L122">        AlertDialog(</span>
-<span class="fc" id="L123">            onDismissRequest = onClose,</span>
-<span class="fc" id="L124">            title = { Text(labels.permissions) },</span>
-<span class="fc" id="L125">            text = {</span>
-<span class="fc" id="L126">                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
-<span class="fc bfc" id="L127" title="All 2 branches covered.">                    if (snapshot == null) {</span>
-<span class="fc" id="L128">                        Text(labels.loading)</span>
-<span class="fc" id="L129">                    } else {</span>
-<span class="fc" id="L130">                        TextButton(onClick = { open(FilePermissionKind.OWNER, snapshot) }) {</span>
-<span class="fc" id="L131">                            Text(labels.field(labels.changeOwner, snapshot.owner.label))</span>
+<span class="fc" id="L135">    val field = kind</span>
+<span class="fc" id="L136">    val snapshot = current</span>
+<span class="pc bpc" id="L137" title="1 of 4 branches missed.">    if (field == null || snapshot == null) {</span>
+<span class="fc" id="L138">        AlertDialog(</span>
+<span class="fc" id="L139">            onDismissRequest = onClose,</span>
+<span class="fc" id="L140">            title = { Text(labels.permissions) },</span>
+<span class="fc" id="L141">            text = {</span>
+<span class="fc" id="L142">                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">                    if (snapshot == null) {</span>
+<span class="fc" id="L144">                        Text(labels.loading)</span>
+<span class="fc" id="L145">                    } else {</span>
+<span class="fc" id="L146">                        TextButton(onClick = { open(FilePermissionKind.OWNER, snapshot) }) {</span>
+<span class="fc" id="L147">                            Text(labels.field(labels.changeOwner, snapshot.owner.label))</span>
                         }
-<span class="pc" id="L133">                        TextButton(onClick = { open(FilePermissionKind.GROUP, snapshot) }) {</span>
-<span class="fc" id="L134">                            Text(labels.field(labels.changeGroup, snapshot.group.label))</span>
+<span class="pc" id="L149">                        TextButton(onClick = { open(FilePermissionKind.GROUP, snapshot) }) {</span>
+<span class="fc" id="L150">                            Text(labels.field(labels.changeGroup, snapshot.group.label))</span>
                         }
-<span class="fc" id="L136">                        TextButton(onClick = { open(FilePermissionKind.MODE, snapshot) }) {</span>
-<span class="fc" id="L137">                            Text(labels.field(labels.permissions, snapshot.label))</span>
+<span class="fc" id="L152">                        TextButton(onClick = { open(FilePermissionKind.MODE, snapshot) }) {</span>
+<span class="fc" id="L153">                            Text(labels.field(labels.permissions, snapshot.label))</span>
                         }
                     }
-<span class="fc" id="L140">                    Row(</span>
-<span class="fc" id="L141">                        verticalAlignment = Alignment.CenterVertically,</span>
-<span class="fc" id="L142">                        modifier = Modifier</span>
-<span class="fc" id="L143">                            .fillMaxWidth()</span>
-<span class="pc bpc" id="L144" title="1 of 2 branches missed.">                            .clickable { su = !su }</span>
+<span class="fc" id="L156">                    Row(</span>
+<span class="fc" id="L157">                        verticalAlignment = Alignment.CenterVertically,</span>
+<span class="fc" id="L158">                        modifier = Modifier</span>
+<span class="fc" id="L159">                            .fillMaxWidth()</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">                            .clickable { su = !su }</span>
                     ) {
-<span class="pc" id="L146">                        Checkbox(checked = su, onCheckedChange = { su = it })</span>
-<span class="fc" id="L147">                        Text(labels.elevate)</span>
-<span class="fc" id="L148">                    }</span>
-<span class="fc" id="L149">                }</span>
+<span class="pc" id="L162">                        Checkbox(checked = su, onCheckedChange = { su = it })</span>
+<span class="fc" id="L163">                        Text(labels.elevate)</span>
+<span class="fc" id="L164">                    }</span>
+<span class="fc" id="L165">                }</span>
             },
-<span class="fc" id="L151">            confirmButton = { TextButton(onClick = onClose) { Text(s.close) } }</span>
+<span class="fc" id="L167">            confirmButton = { TextButton(onClick = onClose) { Text(s.close) } }</span>
         )
-<span class="fc" id="L153">        return</span>
+<span class="fc" id="L169">        return</span>
     }
 
-<span class="pc bpc" id="L156" title="1 of 3 branches missed.">    val title = when (field) {</span>
-<span class="fc" id="L157">        FilePermissionKind.OWNER -&gt; labels.changeOwner</span>
-<span class="nc" id="L158">        FilePermissionKind.GROUP -&gt; labels.changeGroup</span>
-<span class="fc" id="L159">        FilePermissionKind.MODE -&gt; labels.permissions</span>
+<span class="pc bpc" id="L172" title="1 of 3 branches missed.">    val title = when (field) {</span>
+<span class="fc" id="L173">        FilePermissionKind.OWNER -&gt; labels.changeOwner</span>
+<span class="nc" id="L174">        FilePermissionKind.GROUP -&gt; labels.changeGroup</span>
+<span class="fc" id="L175">        FilePermissionKind.MODE -&gt; labels.permissions</span>
     }
-<span class="fc bfc" id="L161" title="All 6 branches covered.">    val value = if (field == FilePermissionKind.MODE) mode.toLong() else selection?.takeIf { id -&gt;</span>
-<span class="pc bpc" id="L162" title="1 of 6 branches missed.">        candidates?.any { it.id == id } == true</span>
+<span class="fc bfc" id="L177" title="All 6 branches covered.">    val value = if (field == FilePermissionKind.MODE) mode.toLong() else selection?.takeIf { id -&gt;</span>
+<span class="pc bpc" id="L178" title="1 of 6 branches missed.">        candidates?.any { it.id == id } == true</span>
     }
-<span class="fc" id="L164">    key(field) {</span>
-<span class="fc" id="L165">        AlertDialog(</span>
-<span class="pc bnc" id="L166" title="All 2 branches missed.">            onDismissRequest = { if (!saving) kind = null },</span>
-<span class="fc" id="L167">            title = { Text(title) },</span>
-<span class="fc" id="L168">            text = {</span>
-<span class="fc" id="L169">                when (field) {</span>
-<span class="pc bpc" id="L170" title="1 of 4 branches missed.">                    FilePermissionKind.MODE -&gt; PermissionGrid(labels, mode, enabled = !saving) { mode = it }</span>
-<span class="fc" id="L171">                    else -&gt; {</span>
-<span class="fc" id="L172">                        val options = candidates</span>
-<span class="pc bpc" id="L173" title="1 of 2 branches missed.">                        if (options == null) Text(labels.loading)</span>
-<span class="pc bpc" id="L174" title="1 of 2 branches missed.">                        else IdentityList(options, selection, enabled = !saving) { id -&gt;</span>
-<span class="pc bpc" id="L175" title="1 of 4 branches missed.">                            selection = if (selection == id) null else id</span>
-<span class="fc" id="L176">                        }</span>
+<span class="fc" id="L180">    key(field) {</span>
+<span class="fc" id="L181">        AlertDialog(</span>
+<span class="pc bnc" id="L182" title="All 2 branches missed.">            onDismissRequest = { if (!saving) kind = null },</span>
+<span class="fc" id="L183">            title = { Text(title) },</span>
+<span class="fc" id="L184">            text = {</span>
+<span class="fc" id="L185">                when (field) {</span>
+<span class="pc bpc" id="L186" title="1 of 4 branches missed.">                    FilePermissionKind.MODE -&gt; PermissionGrid(labels, mode, enabled = !saving) { mode = it }</span>
+<span class="fc" id="L187">                    else -&gt; {</span>
+<span class="fc" id="L188">                        val options = candidates</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                        if (options == null) Text(labels.loading)</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">                        else IdentityList(options, selection, enabled = !saving) { id -&gt;</span>
+<span class="pc bpc" id="L191" title="1 of 4 branches missed.">                            selection = if (selection == id) null else id</span>
+<span class="fc" id="L192">                        }</span>
                     }
                 }
             },
-<span class="fc" id="L180">            confirmButton = {</span>
-<span class="pc bpc" id="L181" title="2 of 6 branches missed.">                Button(enabled = !saving &amp;&amp; value != null, onClick = {</span>
-<span class="pc bpc" id="L182" title="1 of 2 branches missed.">                    val requested = value ?: return@Button</span>
-<span class="pc bpc" id="L183" title="1 of 2 branches missed.">                    if (saving) return@Button</span>
-<span class="fc" id="L184">                    saving = true</span>
-<span class="fc" id="L185">                    scope.launch {</span>
-<span class="fc" id="L186">                        try {</span>
-<span class="fc" id="L187">                            val result = save(snapshot, field, requested, su)</span>
-<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                            result.observed?.let { current = it }</span>
-<span class="fc" id="L189">                            notice = PermissionNotice(</span>
-<span class="pc bpc" id="L190" title="2 of 4 branches missed.">                                when (result.outcome) {</span>
-<span class="nc" id="L191">                                    FilePermissionOutcome.UNCHANGED -&gt; labels.unchanged</span>
-<span class="fc" id="L192">                                    FilePermissionOutcome.VERIFIED -&gt; labels.verified</span>
-<span class="pc bpc" id="L193" title="1 of 2 branches missed.">                                    FilePermissionOutcome.FAILED -&gt; result.rawError ?: labels.failed</span>
-<span class="nc" id="L194">                                    FilePermissionOutcome.UNVERIFIED -&gt; labels.unverified</span>
+<span class="fc" id="L196">            confirmButton = {</span>
+<span class="pc bpc" id="L197" title="2 of 6 branches missed.">                Button(enabled = !saving &amp;&amp; value != null, onClick = {</span>
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">                    val requested = value ?: return@Button</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">                    if (saving) return@Button</span>
+<span class="fc" id="L200">                    saving = true</span>
+<span class="fc" id="L201">                    scope.launch {</span>
+<span class="fc" id="L202">                        try {</span>
+<span class="fc" id="L203">                            val result = save(snapshot, field, requested, su)</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">                            result.observed?.let { current = it }</span>
+<span class="fc" id="L205">                            notice = PermissionNotice(</span>
+<span class="pc bpc" id="L206" title="2 of 4 branches missed.">                                when (result.outcome) {</span>
+<span class="nc" id="L207">                                    FilePermissionOutcome.UNCHANGED -&gt; labels.unchanged</span>
+<span class="fc" id="L208">                                    FilePermissionOutcome.VERIFIED -&gt; labels.verified</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">                                    FilePermissionOutcome.FAILED -&gt; result.rawError ?: labels.failed</span>
+<span class="nc" id="L210">                                    FilePermissionOutcome.UNVERIFIED -&gt; labels.unverified</span>
                                 },
-<span class="pc bpc" id="L196" title="1 of 2 branches missed.">                                closeEditor = result.observed == null</span>
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">                                closeEditor = result.observed == null</span>
                             )
-<span class="nc" id="L198">                        } catch (e: CancellationException) {</span>
-<span class="nc" id="L199">                            throw e</span>
-<span class="nc" id="L200">                        } catch (e: Exception) {</span>
-<span class="nc bnc" id="L201" title="All 8 branches missed.">                            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unverified, closeEditor = true)</span>
+<span class="nc" id="L214">                        } catch (e: CancellationException) {</span>
+<span class="nc" id="L215">                            throw e</span>
+<span class="nc" id="L216">                        } catch (e: Exception) {</span>
+<span class="nc bnc" id="L217" title="All 8 branches missed.">                            notice = PermissionNotice(e.message?.takeIf { it.isNotBlank() } ?: labels.unverified, closeEditor = true)</span>
                         } finally {
-<span class="fc" id="L203">                            saving = false</span>
-<span class="fc" id="L204">                            kind = null</span>
+<span class="fc" id="L219">                            saving = false</span>
+<span class="fc" id="L220">                            kind = null</span>
                         }
-<span class="fc" id="L206">                    }</span>
-<span class="fc" id="L207">                }) { Text(s.confirm) }</span>
+<span class="fc" id="L222">                    }</span>
+<span class="fc" id="L223">                }) { Text(s.confirm) }</span>
             },
-<span class="pc bpc" id="L209" title="1 of 2 branches missed.">            dismissButton = { OutlinedButton(enabled = !saving, onClick = { kind = null }) { Text(s.cancel) } }</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">            dismissButton = { OutlinedButton(enabled = !saving, onClick = { kind = null }) { Text(s.cancel) } }</span>
         )
     }
-<span class="fc" id="L212">}</span>
+<span class="fc" id="L228">}</span>
 
 @Composable
-<span class="fc" id="L215">private fun IdentityList(options: List&lt;FileIdentity&gt;, selected: Long?, enabled: Boolean, onSelect: (Long) -&gt; Unit) {</span>
-<span class="pc bpc" id="L216" title="2 of 6 branches missed.">    LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {</span>
-<span class="fc" id="L217">        items(options, key = { it.id }) { item -&gt;</span>
-<span class="fc" id="L218">            val checked = item.id == selected</span>
-<span class="fc" id="L219">            Surface(</span>
-<span class="fc" id="L220">                shape = RoundedCornerShape(8.dp),</span>
-<span class="fc" id="L221">                color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)</span>
-<span class="fc" id="L222">                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)</span>
-<span class="fc" id="L223">            ) {</span>
-<span class="fc" id="L224">                Row(</span>
-<span class="fc" id="L225">                    Modifier.fillMaxWidth()</span>
-<span class="fc" id="L226">                        .selectable(selected = checked, enabled = enabled, role = Role.RadioButton) { onSelect(item.id) }</span>
-<span class="fc" id="L227">                        .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),</span>
-<span class="fc" id="L228">                    verticalAlignment = Alignment.CenterVertically</span>
+<span class="fc" id="L231">private fun IdentityList(options: List&lt;FileIdentity&gt;, selected: Long?, enabled: Boolean, onSelect: (Long) -&gt; Unit) {</span>
+<span class="pc bpc" id="L232" title="2 of 6 branches missed.">    LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="fc" id="L233">        items(options, key = { it.id }) { item -&gt;</span>
+<span class="fc" id="L234">            val checked = item.id == selected</span>
+<span class="fc" id="L235">            Surface(</span>
+<span class="fc" id="L236">                shape = RoundedCornerShape(8.dp),</span>
+<span class="fc" id="L237">                color = if (checked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)</span>
+<span class="fc" id="L238">                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)</span>
+<span class="fc" id="L239">            ) {</span>
+<span class="fc" id="L240">                Row(</span>
+<span class="fc" id="L241">                    Modifier.fillMaxWidth()</span>
+<span class="fc" id="L242">                        .selectable(selected = checked, enabled = enabled, role = Role.RadioButton) { onSelect(item.id) }</span>
+<span class="fc" id="L243">                        .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="fc" id="L244">                    verticalAlignment = Alignment.CenterVertically</span>
                 ) {
-<span class="fc" id="L230">                    Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)</span>
-<span class="fc" id="L231">                    Spacer(Modifier.width(8.dp))</span>
-<span class="fc" id="L232">                    Text(item.label, Modifier.weight(1f))</span>
-<span class="fc" id="L233">                }</span>
+<span class="fc" id="L246">                    Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)</span>
+<span class="fc" id="L247">                    Spacer(Modifier.width(8.dp))</span>
+<span class="fc" id="L248">                    Text(item.label, Modifier.weight(1f))</span>
+<span class="fc" id="L249">                }</span>
             }
-<span class="fc" id="L235">        }</span>
-<span class="fc" id="L236">    }</span>
+<span class="fc" id="L251">        }</span>
+<span class="fc" id="L252">    }</span>
 }
 
 @Composable
-<span class="fc" id="L240">private fun PermissionGrid(labels: FilePermissionStrings, mode: Int, enabled: Boolean, onChange: (Int) -&gt; Unit) {</span>
-<span class="fc" id="L241">    val columns = listOf(labels.read, labels.write, labels.execute)</span>
-<span class="fc" id="L242">    val rows = listOf(labels.owner, labels.group, labels.others)</span>
-<span class="fc" id="L243">    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
-<span class="fc" id="L244">        Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="fc" id="L245">            Spacer(Modifier.weight(1.3f))</span>
-<span class="fc" id="L246">            columns.forEach { label -&gt;</span>
-<span class="fc" id="L247">                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(label) }</span>
-<span class="fc" id="L248">            }</span>
-<span class="fc" id="L249">        }</span>
-<span class="fc" id="L250">        rows.forEachIndexed { row, label -&gt;</span>
-<span class="fc" id="L251">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="fc" id="L252">                Text(label, Modifier.weight(1.3f))</span>
-<span class="fc" id="L253">                columns.forEachIndexed { column, action -&gt;</span>
-<span class="fc" id="L254">                    val bit = 1 shl (8 - row * 3 - column)</span>
-<span class="fc" id="L255">                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {</span>
-<span class="fc" id="L256">                        Checkbox(</span>
-<span class="fc bfc" id="L257" title="All 2 branches covered.">                            checked = mode and bit != 0,</span>
-<span class="pc bpc" id="L258" title="2 of 4 branches missed.">                            onCheckedChange = { onChange(mode xor bit) },</span>
-<span class="fc" id="L259">                            enabled = enabled,</span>
-<span class="fc bfc" id="L260" title="All 2 branches covered.">                            modifier = Modifier.semantics { contentDescription = labels.field(label, action) }</span>
-                        )
-<span class="fc" id="L262">                    }</span>
-<span class="fc" id="L263">                }</span>
+<span class="fc" id="L256">private fun PermissionGrid(labels: FilePermissionStrings, mode: Int, enabled: Boolean, onChange: (Int) -&gt; Unit) {</span>
+<span class="fc" id="L257">    val columns = listOf(labels.read, labels.write, labels.execute)</span>
+<span class="fc" id="L258">    val rows = listOf(labels.owner, labels.group, labels.others)</span>
+<span class="fc" id="L259">    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
+<span class="fc" id="L260">        Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L261">            Spacer(Modifier.weight(1.3f))</span>
+<span class="fc" id="L262">            columns.forEach { label -&gt;</span>
+<span class="fc" id="L263">                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(label) }</span>
 <span class="fc" id="L264">            }</span>
 <span class="fc" id="L265">        }</span>
-<span class="fc" id="L266">    }</span>
+<span class="fc" id="L266">        rows.forEachIndexed { row, label -&gt;</span>
+<span class="fc" id="L267">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L268">                Text(label, Modifier.weight(1.3f))</span>
+<span class="fc" id="L269">                columns.forEachIndexed { column, action -&gt;</span>
+<span class="fc" id="L270">                    val bit = 1 shl (8 - row * 3 - column)</span>
+<span class="fc" id="L271">                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {</span>
+<span class="fc" id="L272">                        Checkbox(</span>
+<span class="fc bfc" id="L273" title="All 2 branches covered.">                            checked = mode and bit != 0,</span>
+<span class="pc bpc" id="L274" title="2 of 4 branches missed.">                            onCheckedChange = { onChange(mode xor bit) },</span>
+<span class="fc" id="L275">                            enabled = enabled,</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">                            modifier = Modifier.semantics { contentDescription = labels.field(label, action) }</span>
+                        )
+<span class="fc" id="L278">                    }</span>
+<span class="fc" id="L279">                }</span>
+<span class="fc" id="L280">            }</span>
+<span class="fc" id="L281">        }</span>
+<span class="fc" id="L282">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

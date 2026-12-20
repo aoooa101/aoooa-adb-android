@@ -868,10 +868,10 @@ import java.util.concurrent.atomic.AtomicInteger
     }
 
     /** 等待 raw stream 收到首个 OKAY（拿到 remoteId） */
-<span class="nc" id="L871">    fun awaitRawStreamReady(localId: Int, timeoutMs: Long = 8000L): Boolean {</span>
+<span class="fc" id="L871">    fun awaitRawStreamReady(localId: Int, timeoutMs: Long = 8000L): Boolean {</span>
 <span class="fc" id="L872">        val deadline = System.currentTimeMillis() + timeoutMs</span>
 <span class="pc bpc" id="L873" title="1 of 2 branches missed.">        while (System.currentTimeMillis() &lt; deadline) {</span>
-<span class="pc bpc" id="L874" title="1 of 2 branches missed.">            val s = rawStreams[localId] ?: return false</span>
+<span class="fc bfc" id="L874" title="All 2 branches covered.">            val s = rawStreams[localId] ?: return false</span>
 <span class="pc bpc" id="L875" title="1 of 4 branches missed.">            if (s.active &amp;&amp; s.remoteId != 0) return true</span>
 <span class="fc" id="L876">            Thread.sleep(30)</span>
         }

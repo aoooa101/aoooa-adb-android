@@ -12,178 +12,178 @@ import java.util.concurrent.TimeUnit
 /** 目录项数据结构 (ADB Sync LIST) */
 <span class="nc" id="L13">internal class DirectoryLimitExceeded : java.io.IOException(&quot;目录过大 / Directory exceeds listing limit&quot;)</span>
 
-<span class="nc" id="L15">data class DeviceSyncEntry(</span>
-<span class="nc" id="L16">    val name: String,</span>
-<span class="nc" id="L17">    val mode: Int,</span>
-<span class="nc" id="L18">    val size: Long,</span>
-<span class="nc" id="L19">    val time: Long</span>
+<span class="fc" id="L15">data class DeviceSyncEntry(</span>
+<span class="fc" id="L16">    val name: String,</span>
+<span class="fc" id="L17">    val mode: Int,</span>
+<span class="fc" id="L18">    val size: Long,</span>
+<span class="fc" id="L19">    val time: Long</span>
 )
 
 /** 使用独立 ADB 流处理文件命令及 Sync v1 传输。 */
-<span class="nc" id="L23">class DeviceFileClient(private val connection: AdbConnection) {</span>
-<span class="nc" id="L24">    private class Pipe(private val connection: AdbConnection, service: String) : Closeable {</span>
-<span class="nc" id="L25">        private val queue = LinkedBlockingQueue&lt;ByteArray&gt;()</span>
+<span class="fc" id="L23">class DeviceFileClient(private val connection: AdbConnection) {</span>
+<span class="fc" id="L24">    private class Pipe(private val connection: AdbConnection, service: String) : Closeable {</span>
+<span class="fc" id="L25">        private val queue = LinkedBlockingQueue&lt;ByteArray&gt;()</span>
         @Volatile private var ended = false
-<span class="nc" id="L27">        private var current = ByteArray(0)</span>
+<span class="fc" id="L27">        private var current = ByteArray(0)</span>
         private var offset = 0
-<span class="nc" id="L29">        private val id = connection.openRawStream(service, { queue.offer(it) }, { ended = true })</span>
+<span class="fc" id="L29">        private val id = connection.openRawStream(service, { queue.offer(it) }, { ended = true })</span>
 
-<span class="nc" id="L31">        init {</span>
-<span class="nc bnc" id="L32" title="All 6 branches missed.">            if (id == 0 || (!connection.awaitRawStreamReady(id) &amp;&amp; !ended)) {</span>
+<span class="fc" id="L31">        init {</span>
+<span class="pc bpc" id="L32" title="2 of 6 branches missed.">            if (id == 0 || (!connection.awaitRawStreamReady(id) &amp;&amp; !ended)) {</span>
 <span class="nc" id="L33">                connection.closeRawStream(id)</span>
 <span class="nc" id="L34">                error(&quot;无法建立文件通道 / Cannot open file channel&quot;)</span>
             }
-<span class="nc" id="L36">        }</span>
+<span class="fc" id="L36">        }</span>
 
         fun send(bytes: ByteArray) {
             // 兼容 USB 经典 ADB 的 4096 字节最大负载。
-<span class="nc" id="L40">            var start = 0</span>
-<span class="nc bnc" id="L41" title="All 2 branches missed.">            while (start &lt; bytes.size) {</span>
-<span class="nc" id="L42">                val end = minOf(start + 4096, bytes.size)</span>
-<span class="nc bnc" id="L43" title="All 2 branches missed.">                check(connection.writeRawStreamAwait(id, bytes.copyOfRange(start, end))) {</span>
+<span class="fc" id="L40">            var start = 0</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">            while (start &lt; bytes.size) {</span>
+<span class="fc" id="L42">                val end = minOf(start + 4096, bytes.size)</span>
+<span class="pc bpc" id="L43" title="1 of 2 branches missed.">                check(connection.writeRawStreamAwait(id, bytes.copyOfRange(start, end))) {</span>
 <span class="nc" id="L44">                    &quot;文件发送超时或连接断开 / File channel disconnected&quot;</span>
                 }
-<span class="nc" id="L46">                start = end</span>
+<span class="fc" id="L46">                start = end</span>
             }
-<span class="nc" id="L48">        }</span>
+<span class="fc" id="L48">        }</span>
 
         fun readSome(): ByteArray? {
-<span class="nc" id="L51">            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)</span>
-<span class="nc bnc" id="L52" title="All 2 branches missed.">            while (System.nanoTime() &lt; deadline) {</span>
-<span class="nc" id="L53">                val next = queue.poll(100, TimeUnit.MILLISECONDS)</span>
-<span class="nc bnc" id="L54" title="All 2 branches missed.">                if (next != null) return next</span>
-<span class="nc bnc" id="L55" title="All 2 branches missed.">                if (ended) return queue.poll()</span>
+<span class="fc" id="L51">            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">            while (System.nanoTime() &lt; deadline) {</span>
+<span class="fc" id="L53">                val next = queue.poll(100, TimeUnit.MILLISECONDS)</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">                if (next != null) return next</span>
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">                if (ended) return queue.poll()</span>
             }
 <span class="nc" id="L57">            error(&quot;文件通道读取超时 / File read timeout&quot;)</span>
         }
 
         fun exact(count: Int): ByteArray {
-<span class="nc bnc" id="L61" title="All 6 branches missed.">            require(count in 0..65536)</span>
-<span class="nc" id="L62">            val result = ByteArray(count)</span>
-<span class="nc" id="L63">            var written = 0</span>
-<span class="nc bnc" id="L64" title="All 2 branches missed.">            while (written &lt; count) {</span>
-<span class="nc bnc" id="L65" title="All 2 branches missed.">                if (offset == current.size) {</span>
-<span class="nc bnc" id="L66" title="All 2 branches missed.">                    current = readSome() ?: error(&quot;文件传输提前结束 / Incomplete transfer&quot;)</span>
-<span class="nc" id="L67">                    offset = 0</span>
+<span class="pc bpc" id="L61" title="3 of 6 branches missed.">            require(count in 0..65536)</span>
+<span class="fc" id="L62">            val result = ByteArray(count)</span>
+<span class="fc" id="L63">            var written = 0</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">            while (written &lt; count) {</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">                if (offset == current.size) {</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">                    current = readSome() ?: error(&quot;文件传输提前结束 / Incomplete transfer&quot;)</span>
+<span class="fc" id="L67">                    offset = 0</span>
                 }
-<span class="nc" id="L69">                val n = minOf(count - written, current.size - offset)</span>
-<span class="nc" id="L70">                current.copyInto(result, written, offset, offset + n)</span>
-<span class="nc" id="L71">                offset += n</span>
-<span class="nc" id="L72">                written += n</span>
+<span class="fc" id="L69">                val n = minOf(count - written, current.size - offset)</span>
+<span class="fc" id="L70">                current.copyInto(result, written, offset, offset + n)</span>
+<span class="fc" id="L71">                offset += n</span>
+<span class="fc" id="L72">                written += n</span>
             }
-<span class="nc" id="L74">            return result</span>
+<span class="fc" id="L74">            return result</span>
         }
 
-<span class="nc" id="L77">        override fun close() = connection.closeRawStream(id)</span>
+<span class="fc" id="L77">        override fun close() = connection.closeRawStream(id)</span>
     }
 
     /** exec 服务不分配 PTY，保留 NUL 分隔符及原始 UTF-8 字节。 */
-<span class="nc" id="L81">    fun exec(command: String): String = Pipe(connection, &quot;exec:$command&quot;).use { pipe -&gt;</span>
-<span class="nc" id="L82">        val output = ByteArrayOutputStream()</span>
-<span class="nc" id="L83">        while (true) {</span>
-<span class="nc bnc" id="L84" title="All 2 branches missed.">            val bytes = pipe.readSome() ?: break</span>
-<span class="nc bnc" id="L85" title="All 4 branches missed.">            check(output.size() + bytes.size &lt;= 16 * 1024 * 1024) { &quot;目录内容过多 / Output too large&quot; }</span>
-<span class="nc" id="L86">            output.write(bytes)</span>
+<span class="pc" id="L81">    fun exec(command: String): String = Pipe(connection, &quot;exec:$command&quot;).use { pipe -&gt;</span>
+<span class="fc" id="L82">        val output = ByteArrayOutputStream()</span>
+<span class="fc" id="L83">        while (true) {</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            val bytes = pipe.readSome() ?: break</span>
+<span class="pc bpc" id="L85" title="2 of 4 branches missed.">            check(output.size() + bytes.size &lt;= 16 * 1024 * 1024) { &quot;目录内容过多 / Output too large&quot; }</span>
+<span class="fc" id="L86">            output.write(bytes)</span>
         }
-<span class="nc" id="L88">        String(output.toByteArray(), Charsets.UTF_8)</span>
-<span class="nc" id="L89">    }</span>
+<span class="fc" id="L88">        String(output.toByteArray(), Charsets.UTF_8)</span>
+<span class="fc" id="L89">    }</span>
 
     private fun request(id: String, path: String): ByteArray {
-<span class="nc" id="L92">        val data = path.toByteArray(Charsets.UTF_8)</span>
-<span class="nc bnc" id="L93" title="All 6 branches missed.">        require(data.size &lt;= 1024 &amp;&amp; '\u0000' !in path) { &quot;路径过长或无效 / Invalid path&quot; }</span>
-<span class="nc" id="L94">        return frame(id, data.size, data)</span>
+<span class="fc" id="L92">        val data = path.toByteArray(Charsets.UTF_8)</span>
+<span class="pc bpc" id="L93" title="3 of 6 branches missed.">        require(data.size &lt;= 1024 &amp;&amp; '\u0000' !in path) { &quot;路径过长或无效 / Invalid path&quot; }</span>
+<span class="fc" id="L94">        return frame(id, data.size, data)</span>
     }
 
-<span class="nc" id="L97">    private fun frame(id: String, value: Int, data: ByteArray = ByteArray(0)): ByteArray =</span>
-<span class="nc" id="L98">        ByteBuffer.allocate(8 + data.size).order(ByteOrder.LITTLE_ENDIAN)</span>
-<span class="nc" id="L99">            .put(id.toByteArray(Charsets.US_ASCII)).putInt(value).put(data).array()</span>
+<span class="fc" id="L97">    private fun frame(id: String, value: Int, data: ByteArray = ByteArray(0)): ByteArray =</span>
+<span class="fc" id="L98">        ByteBuffer.allocate(8 + data.size).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L99">            .put(id.toByteArray(Charsets.US_ASCII)).putInt(value).put(data).array()</span>
 
     private fun header(pipe: Pipe): Pair&lt;String, Int&gt; {
-<span class="nc" id="L102">        val bytes = pipe.exact(8)</span>
-<span class="nc" id="L103">        return String(bytes, 0, 4, Charsets.US_ASCII) to</span>
-<span class="nc" id="L104">            ByteBuffer.wrap(bytes, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int</span>
+<span class="fc" id="L102">        val bytes = pipe.exact(8)</span>
+<span class="fc" id="L103">        return String(bytes, 0, 4, Charsets.US_ASCII) to</span>
+<span class="fc" id="L104">            ByteBuffer.wrap(bytes, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int</span>
     }
 
     private fun failure(pipe: Pipe, length: Int): Nothing {
-<span class="nc bnc" id="L108" title="All 6 branches missed.">        check(length in 0..65536) { &quot;无效的 Sync 错误长度 / Invalid Sync error&quot; }</span>
-<span class="nc" id="L109">        error(String(pipe.exact(length), Charsets.UTF_8))</span>
+<span class="pc bpc" id="L108" title="3 of 6 branches missed.">        check(length in 0..65536) { &quot;无效的 Sync 错误长度 / Invalid Sync error&quot; }</span>
+<span class="fc" id="L109">        error(String(pipe.exact(length), Charsets.UTF_8))</span>
     }
 
     fun download(path: String, output: OutputStream, expectedSize: Long, progress: (Float) -&gt; Unit) {
-<span class="nc" id="L113">        Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
-<span class="nc" id="L114">            pipe.send(request(&quot;RECV&quot;, path))</span>
-<span class="nc" id="L115">            var received = 0L</span>
-<span class="nc" id="L116">            while (true) {</span>
-<span class="nc" id="L117">                val (id, length) = header(pipe)</span>
-<span class="nc bnc" id="L118" title="All 4 branches missed.">                when (id) {</span>
+<span class="fc" id="L113">        Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
+<span class="fc" id="L114">            pipe.send(request(&quot;RECV&quot;, path))</span>
+<span class="fc" id="L115">            var received = 0L</span>
+<span class="fc" id="L116">            while (true) {</span>
+<span class="fc" id="L117">                val (id, length) = header(pipe)</span>
+<span class="pc bpc" id="L118" title="2 of 4 branches missed.">                when (id) {</span>
                     &quot;DATA&quot; -&gt; {
-<span class="nc bnc" id="L120" title="All 6 branches missed.">                        check(length in 0..65536) { &quot;无效的 Sync 数据块 / Invalid Sync DATA&quot; }</span>
-<span class="nc" id="L121">                        output.write(pipe.exact(length))</span>
-<span class="nc" id="L122">                        received += length</span>
-<span class="nc bnc" id="L123" title="All 2 branches missed.">                        progress(if (expectedSize &gt; 0) (received.toFloat() / expectedSize).coerceIn(0f, 1f) else 0f)</span>
+<span class="pc bpc" id="L120" title="3 of 6 branches missed.">                        check(length in 0..65536) { &quot;无效的 Sync 数据块 / Invalid Sync DATA&quot; }</span>
+<span class="fc" id="L121">                        output.write(pipe.exact(length))</span>
+<span class="fc" id="L122">                        received += length</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">                        progress(if (expectedSize &gt; 0) (received.toFloat() / expectedSize).coerceIn(0f, 1f) else 0f)</span>
                     }
                     &quot;DONE&quot; -&gt; {
-<span class="nc" id="L126">                        output.flush()</span>
-<span class="nc" id="L127">                        progress(1f)</span>
-<span class="nc" id="L128">                        return</span>
+<span class="fc" id="L126">                        output.flush()</span>
+<span class="fc" id="L127">                        progress(1f)</span>
+<span class="fc" id="L128">                        return</span>
                     }
 <span class="nc" id="L130">                    &quot;FAIL&quot; -&gt; failure(pipe, length)</span>
-<span class="nc" id="L131">                    else -&gt; error(&quot;无效的 Sync 响应: $id&quot;)</span>
+<span class="pc" id="L131">                    else -&gt; error(&quot;无效的 Sync 响应: $id&quot;)</span>
                 }
             }
         }
     }
 
     fun upload(path: String, input: InputStream, size: Long, progress: (Float) -&gt; Unit) {
-<span class="nc" id="L138">        Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
-<span class="nc" id="L139">            pipe.send(request(&quot;SEND&quot;, &quot;$path,33188&quot;))</span>
-<span class="nc" id="L140">            val buffer = ByteArray(32768)</span>
-<span class="nc" id="L141">            var sent = 0L</span>
-<span class="nc" id="L142">            while (true) {</span>
-<span class="nc" id="L143">                val n = input.read(buffer)</span>
-<span class="nc bnc" id="L144" title="All 2 branches missed.">                if (n &lt; 0) break</span>
-<span class="nc bnc" id="L145" title="All 2 branches missed.">                if (n == 0) throw java.io.IOException(&quot;Upload reader made no progress&quot;)</span>
-<span class="nc" id="L146">                pipe.send(frame(&quot;DATA&quot;, n, buffer.copyOf(n)))</span>
-<span class="nc" id="L147">                sent += n</span>
-<span class="nc bnc" id="L148" title="All 2 branches missed.">                progress(if (size &gt; 0) (sent.toFloat() / size).coerceIn(0f, 0.99f) else 0f)</span>
+<span class="fc" id="L138">        Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
+<span class="fc" id="L139">            pipe.send(request(&quot;SEND&quot;, &quot;$path,33188&quot;))</span>
+<span class="fc" id="L140">            val buffer = ByteArray(32768)</span>
+<span class="fc" id="L141">            var sent = 0L</span>
+<span class="fc" id="L142">            while (true) {</span>
+<span class="fc" id="L143">                val n = input.read(buffer)</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">                if (n &lt; 0) break</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">                if (n == 0) throw java.io.IOException(&quot;Upload reader made no progress&quot;)</span>
+<span class="fc" id="L146">                pipe.send(frame(&quot;DATA&quot;, n, buffer.copyOf(n)))</span>
+<span class="fc" id="L147">                sent += n</span>
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">                progress(if (size &gt; 0) (sent.toFloat() / size).coerceIn(0f, 0.99f) else 0f)</span>
             }
-<span class="nc bnc" id="L150" title="All 6 branches missed.">            check(size &lt; 0 || size == sent) { &quot;源文件大小发生变化 / Source size changed&quot; }</span>
-<span class="nc" id="L151">            pipe.send(frame(&quot;DONE&quot;, (System.currentTimeMillis() / 1000).toInt()))</span>
-<span class="nc" id="L152">            val (id, length) = header(pipe)</span>
-<span class="nc bnc" id="L153" title="All 2 branches missed.">            if (id == &quot;FAIL&quot;) failure(pipe, length)</span>
-<span class="nc bnc" id="L154" title="All 2 branches missed.">            check(id == &quot;OKAY&quot;) { &quot;上传未获设备确认 / Upload not acknowledged&quot; }</span>
-<span class="nc" id="L155">            progress(1f)</span>
-<span class="nc" id="L156">        }</span>
-<span class="nc" id="L157">    }</span>
+<span class="pc bpc" id="L150" title="3 of 6 branches missed.">            check(size &lt; 0 || size == sent) { &quot;源文件大小发生变化 / Source size changed&quot; }</span>
+<span class="fc" id="L151">            pipe.send(frame(&quot;DONE&quot;, (System.currentTimeMillis() / 1000).toInt()))</span>
+<span class="fc" id="L152">            val (id, length) = header(pipe)</span>
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">            if (id == &quot;FAIL&quot;) failure(pipe, length)</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">            check(id == &quot;OKAY&quot;) { &quot;上传未获设备确认 / Upload not acknowledged&quot; }</span>
+<span class="fc" id="L155">            progress(1f)</span>
+<span class="fc" id="L156">        }</span>
+<span class="fc" id="L157">    }</span>
 
     /** 通过 ADB Sync LIST 协议获取目录项列表 */
-<span class="nc" id="L160">    fun list(path: String): List&lt;DeviceSyncEntry&gt; = Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
-<span class="nc" id="L161">        pipe.send(request(&quot;LIST&quot;, path))</span>
-<span class="nc" id="L162">        val entries = mutableListOf&lt;DeviceSyncEntry&gt;()</span>
-<span class="nc" id="L163">        var nameBytesTotal = 0L</span>
-<span class="nc" id="L164">        var itemCount = 0</span>
-<span class="nc" id="L165">        while (true) {</span>
-<span class="nc" id="L166">            val idBytes = pipe.exact(4)</span>
-<span class="nc" id="L167">            val id = String(idBytes, Charsets.US_ASCII)</span>
-<span class="nc bnc" id="L168" title="All 4 branches missed.">            when (id) {</span>
+<span class="pc" id="L160">    fun list(path: String): List&lt;DeviceSyncEntry&gt; = Pipe(connection, &quot;sync:&quot;).use { pipe -&gt;</span>
+<span class="fc" id="L161">        pipe.send(request(&quot;LIST&quot;, path))</span>
+<span class="fc" id="L162">        val entries = mutableListOf&lt;DeviceSyncEntry&gt;()</span>
+<span class="fc" id="L163">        var nameBytesTotal = 0L</span>
+<span class="fc" id="L164">        var itemCount = 0</span>
+<span class="fc" id="L165">        while (true) {</span>
+<span class="fc" id="L166">            val idBytes = pipe.exact(4)</span>
+<span class="fc" id="L167">            val id = String(idBytes, Charsets.US_ASCII)</span>
+<span class="pc bpc" id="L168" title="2 of 4 branches missed.">            when (id) {</span>
                 &quot;DONE&quot; -&gt; {
-<span class="nc" id="L170">                    pipe.exact(16)</span>
-<span class="nc" id="L171">                    return@use entries</span>
+<span class="fc" id="L170">                    pipe.exact(16)</span>
+<span class="fc" id="L171">                    return@use entries</span>
                 }
                 &quot;DENT&quot; -&gt; {
-<span class="nc" id="L174">                    val header = pipe.exact(16)</span>
-<span class="nc" id="L175">                    val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)</span>
-<span class="nc" id="L176">                    val mode = buf.getInt(0)</span>
-<span class="nc" id="L177">                    val size = buf.getInt(4).toLong() and 0xFFFFFFFFL</span>
-<span class="nc" id="L178">                    val time = buf.getInt(8).toLong() and 0xFFFFFFFFL</span>
-<span class="nc" id="L179">                    val nameLen = buf.getInt(12)</span>
-<span class="nc bnc" id="L180" title="All 6 branches missed.">                    check(nameLen in 0..65536) { &quot;无效的目录项名称长度: $nameLen&quot; }</span>
-<span class="nc" id="L181">                    nameBytesTotal += nameLen</span>
-<span class="nc bnc" id="L182" title="All 4 branches missed.">                    if (++itemCount &gt; 20_000 || nameBytesTotal &gt; 8L * 1024 * 1024) throw DirectoryLimitExceeded()</span>
-<span class="nc" id="L183">                    val nameBytes = pipe.exact(nameLen)</span>
-<span class="nc" id="L184">                    val name = String(nameBytes, Charsets.UTF_8)</span>
-<span class="nc bnc" id="L185" title="All 4 branches missed.">                    if (name != &quot;.&quot; &amp;&amp; name != &quot;..&quot;) {</span>
-<span class="nc" id="L186">                        entries.add(DeviceSyncEntry(name, mode, size, time))</span>
+<span class="fc" id="L174">                    val header = pipe.exact(16)</span>
+<span class="fc" id="L175">                    val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)</span>
+<span class="fc" id="L176">                    val mode = buf.getInt(0)</span>
+<span class="fc" id="L177">                    val size = buf.getInt(4).toLong() and 0xFFFFFFFFL</span>
+<span class="fc" id="L178">                    val time = buf.getInt(8).toLong() and 0xFFFFFFFFL</span>
+<span class="fc" id="L179">                    val nameLen = buf.getInt(12)</span>
+<span class="pc bpc" id="L180" title="3 of 6 branches missed.">                    check(nameLen in 0..65536) { &quot;无效的目录项名称长度: $nameLen&quot; }</span>
+<span class="fc" id="L181">                    nameBytesTotal += nameLen</span>
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">                    if (++itemCount &gt; 20_000 || nameBytesTotal &gt; 8L * 1024 * 1024) throw DirectoryLimitExceeded()</span>
+<span class="fc" id="L183">                    val nameBytes = pipe.exact(nameLen)</span>
+<span class="fc" id="L184">                    val name = String(nameBytes, Charsets.UTF_8)</span>
+<span class="fc bfc" id="L185" title="All 4 branches covered.">                    if (name != &quot;.&quot; &amp;&amp; name != &quot;..&quot;) {</span>
+<span class="fc" id="L186">                        entries.add(DeviceSyncEntry(name, mode, size, time))</span>
                     }
                 }
                 &quot;FAIL&quot; -&gt; {
@@ -195,6 +195,6 @@ import java.util.concurrent.TimeUnit
             }
         }
         entries
-<span class="nc" id="L198">    }</span>
+<span class="fc" id="L198">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>
