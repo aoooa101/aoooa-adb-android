@@ -46,6 +46,7 @@ android {
 
         externalNativeBuild {
             cmake {
+                arguments("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
                 cppFlags("")
                 abiFilters(*nativeAbis.toTypedArray())
             }
