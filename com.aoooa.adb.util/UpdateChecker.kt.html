@@ -15,6 +15,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.localized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,14 +33,14 @@ import java.util.concurrent.Executors
 /**
  * 远程更新信息实体
  */
-<span class="nc" id="L35">data class UpdateInfo(</span>
-<span class="nc" id="L36">    val tagName: String,</span>
-<span class="nc" id="L37">    val versionName: String,</span>
-<span class="nc" id="L38">    val body: String,</span>
-<span class="nc" id="L39">    val downloadUrl: String,</span>
-<span class="nc" id="L40">    val fileSize: Long,</span>
-<span class="nc" id="L41">    val remoteHash: String? = null</span>
-<span class="nc" id="L42">)</span>
+<span class="nc" id="L36">data class UpdateInfo(</span>
+<span class="nc" id="L37">    val tagName: String,</span>
+<span class="nc" id="L38">    val versionName: String,</span>
+<span class="nc" id="L39">    val body: String,</span>
+<span class="nc" id="L40">    val downloadUrl: String,</span>
+<span class="nc" id="L41">    val fileSize: Long,</span>
+<span class="nc" id="L42">    val remoteHash: String? = null</span>
+<span class="nc" id="L43">)</span>
 
 /**
  * 更新包下载与校验状态。
@@ -53,24 +54,24 @@ sealed interface UpdateDownloadState {
     data object Idle : UpdateDownloadState
 
     /** 下载进行中。total 取自 DownloadManager 的实际总字节数。 */
-<span class="nc" id="L56">    data class Downloading(</span>
-<span class="nc" id="L57">        val percent: Int,</span>
-<span class="nc" id="L58">        val downloaded: Long,</span>
-<span class="nc" id="L59">        val total: Long</span>
+<span class="nc" id="L57">    data class Downloading(</span>
+<span class="nc" id="L58">        val percent: Int,</span>
+<span class="nc" id="L59">        val downloaded: Long,</span>
+<span class="nc" id="L60">        val total: Long</span>
     ) : UpdateDownloadState
 
     /** 下载完成，正在计算本地文件 SHA-256 并与远端哈希比对。 */
     data object Verifying : UpdateDownloadState
 
     /** 校验通过，文件可直接安装。 */
-<span class="nc" id="L66">    data class Ready(val file: File) : UpdateDownloadState</span>
+<span class="nc" id="L67">    data class Ready(val file: File) : UpdateDownloadState</span>
 
     /** 缓存中发现高于当前运行版本的安装包，等待用户决策。版本信息均通过系统 PackageManager 动态读取。 */
-<span class="nc" id="L69">    data class CachedUpdateAvailable(</span>
-<span class="nc" id="L70">        val apkFile: File,</span>
-<span class="nc" id="L71">        val cachedVersionName: String,</span>
-<span class="nc" id="L72">        val currentVersionName: String,</span>
-<span class="nc" id="L73">        val cachedVersionCode: Long</span>
+<span class="nc" id="L70">    data class CachedUpdateAvailable(</span>
+<span class="nc" id="L71">        val apkFile: File,</span>
+<span class="nc" id="L72">        val cachedVersionName: String,</span>
+<span class="nc" id="L73">        val currentVersionName: String,</span>
+<span class="nc" id="L74">        val cachedVersionCode: Long</span>
     ) : UpdateDownloadState
 
     /**
@@ -78,10 +79,10 @@ sealed interface UpdateDownloadState {
      * @param reason 失败原因标识，用于界面展示
      * @param hashMismatch true 表示哈希不一致或文件不可读，需提示安装包损坏
      */
-<span class="nc" id="L81">    data class Failed(</span>
-<span class="nc" id="L82">        val reason: String,</span>
-<span class="nc" id="L83">        val hashMismatch: Boolean = false</span>
-<span class="nc" id="L84">    ) : UpdateDownloadState</span>
+<span class="pc" id="L82">    data class Failed(</span>
+<span class="pc" id="L83">        val reason: String,</span>
+<span class="pc" id="L84">        val hashMismatch: Boolean = false</span>
+<span class="nc" id="L85">    ) : UpdateDownloadState</span>
 }
 
 /**
@@ -94,19 +95,19 @@ object UpdateChecker {
     /** 自建更新检查接口地址（数据源为 GitHub releases.atom，不消耗 GitHub API 配额） */
     private const val SELF_HOSTED_API = &quot;https://aoooa.dpdns.org/app/check&quot;
 
-<span class="fc" id="L97">    private val executor = Executors.newSingleThreadExecutor()</span>
+<span class="fc" id="L98">    private val executor = Executors.newSingleThreadExecutor()</span>
 
     /**
      * 校验与安装专用线程。
      * 与 [executor]（负责更新检查、缓存清理等网络或批量 IO 任务）分离，
      * 避免网络请求排队把校验推迟到越过后台启动豁免窗口。
      */
-<span class="fc" id="L104">    private val verifyExecutor = Executors.newSingleThreadExecutor { r -&gt;</span>
-<span class="nc" id="L105">        Thread(r, &quot;update-verify&quot;).apply { isDaemon = true }</span>
+<span class="fc" id="L105">    private val verifyExecutor = Executors.newSingleThreadExecutor { r -&gt;</span>
+<span class="nc" id="L106">        Thread(r, &quot;update-verify&quot;).apply { isDaemon = true }</span>
     }
 
     /** 主线程调度：安装器调起等必须回到主线程执行。 */
-<span class="fc" id="L109">    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())</span>
+<span class="fc" id="L110">    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())</span>
 
     /** 校验耗时告警阈值：超过该值说明可能已越过广播的后台启动豁免窗口（约 10 秒），需要记录告警。 */
     private const val AUTO_INSTALL_DEADLINE_MS = 6000L
@@ -115,19 +116,19 @@ object UpdateChecker {
     private const val PROGRESS_INTERVAL_MS = 500L
 
     /** 下载进度轮询的世代标识：递增即令旧轮询线程退出（主线程与后台线程均会递增，需保证原子性） */
-<span class="fc" id="L118">    private val pollToken = java.util.concurrent.atomic.AtomicLong(0L)</span>
+<span class="fc" id="L119">    private val pollToken = java.util.concurrent.atomic.AtomicLong(0L)</span>
 
     /** 下载完成广播接收器，全局仅注册一次，避免重复注册与泄漏 */
     @Volatile
     private var completionReceiver: BroadcastReceiver? = null
 
-<span class="fc" id="L124">    private val _downloadState = MutableStateFlow&lt;UpdateDownloadState&gt;(UpdateDownloadState.Idle)</span>
+<span class="fc" id="L125">    private val _downloadState = MutableStateFlow&lt;UpdateDownloadState&gt;(UpdateDownloadState.Idle)</span>
 
     /** 当前下载与校验状态，供界面订阅 */
-<span class="fc" id="L127">    val downloadState: StateFlow&lt;UpdateDownloadState&gt; = _downloadState.asStateFlow()</span>
+<span class="fc" id="L128">    val downloadState: StateFlow&lt;UpdateDownloadState&gt; = _downloadState.asStateFlow()</span>
 
     /** 记录最新检测到的远端版本号（如 &quot;2.7.2&quot;） */
-<span class="nc" id="L130">    var latestRemoteVersion: String? = null</span>
+<span class="pc" id="L131">    var latestRemoteVersion: String? = null</span>
 
     /**
      * 计算指定文件的 SHA-256 哈希值（小写十六进制）。
@@ -136,20 +137,20 @@ object UpdateChecker {
      * @return 哈希字符串；文件不可读或计算异常时返回 null
      */
     fun sha256OfFile(file: File): String? {
-<span class="pc bpc" id="L139" title="1 of 4 branches missed.">        if (!file.exists() || !file.isFile) return null</span>
-<span class="fc" id="L140">        return try {</span>
-<span class="fc" id="L141">            val digest = MessageDigest.getInstance(&quot;SHA-256&quot;)</span>
-<span class="pc" id="L142">            file.inputStream().use { input -&gt;</span>
-<span class="fc" id="L143">                val buffer = ByteArray(65536)</span>
-<span class="fc" id="L144">                var bytesRead: Int</span>
-<span class="fc bfc" id="L145" title="All 2 branches covered.">                while (input.read(buffer).also { bytesRead = it } != -1) {</span>
-<span class="fc" id="L146">                    digest.update(buffer, 0, bytesRead)</span>
+<span class="pc bpc" id="L140" title="1 of 4 branches missed.">        if (!file.exists() || !file.isFile) return null</span>
+<span class="fc" id="L141">        return try {</span>
+<span class="fc" id="L142">            val digest = MessageDigest.getInstance(&quot;SHA-256&quot;)</span>
+<span class="pc" id="L143">            file.inputStream().use { input -&gt;</span>
+<span class="fc" id="L144">                val buffer = ByteArray(65536)</span>
+<span class="fc" id="L145">                var bytesRead: Int</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">                while (input.read(buffer).also { bytesRead = it } != -1) {</span>
+<span class="fc" id="L147">                    digest.update(buffer, 0, bytesRead)</span>
                 }
-<span class="fc" id="L148">            }</span>
-<span class="fc" id="L149">            digest.digest().joinToString(&quot;&quot;) { &quot;%02x&quot;.format(it) }</span>
-<span class="nc" id="L150">        } catch (e: Exception) {</span>
-<span class="nc" id="L151">            AdbManager.debugLog(&quot;SHA-256 计算失败 ${file.name}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
-<span class="pc" id="L152">            null</span>
+<span class="fc" id="L149">            }</span>
+<span class="fc" id="L150">            digest.digest().joinToString(&quot;&quot;) { &quot;%02x&quot;.format(it) }</span>
+<span class="nc" id="L151">        } catch (e: Exception) {</span>
+<span class="nc" id="L152">            AdbManager.debugLog(&quot;SHA-256 计算失败 ${file.name}: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="pc" id="L153">            null</span>
         }
     }
 
@@ -157,19 +158,19 @@ object UpdateChecker {
      * 计算本地已安装 APK 的 SHA-256 哈希值
      */
     fun getLocalApkSha256(context: Context): String? {
-<span class="nc" id="L160">        return try {</span>
-<span class="nc bnc" id="L161" title="All 2 branches missed.">            val apkPath = context.applicationInfo.sourceDir ?: return null</span>
-<span class="nc" id="L162">            sha256OfFile(File(apkPath))</span>
-<span class="nc" id="L163">        } catch (e: Exception) {</span>
-<span class="nc" id="L164">            AdbManager.debugLog(&quot;读取已安装 APK 路径失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
-<span class="nc" id="L165">            null</span>
+<span class="nc" id="L161">        return try {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">            val apkPath = context.applicationInfo.sourceDir ?: return null</span>
+<span class="nc" id="L163">            sha256OfFile(File(apkPath))</span>
+<span class="nc" id="L164">        } catch (e: Exception) {</span>
+<span class="nc" id="L165">            AdbManager.debugLog(&quot;读取已安装 APK 路径失败: ${e.javaClass.simpleName}: ${e.message}&quot;)</span>
+<span class="nc" id="L166">            null</span>
         }
     }
 
-<span class="fc" id="L169">    fun compareVersions(remote: String, local: String): Int = UpdatePolicy.compareVersions(remote, local)</span>
+<span class="fc" id="L170">    fun compareVersions(remote: String, local: String): Int = UpdatePolicy.compareVersions(remote, local)</span>
 
     fun shouldTriggerUpdate(remoteVer: String, currentVersion: String, remoteHash: String?, localHash: String?): Boolean =
-<span class="fc" id="L172">        UpdatePolicy.shouldTriggerUpdate(remoteVer, currentVersion, remoteHash, localHash)</span>
+<span class="fc" id="L173">        UpdatePolicy.shouldTriggerUpdate(remoteVer, currentVersion, remoteHash, localHash)</span>
 
     /**
      * 依据当前设备 CPU 架构优先匹配最适用的 APK 资产：
@@ -178,31 +179,31 @@ object UpdateChecker {
      * 兜底匹配列表中的任意可用 APK。
      */
     private fun matchBestApkAsset(assets: JSONArray): JSONObject? {
-<span class="nc" id="L181">        val isArm64 = Build.SUPPORTED_ABIS.any { it.contains(&quot;arm64&quot;, ignoreCase = true) }</span>
-<span class="nc" id="L182">        var arm64Asset: JSONObject? = null</span>
-<span class="nc" id="L183">        var arm32Asset: JSONObject? = null</span>
-<span class="nc" id="L184">        var universalAsset: JSONObject? = null</span>
-<span class="nc" id="L185">        var fallbackAsset: JSONObject? = null</span>
+<span class="nc" id="L182">        val isArm64 = Build.SUPPORTED_ABIS.any { it.contains(&quot;arm64&quot;, ignoreCase = true) }</span>
+<span class="nc" id="L183">        var arm64Asset: JSONObject? = null</span>
+<span class="nc" id="L184">        var arm32Asset: JSONObject? = null</span>
+<span class="nc" id="L185">        var universalAsset: JSONObject? = null</span>
+<span class="nc" id="L186">        var fallbackAsset: JSONObject? = null</span>
 
-<span class="nc bnc" id="L187" title="All 2 branches missed.">        for (i in 0 until assets.length()) {</span>
-<span class="nc bnc" id="L188" title="All 2 branches missed.">            val asset = assets.optJSONObject(i) ?: continue</span>
-<span class="nc" id="L189">            val name = asset.optString(&quot;name&quot;, &quot;&quot;)</span>
-<span class="nc bnc" id="L190" title="All 2 branches missed.">            if (!name.endsWith(&quot;.apk&quot;, ignoreCase = true)) continue</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">        for (i in 0 until assets.length()) {</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            val asset = assets.optJSONObject(i) ?: continue</span>
+<span class="nc" id="L190">            val name = asset.optString(&quot;name&quot;, &quot;&quot;)</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">            if (!name.endsWith(&quot;.apk&quot;, ignoreCase = true)) continue</span>
 
-<span class="nc bnc" id="L192" title="All 2 branches missed.">            if (fallbackAsset == null) fallbackAsset = asset</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">            if (fallbackAsset == null) fallbackAsset = asset</span>
 
-<span class="nc" id="L194">            val lower = name.lowercase()</span>
-<span class="nc" id="L195">            when {</span>
-<span class="nc bnc" id="L196" title="All 4 branches missed.">                lower.contains(&quot;arm64&quot;) || lower.contains(&quot;aarch64&quot;) -&gt; arm64Asset = asset</span>
-<span class="nc bnc" id="L197" title="All 6 branches missed.">                lower.contains(&quot;armeabi&quot;) || lower.contains(&quot;v7a&quot;) || lower.contains(&quot;arm32&quot;) -&gt; arm32Asset = asset</span>
-<span class="nc bnc" id="L198" title="All 2 branches missed.">                lower.contains(&quot;universal&quot;) -&gt; universalAsset = asset</span>
+<span class="nc" id="L195">            val lower = name.lowercase()</span>
+<span class="nc" id="L196">            when {</span>
+<span class="nc bnc" id="L197" title="All 4 branches missed.">                lower.contains(&quot;arm64&quot;) || lower.contains(&quot;aarch64&quot;) -&gt; arm64Asset = asset</span>
+<span class="nc bnc" id="L198" title="All 6 branches missed.">                lower.contains(&quot;armeabi&quot;) || lower.contains(&quot;v7a&quot;) || lower.contains(&quot;arm32&quot;) -&gt; arm32Asset = asset</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">                lower.contains(&quot;universal&quot;) -&gt; universalAsset = asset</span>
             }
         }
 
-<span class="nc bnc" id="L202" title="All 2 branches missed.">        return if (isArm64) {</span>
-<span class="nc bnc" id="L203" title="All 4 branches missed.">            arm64Asset ?: universalAsset ?: fallbackAsset</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        return if (isArm64) {</span>
+<span class="nc bnc" id="L204" title="All 4 branches missed.">            arm64Asset ?: universalAsset ?: fallbackAsset</span>
         } else {
-<span class="nc bnc" id="L205" title="All 4 branches missed.">            arm32Asset ?: universalAsset ?: fallbackAsset</span>
+<span class="nc bnc" id="L206" title="All 4 branches missed.">            arm32Asset ?: universalAsset ?: fallbackAsset</span>
         }
     }
 
@@ -217,85 +218,85 @@ object UpdateChecker {
         currentVersion: String,
         onResult: (UpdateInfo?, Boolean, String?) -&gt; Unit
     ) {
-<span class="nc" id="L220">        executor.execute {</span>
-<span class="nc" id="L221">            val localSha256 = getLocalApkSha256(context)</span>
+<span class="nc" id="L221">        executor.execute {</span>
+<span class="nc" id="L222">            val localSha256 = getLocalApkSha256(context)</span>
 
             // 通道一：自建更新接口，优先使用；返回成功即不再请求 GitHub API
-<span class="nc bnc" id="L224" title="All 2 branches missed.">            if (trySelfHosted(currentVersion, localSha256, onResult)) return@execute</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">            if (trySelfHosted(currentVersion, localSha256, onResult)) return@execute</span>
 
             // 通道二：GitHub API 直连（回退保底）
-<span class="nc" id="L227">            try {</span>
-<span class="nc" id="L228">                val url = URL(RELEASES_API)</span>
-<span class="nc" id="L229">                val conn = url.openConnection() as HttpURLConnection</span>
-<span class="nc" id="L230">                conn.connectTimeout = 8000</span>
-<span class="nc" id="L231">                conn.readTimeout = 8000</span>
-<span class="nc" id="L232">                conn.requestMethod = &quot;GET&quot;</span>
-<span class="nc" id="L233">                conn.setRequestProperty(&quot;Accept&quot;, &quot;application/vnd.github.v3+json&quot;)</span>
-<span class="nc" id="L234">                conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
+<span class="nc" id="L228">            try {</span>
+<span class="nc" id="L229">                val url = URL(RELEASES_API)</span>
+<span class="nc" id="L230">                val conn = url.openConnection() as HttpURLConnection</span>
+<span class="nc" id="L231">                conn.connectTimeout = 8000</span>
+<span class="nc" id="L232">                conn.readTimeout = 8000</span>
+<span class="nc" id="L233">                conn.requestMethod = &quot;GET&quot;</span>
+<span class="nc" id="L234">                conn.setRequestProperty(&quot;Accept&quot;, &quot;application/vnd.github.v3+json&quot;)</span>
+<span class="nc" id="L235">                conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
 
-<span class="nc" id="L236">                val code = conn.responseCode</span>
-<span class="nc bnc" id="L237" title="All 3 branches missed.">                if (code == 200) {</span>
-<span class="nc" id="L238">                    val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
-<span class="nc" id="L239">                    val sb = StringBuilder()</span>
-<span class="nc" id="L240">                    var line: String?</span>
-<span class="nc bnc" id="L241" title="All 2 branches missed.">                    while (reader.readLine().also { line = it } != null) {</span>
-<span class="nc" id="L242">                        sb.append(line)</span>
+<span class="nc" id="L237">                val code = conn.responseCode</span>
+<span class="nc bnc" id="L238" title="All 3 branches missed.">                if (code == 200) {</span>
+<span class="nc" id="L239">                    val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
+<span class="nc" id="L240">                    val sb = StringBuilder()</span>
+<span class="nc" id="L241">                    var line: String?</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">                    while (reader.readLine().also { line = it } != null) {</span>
+<span class="nc" id="L243">                        sb.append(line)</span>
                     }
-<span class="nc" id="L244">                    reader.close()</span>
+<span class="nc" id="L245">                    reader.close()</span>
 
-<span class="nc" id="L246">                    val json = JSONObject(sb.toString())</span>
-<span class="nc" id="L247">                    val tagName = json.optString(&quot;tag_name&quot;, &quot;&quot;).trim()</span>
-<span class="nc" id="L248">                    val body = json.optString(&quot;body&quot;, &quot;&quot;).trim()</span>
-<span class="nc bnc" id="L249" title="All 4 branches missed.">                    val rawVer = SemanticVersion.parse(tagName)?.name</span>
-<span class="nc" id="L250">                        ?: throw IllegalArgumentException(&quot;Invalid release version&quot;)</span>
-<span class="nc" id="L251">                    latestRemoteVersion = rawVer</span>
+<span class="nc" id="L247">                    val json = JSONObject(sb.toString())</span>
+<span class="nc" id="L248">                    val tagName = json.optString(&quot;tag_name&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L249">                    val body = json.optString(&quot;body&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L250" title="All 4 branches missed.">                    val rawVer = SemanticVersion.parse(tagName)?.name</span>
+<span class="nc" id="L251">                        ?: throw IllegalArgumentException(&quot;Invalid release version&quot;)</span>
+<span class="nc" id="L252">                    latestRemoteVersion = rawVer</span>
 
-<span class="nc" id="L253">                    val assets = json.optJSONArray(&quot;assets&quot;)</span>
-<span class="nc" id="L254">                    var downloadUrl = &quot;&quot;</span>
-<span class="nc" id="L255">                    var fileSize = 0L</span>
-<span class="nc" id="L256">                    var remoteSha256: String? = null</span>
+<span class="nc" id="L254">                    val assets = json.optJSONArray(&quot;assets&quot;)</span>
+<span class="nc" id="L255">                    var downloadUrl = &quot;&quot;</span>
+<span class="nc" id="L256">                    var fileSize = 0L</span>
+<span class="nc" id="L257">                    var remoteSha256: String? = null</span>
 
-<span class="nc bnc" id="L258" title="All 4 branches missed.">                    if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
-<span class="nc" id="L259">                        val matched = matchBestApkAsset(assets)</span>
-<span class="nc bnc" id="L260" title="All 2 branches missed.">                        if (matched != null) {</span>
-<span class="nc" id="L261">                            downloadUrl = matched.optString(&quot;browser_download_url&quot;, &quot;&quot;)</span>
-<span class="nc" id="L262">                            fileSize = matched.optLong(&quot;size&quot;, 0L)</span>
-<span class="nc" id="L263">                            val digest = matched.optString(&quot;digest&quot;, &quot;&quot;).trim()</span>
-<span class="nc bnc" id="L264" title="All 4 branches missed.">                            if (digest.isNotEmpty()) {</span>
-<span class="nc bnc" id="L265" title="All 2 branches missed.">                                remoteSha256 = if (digest.startsWith(&quot;sha256:&quot;, ignoreCase = true)) {</span>
-<span class="nc" id="L266">                                    digest.substringAfter(&quot;sha256:&quot;).trim().lowercase()</span>
+<span class="nc bnc" id="L259" title="All 4 branches missed.">                    if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
+<span class="nc" id="L260">                        val matched = matchBestApkAsset(assets)</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">                        if (matched != null) {</span>
+<span class="nc" id="L262">                            downloadUrl = matched.optString(&quot;browser_download_url&quot;, &quot;&quot;)</span>
+<span class="nc" id="L263">                            fileSize = matched.optLong(&quot;size&quot;, 0L)</span>
+<span class="nc" id="L264">                            val digest = matched.optString(&quot;digest&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L265" title="All 4 branches missed.">                            if (digest.isNotEmpty()) {</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">                                remoteSha256 = if (digest.startsWith(&quot;sha256:&quot;, ignoreCase = true)) {</span>
+<span class="nc" id="L267">                                    digest.substringAfter(&quot;sha256:&quot;).trim().lowercase()</span>
                                 } else {
-<span class="nc" id="L268">                                    digest.lowercase()</span>
+<span class="nc" id="L269">                                    digest.lowercase()</span>
                                 }
                             }
                         }
                     }
 
-<span class="nc" id="L274">                    val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
-<span class="nc bnc" id="L275" title="All 4 branches missed.">                    if (needUpdate &amp;&amp; downloadUrl.isBlank()) throw IllegalStateException(&quot;Missing release APK&quot;)</span>
-<span class="nc bnc" id="L276" title="All 2 branches missed.">                    if (needUpdate) {</span>
-<span class="nc" id="L277">                        val info = UpdateInfo(</span>
-<span class="nc bnc" id="L278" title="All 2 branches missed.">                            tagName = tagName.ifBlank { &quot;v$rawVer&quot; },</span>
-<span class="nc" id="L279">                            versionName = rawVer,</span>
-<span class="nc bnc" id="L280" title="All 4 branches missed.">                            body = if (body.isNotBlank()) body else I18n.current.updateChangelogFallback,</span>
-<span class="nc" id="L281">                            downloadUrl = downloadUrl,</span>
-<span class="nc" id="L282">                            fileSize = fileSize,</span>
-<span class="nc" id="L283">                            remoteHash = remoteSha256</span>
+<span class="nc" id="L275">                    val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
+<span class="nc bnc" id="L276" title="All 4 branches missed.">                    if (needUpdate &amp;&amp; downloadUrl.isBlank()) throw IllegalStateException(&quot;Missing release APK&quot;)</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">                    if (needUpdate) {</span>
+<span class="nc" id="L278">                        val info = UpdateInfo(</span>
+<span class="nc bnc" id="L279" title="All 2 branches missed.">                            tagName = tagName.ifBlank { &quot;v$rawVer&quot; },</span>
+<span class="nc" id="L280">                            versionName = rawVer,</span>
+<span class="nc bnc" id="L281" title="All 4 branches missed.">                            body = if (body.isNotBlank()) body else I18n.current.updateChangelogFallback,</span>
+<span class="nc" id="L282">                            downloadUrl = downloadUrl,</span>
+<span class="nc" id="L283">                            fileSize = fileSize,</span>
+<span class="nc" id="L284">                            remoteHash = remoteSha256</span>
                         )
-<span class="nc" id="L285">                        onResult(info, false, null)</span>
+<span class="nc" id="L286">                        onResult(info, false, null)</span>
                     } else {
-<span class="nc" id="L287">                        onResult(null, true, null)</span>
+<span class="nc" id="L288">                        onResult(null, true, null)</span>
                     }
                 } else if (code == 403 || code == 429) {
-<span class="nc" id="L290">                    onResult(null, false, String.format(I18n.current.updateRateLimited, code))</span>
+<span class="nc" id="L291">                    onResult(null, false, String.format(I18n.current.updateRateLimited, code))</span>
                 } else {
-<span class="nc" id="L292">                    onResult(null, false, String.format(I18n.current.updateRequestFailed, code))</span>
+<span class="nc" id="L293">                    onResult(null, false, String.format(I18n.current.updateRequestFailed, code))</span>
                 }
-<span class="nc" id="L294">            } catch (e: Exception) {</span>
-<span class="nc bnc" id="L295" title="All 2 branches missed.">                onResult(null, false, e.message ?: I18n.current.updateNetworkError)</span>
+<span class="nc" id="L295">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                onResult(null, false, e.message ?: I18n.current.updateNetworkError)</span>
             }
-<span class="nc" id="L297">        }</span>
-<span class="nc" id="L298">    }</span>
+<span class="nc" id="L298">        }</span>
+<span class="nc" id="L299">    }</span>
 
     /**
      * 通道一：自建更新接口，解析 version/apkUrl/sha256/assets 字段
@@ -305,79 +306,79 @@ object UpdateChecker {
         localSha256: String?,
         onResult: (UpdateInfo?, Boolean, String?) -&gt; Unit
     ): Boolean {
-<span class="nc" id="L308">        return try {</span>
-<span class="nc" id="L309">            val conn = URL(SELF_HOSTED_API).openConnection() as HttpURLConnection</span>
-<span class="nc" id="L310">            conn.connectTimeout = 6000</span>
-<span class="nc" id="L311">            conn.readTimeout = 5000</span>
-<span class="nc" id="L312">            conn.requestMethod = &quot;GET&quot;</span>
-<span class="nc" id="L313">            conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
+<span class="nc" id="L309">        return try {</span>
+<span class="nc" id="L310">            val conn = URL(SELF_HOSTED_API).openConnection() as HttpURLConnection</span>
+<span class="nc" id="L311">            conn.connectTimeout = 6000</span>
+<span class="nc" id="L312">            conn.readTimeout = 5000</span>
+<span class="nc" id="L313">            conn.requestMethod = &quot;GET&quot;</span>
+<span class="nc" id="L314">            conn.setRequestProperty(&quot;User-Agent&quot;, &quot;aoooa-adb-updater/${com.aoooa.adb.BuildConfig.VERSION_NAME} (versionCode=${com.aoooa.adb.BuildConfig.VERSION_CODE})&quot;)</span>
 
-<span class="nc" id="L315">            val code = conn.responseCode</span>
-<span class="nc bnc" id="L316" title="All 2 branches missed.">            if (code != 200) {</span>
-<span class="nc" id="L317">                conn.disconnect()</span>
-<span class="nc" id="L318">                return false</span>
+<span class="nc" id="L316">            val code = conn.responseCode</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">            if (code != 200) {</span>
+<span class="nc" id="L318">                conn.disconnect()</span>
+<span class="nc" id="L319">                return false</span>
             }
 
-<span class="nc" id="L321">            val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
-<span class="nc" id="L322">            val sb = StringBuilder()</span>
-<span class="nc" id="L323">            var line: String?</span>
-<span class="nc bnc" id="L324" title="All 2 branches missed.">            while (reader.readLine().also { line = it } != null) {</span>
-<span class="nc" id="L325">                sb.append(line)</span>
+<span class="nc" id="L322">            val reader = BufferedReader(InputStreamReader(conn.inputStream, StandardCharsets.UTF_8))</span>
+<span class="nc" id="L323">            val sb = StringBuilder()</span>
+<span class="nc" id="L324">            var line: String?</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">            while (reader.readLine().also { line = it } != null) {</span>
+<span class="nc" id="L326">                sb.append(line)</span>
             }
-<span class="nc" id="L327">            reader.close()</span>
-<span class="nc" id="L328">            conn.disconnect()</span>
+<span class="nc" id="L328">            reader.close()</span>
+<span class="nc" id="L329">            conn.disconnect()</span>
 
-<span class="nc" id="L330">            val json = JSONObject(sb.toString())</span>
-<span class="nc bnc" id="L331" title="All 2 branches missed.">            if (json.optInt(&quot;code&quot;, -1) != 0) return false</span>
-<span class="nc bnc" id="L332" title="All 4 branches missed.">            val rawVer = SemanticVersion.parse(json.optString(&quot;version&quot;, &quot;&quot;))?.name ?: return false</span>
-<span class="nc" id="L333">            val tag = json.optString(&quot;tagName&quot;, &quot;&quot;).trim()</span>
-<span class="nc bnc" id="L334" title="All 8 branches missed.">            if (tag.isNotEmpty() &amp;&amp; SemanticVersion.parse(tag)?.name != rawVer) return false</span>
+<span class="nc" id="L331">            val json = JSONObject(sb.toString())</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">            if (json.optInt(&quot;code&quot;, -1) != 0) return false</span>
+<span class="nc bnc" id="L333" title="All 4 branches missed.">            val rawVer = SemanticVersion.parse(json.optString(&quot;version&quot;, &quot;&quot;))?.name ?: return false</span>
+<span class="nc" id="L334">            val tag = json.optString(&quot;tagName&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L335" title="All 8 branches missed.">            if (tag.isNotEmpty() &amp;&amp; SemanticVersion.parse(tag)?.name != rawVer) return false</span>
 
-<span class="nc" id="L336">            latestRemoteVersion = rawVer</span>
+<span class="nc" id="L337">            latestRemoteVersion = rawVer</span>
 
-<span class="nc" id="L338">            var downloadUrl = json.optString(&quot;apkUrl&quot;, &quot;&quot;).trim()</span>
-<span class="nc" id="L339">            var fileSize = json.optLong(&quot;fileSize&quot;, 0L)</span>
-<span class="nc bnc" id="L340" title="All 4 branches missed.">            var remoteSha256 = json.optString(&quot;sha256&quot;, &quot;&quot;).trim().ifEmpty { null }</span>
+<span class="nc" id="L339">            var downloadUrl = json.optString(&quot;apkUrl&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L340">            var fileSize = json.optLong(&quot;fileSize&quot;, 0L)</span>
+<span class="nc bnc" id="L341" title="All 4 branches missed.">            var remoteSha256 = json.optString(&quot;sha256&quot;, &quot;&quot;).trim().ifEmpty { null }</span>
 
-<span class="nc" id="L342">            val assets = json.optJSONArray(&quot;assets&quot;)</span>
-<span class="nc bnc" id="L343" title="All 4 branches missed.">            if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
-<span class="nc" id="L344">                val matched = matchBestApkAsset(assets)</span>
-<span class="nc bnc" id="L345" title="All 2 branches missed.">                if (matched != null) {</span>
-<span class="nc" id="L346">                    val mUrl = matched.optString(&quot;apkUrl&quot;, &quot;&quot;)</span>
+<span class="nc" id="L343">            val assets = json.optJSONArray(&quot;assets&quot;)</span>
+<span class="nc bnc" id="L344" title="All 4 branches missed.">            if (assets != null &amp;&amp; assets.length() &gt; 0) {</span>
+<span class="nc" id="L345">                val matched = matchBestApkAsset(assets)</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">                if (matched != null) {</span>
+<span class="nc" id="L347">                    val mUrl = matched.optString(&quot;apkUrl&quot;, &quot;&quot;)</span>
                     // 该接口的 assets 元素仅含 name/apkUrl/sha256，不含体积字段；
                     // 切换到非默认架构包后顶层 fileSize 不再适用，置 0 交由下载进度实测总长
-<span class="nc bnc" id="L349" title="All 6 branches missed.">                    if (mUrl.isNotEmpty() &amp;&amp; mUrl != downloadUrl) {</span>
-<span class="nc" id="L350">                        downloadUrl = mUrl</span>
-<span class="nc" id="L351">                        remoteSha256 = null</span>
-<span class="nc" id="L352">                        fileSize = 0L</span>
+<span class="nc bnc" id="L350" title="All 6 branches missed.">                    if (mUrl.isNotEmpty() &amp;&amp; mUrl != downloadUrl) {</span>
+<span class="nc" id="L351">                        downloadUrl = mUrl</span>
+<span class="nc" id="L352">                        remoteSha256 = null</span>
+<span class="nc" id="L353">                        fileSize = 0L</span>
                     }
-<span class="nc" id="L354">                    val mSize = matched.optLong(&quot;fileSize&quot;, 0L)</span>
-<span class="nc bnc" id="L355" title="All 2 branches missed.">                    if (mSize &gt; 0) fileSize = mSize</span>
-<span class="nc" id="L356">                    val mHash = matched.optString(&quot;sha256&quot;, &quot;&quot;).trim()</span>
-<span class="nc bnc" id="L357" title="All 4 branches missed.">                    if (mHash.isNotEmpty()) remoteSha256 = mHash</span>
+<span class="nc" id="L355">                    val mSize = matched.optLong(&quot;fileSize&quot;, 0L)</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">                    if (mSize &gt; 0) fileSize = mSize</span>
+<span class="nc" id="L357">                    val mHash = matched.optString(&quot;sha256&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L358" title="All 4 branches missed.">                    if (mHash.isNotEmpty()) remoteSha256 = mHash</span>
                 }
             }
 
-<span class="nc bnc" id="L361" title="All 4 branches missed.">            if (downloadUrl.isEmpty()) return false</span>
+<span class="nc bnc" id="L362" title="All 4 branches missed.">            if (downloadUrl.isEmpty()) return false</span>
 
-<span class="nc" id="L363">            val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
-<span class="nc bnc" id="L364" title="All 2 branches missed.">            if (needUpdate) {</span>
-<span class="nc" id="L365">                val body = json.optString(&quot;changelog&quot;, &quot;&quot;).trim()</span>
-<span class="nc" id="L366">                val info = UpdateInfo(</span>
-<span class="nc bnc" id="L367" title="All 2 branches missed.">                    tagName = tag.ifBlank { &quot;v$rawVer&quot; },</span>
-<span class="nc" id="L368">                    versionName = rawVer,</span>
-<span class="nc bnc" id="L369" title="All 2 branches missed.">                    body = body.ifBlank { I18n.current.updateChangelogFallback },</span>
-<span class="nc" id="L370">                    downloadUrl = downloadUrl,</span>
-<span class="nc" id="L371">                    fileSize = fileSize,</span>
-<span class="nc" id="L372">                    remoteHash = remoteSha256</span>
+<span class="nc" id="L364">            val needUpdate = shouldTriggerUpdate(rawVer, currentVersion, remoteSha256, localSha256)</span>
+<span class="nc bnc" id="L365" title="All 2 branches missed.">            if (needUpdate) {</span>
+<span class="nc" id="L366">                val body = json.optString(&quot;changelog&quot;, &quot;&quot;).trim()</span>
+<span class="nc" id="L367">                val info = UpdateInfo(</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">                    tagName = tag.ifBlank { &quot;v$rawVer&quot; },</span>
+<span class="nc" id="L369">                    versionName = rawVer,</span>
+<span class="nc bnc" id="L370" title="All 2 branches missed.">                    body = body.ifBlank { I18n.current.updateChangelogFallback },</span>
+<span class="nc" id="L371">                    downloadUrl = downloadUrl,</span>
+<span class="nc" id="L372">                    fileSize = fileSize,</span>
+<span class="nc" id="L373">                    remoteHash = remoteSha256</span>
                 )
-<span class="nc" id="L374">                onResult(info, false, null)</span>
+<span class="nc" id="L375">                onResult(info, false, null)</span>
             } else {
-<span class="nc" id="L376">                onResult(null, true, null)</span>
+<span class="nc" id="L377">                onResult(null, true, null)</span>
             }
-<span class="nc" id="L378">            true</span>
-<span class="nc" id="L379">        } catch (_: Exception) {</span>
-<span class="nc" id="L380">            false</span>
+<span class="nc" id="L379">            true</span>
+<span class="nc" id="L380">        } catch (_: Exception) {</span>
+<span class="nc" id="L381">            false</span>
         }
     }
 
@@ -389,30 +390,29 @@ object UpdateChecker {
      * 进度显示与安装流程。
      */
     fun startDownload(context: Context, info: UpdateInfo) {
-<span class="nc" id="L392">        val appContext = context.applicationContext</span>
-<span class="nc" id="L393">        try {</span>
-<span class="nc" id="L394">            val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager</span>
-<span class="nc" id="L395">            val uri = Uri.parse(info.downloadUrl)</span>
-<span class="nc" id="L396">            val fileName = &quot;aoooa-adb_${info.tagName}.apk&quot;</span>
+<span class="nc" id="L393">        val appContext = context.applicationContext</span>
+<span class="nc" id="L394">        try {</span>
+<span class="nc" id="L395">            val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager</span>
+<span class="nc" id="L396">            val uri = Uri.parse(info.downloadUrl)</span>
+<span class="nc" id="L397">            val fileName = &quot;aoooa-adb_${info.tagName}.apk&quot;</span>
 
             // 存储在应用私有缓存目录（cache/apk_updates）中
-<span class="nc bnc" id="L399" title="All 2 branches missed.">            val updateDir = File(appContext.externalCacheDir ?: appContext.cacheDir, &quot;apk_updates&quot;)</span>
-<span class="nc bnc" id="L400" title="All 2 branches missed.">            if (!updateDir.exists()) {</span>
-<span class="nc" id="L401">                updateDir.mkdirs()</span>
+<span class="nc bnc" id="L400" title="All 2 branches missed.">            val updateDir = File(appContext.externalCacheDir ?: appContext.cacheDir, &quot;apk_updates&quot;)</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">            if (!updateDir.exists()) {</span>
+<span class="nc" id="L402">                updateDir.mkdirs()</span>
             }
             // 清空历史安装包，仅保留仍待安装的目标，确保单实例
-<span class="nc" id="L404">            val pendingPath = Prefs.pendingUpdatePath</span>
-<span class="nc bnc" id="L405" title="All 2 branches missed.">            updateDir.listFiles()?.forEach {</span>
-<span class="nc bnc" id="L406" title="All 2 branches missed.">                if (it.absolutePath != pendingPath) runCatching { it.delete() }</span>
-<span class="nc" id="L407">            }</span>
+<span class="nc" id="L405">            val pendingPath = Prefs.pendingUpdatePath</span>
+<span class="nc bnc" id="L406" title="All 2 branches missed.">            updateDir.listFiles()?.forEach {</span>
+<span class="nc bnc" id="L407" title="All 2 branches missed.">                if (it.absolutePath != pendingPath) runCatching { it.delete() }</span>
+<span class="nc" id="L408">            }</span>
 
-<span class="nc" id="L409">            val targetFile = File(updateDir, fileName)</span>
-<span class="nc bnc" id="L410" title="All 2 branches missed.">            if (targetFile.exists()) runCatching { targetFile.delete() }</span>
+<span class="nc" id="L410">            val targetFile = File(updateDir, fileName)</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">            if (targetFile.exists()) runCatching { targetFile.delete() }</span>
 
-<span class="nc" id="L412">            val isZh = Prefs.lang == &quot;zh&quot;</span>
 <span class="nc" id="L413">            val request = DownloadManager.Request(uri).apply {</span>
 <span class="nc" id="L414">                setTitle(&quot;aoooa-adb ${info.tagName}&quot;)</span>
-<span class="nc bnc" id="L415" title="All 2 branches missed.">                setDescription(if (isZh) &quot;正在下载新版本安装包&quot; else &quot;Downloading update package&quot;)</span>
+<span class="nc" id="L415">                setDescription(I18n.current.localized(&quot;正在下载新版本安装包&quot;, &quot;Downloading update package&quot;, &quot;Загрузка обновления&quot;))</span>
 <span class="nc" id="L416">                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)</span>
 <span class="nc" id="L417">                setDestinationUri(Uri.fromFile(targetFile))</span>
 <span class="nc" id="L418">                setMimeType(&quot;application/vnd.android.package-archive&quot;)</span>

@@ -685,7 +685,7 @@ object AdbMcpServer {
 <span class="nc" id="L685">            return createJsonRpcError(id, -32602, &quot;Invalid params&quot;).toString()</span>
         }
 <span class="fc" id="L687">        return try {</span>
-<span class="pc bpc" id="L688" title="2 of 5 branches missed.">            when (method) {</span>
+<span class="pc bpc" id="L688" title="1 of 5 branches missed.">            when (method) {</span>
                 &quot;initialize&quot; -&gt; {
 <span class="pc bpc" id="L690" title="1 of 4 branches missed.">                    val requested = json.optJSONObject(&quot;params&quot;)?.opt(&quot;protocolVersion&quot;) as? String</span>
 <span class="fc bfc" id="L691" title="All 2 branches covered.">                    val selected = McpProtocol.negotiate(requested)</span>
@@ -701,57 +701,60 @@ object AdbMcpServer {
 <span class="fc" id="L701">                        put(&quot;serverInfo&quot;, JSONObject().apply {</span>
 <span class="fc" id="L702">                            put(&quot;name&quot;, &quot;aoooa-adb-mcp&quot;)</span>
 <span class="fc" id="L703">                            put(&quot;version&quot;, BuildConfig.VERSION_NAME)</span>
-<span class="fc" id="L704">                        })</span>
-<span class="fc" id="L705">                    }</span>
-<span class="fc" id="L706">                    createJsonRpcResponse(id, result).toString()</span>
+<span class="fc bfc" id="L704" title="All 2 branches covered.">                            if (selected == McpProtocol.PREFERRED) {</span>
+<span class="fc" id="L705">                                put(&quot;icons&quot;, JSONArray().put(McpIcon.json()))</span>
+                            }
+<span class="fc" id="L707">                        })</span>
+<span class="fc" id="L708">                    }</span>
+<span class="fc" id="L709">                    createJsonRpcResponse(id, result).toString()</span>
                 }
                 &quot;tools/list&quot; -&gt; {
-<span class="nc" id="L709">                    val toolsArray = JSONArray().apply {</span>
-<span class="nc" id="L710">                        put(buildShellToolDefinition())</span>
-<span class="nc" id="L711">                        put(buildRulesToolDefinition())</span>
-<span class="nc" id="L712">                    }</span>
-<span class="nc" id="L713">                    val result = JSONObject().apply {</span>
-<span class="nc" id="L714">                        put(&quot;tools&quot;, toolsArray)</span>
-<span class="nc" id="L715">                    }</span>
-<span class="nc" id="L716">                    createJsonRpcResponse(id, result).toString()</span>
+<span class="fc" id="L712">                    val toolsArray = JSONArray().apply {</span>
+<span class="fc" id="L713">                        put(buildShellToolDefinition())</span>
+<span class="fc" id="L714">                        put(buildRulesToolDefinition())</span>
+<span class="fc" id="L715">                    }</span>
+<span class="fc" id="L716">                    val result = JSONObject().apply {</span>
+<span class="fc" id="L717">                        put(&quot;tools&quot;, toolsArray)</span>
+<span class="fc" id="L718">                    }</span>
+<span class="fc" id="L719">                    createJsonRpcResponse(id, result).toString()</span>
                 }
                 &quot;tools/call&quot; -&gt; {
-<span class="nc bnc" id="L719" title="All 2 branches missed.">                    val params = json.optJSONObject(&quot;params&quot;) ?: JSONObject()</span>
-<span class="nc bnc" id="L720" title="All 4 branches missed.">                    val toolName = params.opt(&quot;name&quot;) as? String</span>
-<span class="nc" id="L721">                        ?: return createJsonRpcError(id, -32602, &quot;Missing tool name&quot;).toString()</span>
-<span class="nc bnc" id="L722" title="All 4 branches missed.">                    if (params.has(&quot;arguments&quot;) &amp;&amp; params.optJSONObject(&quot;arguments&quot;) == null) {</span>
-<span class="nc" id="L723">                        return createJsonRpcError(id, -32602, &quot;Invalid arguments&quot;).toString()</span>
+<span class="nc bnc" id="L722" title="All 2 branches missed.">                    val params = json.optJSONObject(&quot;params&quot;) ?: JSONObject()</span>
+<span class="nc bnc" id="L723" title="All 4 branches missed.">                    val toolName = params.opt(&quot;name&quot;) as? String</span>
+<span class="nc" id="L724">                        ?: return createJsonRpcError(id, -32602, &quot;Missing tool name&quot;).toString()</span>
+<span class="nc bnc" id="L725" title="All 4 branches missed.">                    if (params.has(&quot;arguments&quot;) &amp;&amp; params.optJSONObject(&quot;arguments&quot;) == null) {</span>
+<span class="nc" id="L726">                        return createJsonRpcError(id, -32602, &quot;Invalid arguments&quot;).toString()</span>
                     }
-<span class="nc bnc" id="L725" title="All 2 branches missed.">                    val args = params.optJSONObject(&quot;arguments&quot;) ?: JSONObject()</span>
+<span class="nc bnc" id="L728" title="All 2 branches missed.">                    val args = params.optJSONObject(&quot;arguments&quot;) ?: JSONObject()</span>
 
-<span class="nc" id="L727">                    val toolResult = when (toolName) {</span>
-<span class="nc bnc" id="L728" title="All 2 branches missed.">                        &quot;execute_shell_command&quot; -&gt; handleExecuteShellTool(args, pages)</span>
-<span class="nc bnc" id="L729" title="All 2 branches missed.">                        &quot;list_security_rules&quot; -&gt; handleListRulesTool()</span>
-<span class="nc" id="L730">                        else -&gt; return createJsonRpcError(id, -32602, &quot;Unknown tool&quot;).toString()</span>
+<span class="nc" id="L730">                    val toolResult = when (toolName) {</span>
+<span class="nc bnc" id="L731" title="All 2 branches missed.">                        &quot;execute_shell_command&quot; -&gt; handleExecuteShellTool(args, pages)</span>
+<span class="nc bnc" id="L732" title="All 2 branches missed.">                        &quot;list_security_rules&quot; -&gt; handleListRulesTool()</span>
+<span class="nc" id="L733">                        else -&gt; return createJsonRpcError(id, -32602, &quot;Unknown tool&quot;).toString()</span>
                     }
 
-<span class="nc" id="L733">                    val result = JSONObject().apply {</span>
-<span class="nc" id="L734">                        put(&quot;content&quot;, JSONArray().apply {</span>
-<span class="nc" id="L735">                            put(JSONObject().apply {</span>
-<span class="nc" id="L736">                                put(&quot;type&quot;, &quot;text&quot;)</span>
-<span class="nc" id="L737">                                put(&quot;text&quot;, toolResult.text)</span>
-<span class="nc" id="L738">                            })</span>
-<span class="nc" id="L739">                        })</span>
-<span class="nc" id="L740">                        put(&quot;isError&quot;, toolResult.isError)</span>
-<span class="nc" id="L741">                    }</span>
-<span class="nc" id="L742">                    createJsonRpcResponse(id, result).toString()</span>
+<span class="nc" id="L736">                    val result = JSONObject().apply {</span>
+<span class="nc" id="L737">                        put(&quot;content&quot;, JSONArray().apply {</span>
+<span class="nc" id="L738">                            put(JSONObject().apply {</span>
+<span class="nc" id="L739">                                put(&quot;type&quot;, &quot;text&quot;)</span>
+<span class="nc" id="L740">                                put(&quot;text&quot;, toolResult.text)</span>
+<span class="nc" id="L741">                            })</span>
+<span class="nc" id="L742">                        })</span>
+<span class="nc" id="L743">                        put(&quot;isError&quot;, toolResult.isError)</span>
+<span class="nc" id="L744">                    }</span>
+<span class="nc" id="L745">                    createJsonRpcResponse(id, result).toString()</span>
                 }
                 &quot;ping&quot; -&gt; {
-<span class="fc" id="L745">                    createJsonRpcResponse(id, JSONObject()).toString()</span>
+<span class="fc" id="L748">                    createJsonRpcResponse(id, JSONObject()).toString()</span>
                 }
                 else -&gt; {
-<span class="fc" id="L748">                    createJsonRpcError(id, -32601, &quot;Method not found: $method&quot;).toString()</span>
+<span class="fc" id="L751">                    createJsonRpcError(id, -32601, &quot;Method not found: $method&quot;).toString()</span>
                 }
             }
-<span class="nc" id="L751">        } catch (e: CancellationException) {</span>
-<span class="nc" id="L752">            throw e</span>
-<span class="pc" id="L753">        } catch (_: Exception) {</span>
-<span class="nc" id="L754">            createJsonRpcError(id, -32603, &quot;Internal error&quot;).toString()</span>
+<span class="nc" id="L754">        } catch (e: CancellationException) {</span>
+<span class="nc" id="L755">            throw e</span>
+<span class="pc" id="L756">        } catch (_: Exception) {</span>
+<span class="nc" id="L757">            createJsonRpcError(id, -32603, &quot;Internal error&quot;).toString()</span>
         }
     }
 
@@ -759,57 +762,59 @@ object AdbMcpServer {
      * 构建 execute_shell_command 工具元数据定义。
      */
     private fun buildShellToolDefinition(): JSONObject {
-<span class="nc" id="L762">        return JSONObject().apply {</span>
-<span class="nc" id="L763">            put(&quot;name&quot;, &quot;execute_shell_command&quot;)</span>
-<span class="nc" id="L764">            put(&quot;description&quot;, McpStrings.shellToolDesc)</span>
-<span class="nc" id="L765">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
-<span class="nc" id="L766">                put(&quot;type&quot;, &quot;object&quot;)</span>
-<span class="nc" id="L767">                put(&quot;properties&quot;, JSONObject().apply {</span>
-<span class="nc" id="L768">                    put(&quot;command&quot;, JSONObject().apply {</span>
-<span class="nc" id="L769">                        put(&quot;type&quot;, &quot;string&quot;)</span>
-<span class="nc" id="L770">                        put(&quot;description&quot;, McpStrings.shellParamCommand)</span>
-<span class="nc" id="L771">                    })</span>
-<span class="nc" id="L772">                    put(&quot;page&quot;, JSONObject().apply {</span>
-<span class="nc" id="L773">                        put(&quot;type&quot;, &quot;integer&quot;)</span>
-<span class="nc" id="L774">                        put(&quot;description&quot;, McpStrings.shellParamPage)</span>
-<span class="nc" id="L775">                    })</span>
-<span class="nc" id="L776">                })</span>
-<span class="nc" id="L777">                put(&quot;required&quot;, JSONArray().apply {</span>
-<span class="nc" id="L778">                    put(&quot;command&quot;)</span>
-<span class="nc" id="L779">                })</span>
-<span class="nc" id="L780">            })</span>
-<span class="nc" id="L781">        }</span>
+<span class="fc" id="L765">        return JSONObject().apply {</span>
+<span class="fc" id="L766">            put(&quot;name&quot;, &quot;execute_shell_command&quot;)</span>
+<span class="fc" id="L767">            put(&quot;description&quot;, McpStrings.shellToolDesc)</span>
+<span class="fc" id="L768">            put(&quot;icons&quot;, JSONArray().put(McpIcon.json()))</span>
+<span class="fc" id="L769">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
+<span class="fc" id="L770">                put(&quot;type&quot;, &quot;object&quot;)</span>
+<span class="fc" id="L771">                put(&quot;properties&quot;, JSONObject().apply {</span>
+<span class="fc" id="L772">                    put(&quot;command&quot;, JSONObject().apply {</span>
+<span class="fc" id="L773">                        put(&quot;type&quot;, &quot;string&quot;)</span>
+<span class="fc" id="L774">                        put(&quot;description&quot;, McpStrings.shellParamCommand)</span>
+<span class="fc" id="L775">                    })</span>
+<span class="fc" id="L776">                    put(&quot;page&quot;, JSONObject().apply {</span>
+<span class="fc" id="L777">                        put(&quot;type&quot;, &quot;integer&quot;)</span>
+<span class="fc" id="L778">                        put(&quot;description&quot;, McpStrings.shellParamPage)</span>
+<span class="fc" id="L779">                    })</span>
+<span class="fc" id="L780">                })</span>
+<span class="fc" id="L781">                put(&quot;required&quot;, JSONArray().apply {</span>
+<span class="fc" id="L782">                    put(&quot;command&quot;)</span>
+<span class="fc" id="L783">                })</span>
+<span class="fc" id="L784">            })</span>
+<span class="fc" id="L785">        }</span>
     }
 
     /**
      * 构建 list_security_rules 工具元数据定义。
      */
     private fun buildRulesToolDefinition(): JSONObject {
-<span class="nc" id="L788">        return JSONObject().apply {</span>
-<span class="nc" id="L789">            put(&quot;name&quot;, &quot;list_security_rules&quot;)</span>
-<span class="nc" id="L790">            put(&quot;description&quot;, McpStrings.rulesToolDesc)</span>
-<span class="nc" id="L791">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
-<span class="nc" id="L792">                put(&quot;type&quot;, &quot;object&quot;)</span>
-<span class="nc" id="L793">                put(&quot;properties&quot;, JSONObject())</span>
-<span class="nc" id="L794">            })</span>
-<span class="nc" id="L795">        }</span>
+<span class="fc" id="L792">        return JSONObject().apply {</span>
+<span class="fc" id="L793">            put(&quot;name&quot;, &quot;list_security_rules&quot;)</span>
+<span class="fc" id="L794">            put(&quot;description&quot;, McpStrings.rulesToolDesc)</span>
+<span class="fc" id="L795">            put(&quot;icons&quot;, JSONArray().put(McpIcon.json()))</span>
+<span class="fc" id="L796">            put(&quot;inputSchema&quot;, JSONObject().apply {</span>
+<span class="fc" id="L797">                put(&quot;type&quot;, &quot;object&quot;)</span>
+<span class="fc" id="L798">                put(&quot;properties&quot;, JSONObject())</span>
+<span class="fc" id="L799">            })</span>
+<span class="fc" id="L800">        }</span>
     }
 
     /**
      * 工具执行结果承载模型：分离响应文本与错误状态位。
      */
-<span class="nc" id="L801">    private data class ToolExecutionResult(</span>
-<span class="nc" id="L802">        val text: String,</span>
-<span class="nc" id="L803">        val isError: Boolean = false</span>
-<span class="nc" id="L804">    )</span>
+<span class="nc" id="L806">    private data class ToolExecutionResult(</span>
+<span class="nc" id="L807">        val text: String,</span>
+<span class="nc" id="L808">        val isError: Boolean = false</span>
+<span class="nc" id="L809">    )</span>
 
     /**
      * 处理安全拦截规则列表查询工具调用。
      */
     private fun handleListRulesTool(): ToolExecutionResult {
-<span class="nc" id="L810">        return ToolExecutionResult(</span>
-<span class="nc" id="L811">            text = McpRuleEngine.getRulesSummaryJson().toString(2),</span>
-<span class="nc" id="L812">            isError = false</span>
+<span class="nc" id="L815">        return ToolExecutionResult(</span>
+<span class="nc" id="L816">            text = McpRuleEngine.getRulesSummaryJson().toString(2),</span>
+<span class="nc" id="L817">            isError = false</span>
         )
     }
 
@@ -817,67 +822,67 @@ object AdbMcpServer {
      * 处理 Shell 工具调用：包含状态预检、排队互斥锁、规则拦截、底层复用与长输出分页。
      */
     private suspend fun handleExecuteShellTool(args: JSONObject, pages: McpOutputCache): ToolExecutionResult {
-<span class="nc" id="L820">        val page = args.optInt(&quot;page&quot;, 1)</span>
+<span class="nc" id="L825">        val page = args.optInt(&quot;page&quot;, 1)</span>
 
         // 若直接请求第 2 页及以后的数据，优先读取缓存
-<span class="nc bnc" id="L823" title="All 2 branches missed.">        if (page &gt; 1) {</span>
-<span class="nc" id="L824">            val cachedPage = pages.readPage(page)</span>
-<span class="nc bnc" id="L825" title="All 2 branches missed.">            if (cachedPage != null) {</span>
-<span class="nc" id="L826">                return ToolExecutionResult(cachedPage, isError = false)</span>
+<span class="nc bnc" id="L828" title="All 2 branches missed.">        if (page &gt; 1) {</span>
+<span class="nc" id="L829">            val cachedPage = pages.readPage(page)</span>
+<span class="nc bnc" id="L830" title="All 2 branches missed.">            if (cachedPage != null) {</span>
+<span class="nc" id="L831">                return ToolExecutionResult(McpStrings.outputPage(cachedPage), isError = false)</span>
             }
-<span class="nc" id="L828">            return ToolExecutionResult(McpStrings.shellCacheExpired, isError = true)</span>
+<span class="nc" id="L833">            return ToolExecutionResult(McpStrings.shellCacheExpired, isError = true)</span>
         }
 
-<span class="nc" id="L831">        val command = args.optString(&quot;command&quot;, &quot;&quot;).trim()</span>
-<span class="nc bnc" id="L832" title="All 4 branches missed.">        if (command.isEmpty()) {</span>
-<span class="nc" id="L833">            return ToolExecutionResult(McpStrings.shellEmptyCmd, isError = true)</span>
+<span class="nc" id="L836">        val command = args.optString(&quot;command&quot;, &quot;&quot;).trim()</span>
+<span class="nc bnc" id="L837" title="All 4 branches missed.">        if (command.isEmpty()) {</span>
+<span class="nc" id="L838">            return ToolExecutionResult(McpStrings.shellEmptyCmd, isError = true)</span>
         }
 
         // 1. 安全规则引擎检测
-<span class="nc" id="L837">        val check = McpRuleEngine.check(command)</span>
-<span class="nc bnc" id="L838" title="All 2 branches missed.">        if (!check.allowed) {</span>
-<span class="nc" id="L839">            AdbManager.log(String.format(I18n.current.logMcpCmdBlocked, maskSensitiveArgs(command)))</span>
-<span class="nc bnc" id="L840" title="All 2 branches missed.">            AdbManager.debugLog(&quot;[MCP] 命中规则: ${check.matchedRule?.pattern}, 说明: ${check.reason}&quot;)</span>
-<span class="nc" id="L841">            return ToolExecutionResult(McpStrings.shellBlocked(check.reason), isError = true)</span>
+<span class="nc" id="L842">        val check = McpRuleEngine.check(command)</span>
+<span class="nc bnc" id="L843" title="All 2 branches missed.">        if (!check.allowed) {</span>
+<span class="nc" id="L844">            AdbManager.log(String.format(I18n.current.logMcpCmdBlocked, maskSensitiveArgs(command)))</span>
+<span class="nc bnc" id="L845" title="All 2 branches missed.">            AdbManager.debugLog(&quot;[MCP] 命中规则: ${check.matchedRule?.pattern}, 说明: ${check.reason}&quot;)</span>
+<span class="nc" id="L846">            return ToolExecutionResult(McpStrings.shellBlocked(check.reason), isError = true)</span>
         }
 
         // 2. 连接状态前置毫秒级预检：未连接或未授权立即秒拒，避免底层 Socket 挂起阻塞
-<span class="nc" id="L845">        val activeConn = AdbManager.connection</span>
-<span class="nc bnc" id="L846" title="All 4 branches missed.">        if (activeConn == null || !activeConn.isAuthenticated) {</span>
-<span class="nc" id="L847">            AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或未授权&quot;)</span>
-<span class="nc" id="L848">            return ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
+<span class="nc" id="L850">        val activeConn = AdbManager.connection</span>
+<span class="nc bnc" id="L851" title="All 4 branches missed.">        if (activeConn == null || !activeConn.isAuthenticated) {</span>
+<span class="nc" id="L852">            AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或未授权&quot;)</span>
+<span class="nc" id="L853">            return ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
         }
 
         // 3. 协程互斥锁排队执行：防止多模型批量并发打崩底层连接
-<span class="nc" id="L852">        return commandMutex.withLock {</span>
-<span class="nc" id="L853">            val conn = AdbManager.connection</span>
-<span class="nc bnc" id="L854" title="All 4 branches missed.">            if (conn == null || !conn.isAuthenticated) {</span>
-<span class="nc" id="L855">                AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或授权已失效&quot;)</span>
-<span class="nc" id="L856">                return@withLock ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
+<span class="nc" id="L857">        return commandMutex.withLock {</span>
+<span class="nc" id="L858">            val conn = AdbManager.connection</span>
+<span class="nc bnc" id="L859" title="All 4 branches missed.">            if (conn == null || !conn.isAuthenticated) {</span>
+<span class="nc" id="L860">                AdbManager.debugLog(&quot;[MCP] 执行失败: ADB 设备未连接或授权已失效&quot;)</span>
+<span class="nc" id="L861">                return@withLock ToolExecutionResult(McpStrings.shellNoDevice, isError = true)</span>
             }
 
-<span class="nc" id="L859">            try {</span>
-<span class="nc" id="L860">                AdbManager.log(String.format(I18n.current.logMcpCmdExec, maskSensitiveArgs(command)))</span>
-<span class="nc" id="L861">                val startMs = System.currentTimeMillis()</span>
+<span class="nc" id="L864">            try {</span>
+<span class="nc" id="L865">                AdbManager.log(String.format(I18n.current.logMcpCmdExec, maskSensitiveArgs(command)))</span>
+<span class="nc" id="L866">                val startMs = System.currentTimeMillis()</span>
                 // 4. 复用现有底层非交互式 shell 通道
-<span class="nc" id="L863">                val output = conn.shell(command)</span>
-<span class="nc" id="L864">                val cost = System.currentTimeMillis() - startMs</span>
-<span class="nc" id="L865">                AdbManager.debugLog(&quot;[MCP] 执行完成 (耗时 ${cost}ms, 输出 ${output.length} 字符)&quot;)</span>
+<span class="nc" id="L868">                val output = conn.shell(command)</span>
+<span class="nc" id="L869">                val cost = System.currentTimeMillis() - startMs</span>
+<span class="nc" id="L870">                AdbManager.debugLog(&quot;[MCP] 执行完成 (耗时 ${cost}ms, 输出 ${output.length} 字符)&quot;)</span>
 
                 // 5. 长输出分页判定与缓存登记
-<span class="nc" id="L868">                currentCoroutineContext().ensureActive()</span>
-<span class="nc" id="L869">                val (finalText, _) = pages.registerOutput(command, output, pageSize = 120)</span>
-<span class="nc" id="L870">                ToolExecutionResult(finalText, isError = false)</span>
-<span class="nc" id="L871">            } catch (e: Exception) {</span>
-<span class="nc" id="L872">                AdbManager.debugLog(&quot;[MCP] 执行异常: ${e.message}&quot;)</span>
-<span class="nc bnc" id="L873" title="All 2 branches missed.">                ToolExecutionResult(String.format(I18n.current.mcpExecError, e.message ?: &quot;&quot;), isError = true)</span>
-<span class="nc" id="L874">            }</span>
+<span class="nc" id="L873">                currentCoroutineContext().ensureActive()</span>
+<span class="nc" id="L874">                val firstPage = pages.registerOutput(command, output)</span>
+<span class="nc" id="L875">                ToolExecutionResult(McpStrings.outputPage(firstPage), isError = false)</span>
+<span class="nc" id="L876">            } catch (e: Exception) {</span>
+<span class="nc" id="L877">                AdbManager.debugLog(&quot;[MCP] 执行异常: ${e.message}&quot;)</span>
+<span class="nc bnc" id="L878" title="All 2 branches missed.">                ToolExecutionResult(String.format(I18n.current.mcpExecError, e.message ?: &quot;&quot;), isError = true)</span>
+<span class="nc" id="L879">            }</span>
         }
     }
 
     /** 执行日志中需要脱敏的参数名（兼容 &quot;-x value&quot; 与 &quot;-x=value&quot; 写法）。 */
-<span class="fc" id="L879">    private val SENSITIVE_ARG_PATTERN = Regex(</span>
-<span class="fc" id="L880">        &quot;(?i)((?:--?|\\s)(?:password|passwd|pwd|token|secret|api[-_]?key|auth[-_]?key|psk)(?:=|\\s+))&quot; +</span>
+<span class="fc" id="L884">    private val SENSITIVE_ARG_PATTERN = Regex(</span>
+<span class="fc" id="L885">        &quot;(?i)((?:--?|\\s)(?:password|passwd|pwd|token|secret|api[-_]?key|auth[-_]?key|psk)(?:=|\\s+))&quot; +</span>
             &quot;(\&quot;[^\&quot;]*\&quot;|'[^']*'|[^\\s;]+)&quot;
     )
 
@@ -886,25 +891,25 @@ object AdbMcpServer {
      * 只替换密钥类参数的值，命令主体保持原样以便审计排查。
      */
     private fun maskSensitiveArgs(command: String): String =
-<span class="nc" id="L889">        SENSITIVE_ARG_PATTERN.replace(command) { match -&gt; match.groupValues[1] + &quot;***&quot; }</span>
+<span class="nc" id="L894">        SENSITIVE_ARG_PATTERN.replace(command) { match -&gt; match.groupValues[1] + &quot;***&quot; }</span>
 
     private fun createJsonRpcResponse(id: Any?, result: JSONObject): JSONObject {
-<span class="fc" id="L892">        return JSONObject().apply {</span>
-<span class="fc" id="L893">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
-<span class="pc bpc" id="L894" title="1 of 2 branches missed.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
-<span class="fc" id="L895">            put(&quot;result&quot;, result)</span>
-<span class="fc" id="L896">        }</span>
+<span class="fc" id="L897">        return JSONObject().apply {</span>
+<span class="fc" id="L898">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
+<span class="pc bpc" id="L899" title="1 of 2 branches missed.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
+<span class="fc" id="L900">            put(&quot;result&quot;, result)</span>
+<span class="fc" id="L901">        }</span>
     }
 
     private fun createJsonRpcError(id: Any?, code: Int, message: String): JSONObject {
-<span class="fc" id="L900">        return JSONObject().apply {</span>
-<span class="fc" id="L901">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
-<span class="fc bfc" id="L902" title="All 2 branches covered.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
-<span class="fc" id="L903">            put(&quot;error&quot;, JSONObject().apply {</span>
-<span class="fc" id="L904">                put(&quot;code&quot;, code)</span>
-<span class="fc" id="L905">                put(&quot;message&quot;, message)</span>
-<span class="fc" id="L906">            })</span>
-<span class="fc" id="L907">        }</span>
+<span class="fc" id="L905">        return JSONObject().apply {</span>
+<span class="fc" id="L906">            put(&quot;jsonrpc&quot;, &quot;2.0&quot;)</span>
+<span class="fc bfc" id="L907" title="All 2 branches covered.">            put(&quot;id&quot;, id ?: JSONObject.NULL)</span>
+<span class="fc" id="L908">            put(&quot;error&quot;, JSONObject().apply {</span>
+<span class="fc" id="L909">                put(&quot;code&quot;, code)</span>
+<span class="fc" id="L910">                put(&quot;message&quot;, message)</span>
+<span class="fc" id="L911">            })</span>
+<span class="fc" id="L912">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

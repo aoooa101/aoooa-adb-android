@@ -11,9 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.AdaptiveActionDialog
+import com.aoooa.adb.ui.ScrollableDialogText
 import com.aoooa.adb.ui.i18n.proxy
 import com.aoooa.adb.adb.AdbServerProxy
 import com.aoooa.adb.adb.proxy.ProxyPreferences
@@ -21,127 +25,130 @@ import kotlinx.coroutines.delay
 
 /** 管理本机代理配置并展示服务实际监听状态。 */
 @Composable
-<span class="nc" id="L24">internal fun SettingsAdbProxyPage(s: Strings, onBack: () -&gt; Unit) {</span>
-<span class="nc" id="L25">    val context = LocalContext.current</span>
-<span class="nc" id="L26">    val p = s.proxy</span>
-<span class="nc" id="L27">    var enabled by remember { mutableStateOf(ProxyPreferences.enabled(context)) }</span>
-<span class="nc" id="L28">    var allowLan by remember { mutableStateOf(ProxyPreferences.allowLan(context)) }</span>
-<span class="nc" id="L29">    var showLanWarning by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L28">internal fun SettingsAdbProxyPage(s: Strings, onBack: () -&gt; Unit) {</span>
+<span class="fc" id="L29">    val context = LocalContext.current</span>
+<span class="fc" id="L30">    val p = s.proxy</span>
+<span class="pc" id="L31">    var enabled by remember { mutableStateOf(ProxyPreferences.enabled(context)) }</span>
+<span class="pc" id="L32">    var allowLan by remember { mutableStateOf(ProxyPreferences.allowLan(context)) }</span>
+<span class="pc" id="L33">    var showLanWarning by remember { mutableStateOf(false) }</span>
 
     fun changeLan(allow: Boolean) {
-<span class="nc" id="L32">        ProxyPreferences.setAllowLan(context, allow)</span>
-<span class="nc" id="L33">        allowLan = allow</span>
-<span class="nc bnc" id="L34" title="All 2 branches missed.">        if (enabled) {</span>
-<span class="nc" id="L35">            AdbServerProxy.stop()</span>
-<span class="nc" id="L36">            AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allow)</span>
+<span class="nc" id="L36">        ProxyPreferences.setAllowLan(context, allow)</span>
+<span class="nc" id="L37">        allowLan = allow</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">        if (enabled) {</span>
+<span class="nc" id="L39">            AdbServerProxy.stop()</span>
+<span class="nc" id="L40">            AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allow)</span>
         }
-<span class="nc" id="L38">    }</span>
-<span class="nc" id="L39">    var portText by remember { mutableStateOf(ProxyPreferences.port(context).toString()) }</span>
-<span class="nc" id="L40">    var status by remember { mutableStateOf(AdbServerProxy.status()) }</span>
-<span class="nc bnc" id="L41" title="All 8 branches missed.">    val port = portText.toIntOrNull()?.takeIf { it in 1024..65535 }</span>
-<span class="nc" id="L42">    LaunchedEffect(Unit) {</span>
-<span class="nc" id="L43">        while (true) {</span>
-<span class="nc" id="L44">            status = AdbServerProxy.status()</span>
-<span class="nc" id="L45">            delay(500)</span>
+<span class="nc" id="L42">    }</span>
+<span class="pc" id="L43">    var portText by remember { mutableStateOf(ProxyPreferences.port(context).toString()) }</span>
+<span class="fc" id="L44">    var status by remember { mutableStateOf(AdbServerProxy.status()) }</span>
+<span class="pc bpc" id="L45" title="4 of 8 branches missed.">    val port = portText.toIntOrNull()?.takeIf { it in 1024..65535 }</span>
+<span class="fc" id="L46">    LaunchedEffect(Unit) {</span>
+<span class="fc" id="L47">        while (true) {</span>
+<span class="fc" id="L48">            status = AdbServerProxy.status()</span>
+<span class="pc" id="L49">            delay(500)</span>
         }
     }
-<span class="nc bnc" id="L48" title="All 2 branches missed.">    if (showLanWarning) {</span>
-<span class="nc" id="L49">        AlertDialog(</span>
-<span class="nc" id="L50">            onDismissRequest = { showLanWarning = false },</span>
-<span class="nc" id="L51">            title = { Text(p.warningTitle) },</span>
-<span class="nc" id="L52">            text = { Text(p.warningMessage) },</span>
-<span class="nc" id="L53">            confirmButton = {</span>
-<span class="nc" id="L54">                TextButton(onClick = {</span>
-<span class="nc" id="L55">                    changeLan(true)</span>
-<span class="nc" id="L56">                    status = AdbServerProxy.status()</span>
-<span class="nc" id="L57">                    showLanWarning = false</span>
-<span class="nc" id="L58">                }) { Text(p.confirmLan) }</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">    if (showLanWarning) {</span>
+<span class="nc" id="L53">        AdaptiveActionDialog(</span>
+<span class="nc" id="L54">            onDismissRequest = { showLanWarning = false },</span>
+<span class="nc" id="L55">            title = { Text(p.warningTitle) },</span>
+<span class="nc" id="L56">            text = { ScrollableDialogText(p.warningMessage) },</span>
+<span class="nc" id="L57">            confirmButton = {</span>
+<span class="nc" id="L58">                TextButton(onClick = {</span>
+<span class="nc" id="L59">                    changeLan(true)</span>
+<span class="nc" id="L60">                    status = AdbServerProxy.status()</span>
+<span class="nc" id="L61">                    showLanWarning = false</span>
+<span class="nc" id="L62">                }) { Text(p.confirmLan, textAlign = TextAlign.Center) }</span>
             },
-<span class="nc" id="L60">            dismissButton = {</span>
-<span class="nc" id="L61">                TextButton(onClick = { showLanWarning = false }) {</span>
-<span class="nc" id="L62">                    Text(p.cancel)</span>
+<span class="nc" id="L64">            dismissButton = {</span>
+<span class="nc" id="L65">                TextButton(onClick = { showLanWarning = false }) {</span>
+<span class="nc" id="L66">                    Text(p.cancel)</span>
                 }
             }
         )
     }
-<span class="nc" id="L67">    Column(Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L68">        Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L69">            IconButton(onClick = onBack) {</span>
-<span class="nc" id="L70">                Icon(Icons.Filled.ArrowBack, contentDescription = p.back)</span>
-            }
-<span class="nc" id="L72">            Text(p.title, style = MaterialTheme.typography.titleMedium)</span>
-<span class="nc" id="L73">        }</span>
-<span class="nc" id="L74">        Column(</span>
-<span class="nc" id="L75">            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),</span>
-<span class="nc" id="L76">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="fc" id="L71">    Column(Modifier.fillMaxSize()) {</span>
+<span class="fc" id="L72">        Row(</span>
+<span class="fc" id="L73">            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="fc" id="L74">            verticalAlignment = Alignment.CenterVertically</span>
         ) {
-<span class="nc" id="L78">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L79">                Text(p.enable, Modifier.weight(1f))</span>
-<span class="nc" id="L80">                Switch(checked = enabled, onCheckedChange = { value -&gt;</span>
-<span class="nc" id="L81">                    ProxyPreferences.setEnabled(context, value)</span>
-<span class="nc" id="L82">                    enabled = value</span>
-<span class="nc bnc" id="L83" title="All 2 branches missed.">                    if (value) AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allowLan) else AdbServerProxy.stop()</span>
-<span class="nc" id="L84">                    status = AdbServerProxy.status()</span>
-<span class="nc" id="L85">                })</span>
-<span class="nc" id="L86">            }</span>
-<span class="nc" id="L87">            Text(</span>
-<span class="nc" id="L88">                p.description,</span>
-<span class="nc" id="L89">                style = MaterialTheme.typography.bodySmall</span>
+<span class="fc" id="L76">            IconButton(onClick = onBack) {</span>
+<span class="fc" id="L77">                Icon(Icons.Filled.ArrowBack, contentDescription = p.back)</span>
+            }
+<span class="fc" id="L79">            Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</span>
+<span class="fc" id="L80">        }</span>
+<span class="fc" id="L81">        Column(</span>
+<span class="fc" id="L82">            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),</span>
+<span class="fc" id="L83">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+        ) {
+<span class="fc" id="L85">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L86">                Text(p.enable, Modifier.weight(1f))</span>
+<span class="fc" id="L87">                Switch(checked = enabled, onCheckedChange = { value -&gt;</span>
+<span class="nc" id="L88">                    ProxyPreferences.setEnabled(context, value)</span>
+<span class="nc" id="L89">                    enabled = value</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">                    if (value) AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allowLan) else AdbServerProxy.stop()</span>
+<span class="nc" id="L91">                    status = AdbServerProxy.status()</span>
+<span class="nc" id="L92">                })</span>
+<span class="fc" id="L93">            }</span>
+<span class="fc" id="L94">            Text(</span>
+<span class="fc" id="L95">                p.description,</span>
+<span class="fc" id="L96">                style = MaterialTheme.typography.bodySmall</span>
             )
-<span class="nc" id="L91">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L92">                Text(p.allowLan, Modifier.weight(1f))</span>
-<span class="nc" id="L93">                Switch(checked = allowLan, enabled = enabled, onCheckedChange = { allow -&gt;</span>
-<span class="nc bnc" id="L94" title="All 2 branches missed.">                    if (allow) showLanWarning = true else {</span>
-<span class="nc" id="L95">                        changeLan(false)</span>
-<span class="nc" id="L96">                        status = AdbServerProxy.status()</span>
+<span class="fc" id="L98">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L99">                Text(p.allowLan, Modifier.weight(1f))</span>
+<span class="fc" id="L100">                Switch(checked = allowLan, enabled = enabled, onCheckedChange = { allow -&gt;</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                    if (allow) showLanWarning = true else {</span>
+<span class="nc" id="L102">                        changeLan(false)</span>
+<span class="nc" id="L103">                        status = AdbServerProxy.status()</span>
                     }
-<span class="nc" id="L98">                })</span>
-<span class="nc" id="L99">            }</span>
-<span class="nc" id="L100">            Text(</span>
-<span class="nc" id="L101">                p.lanDescription,</span>
-<span class="nc" id="L102">                style = MaterialTheme.typography.bodySmall</span>
+<span class="nc" id="L105">                })</span>
+<span class="fc" id="L106">            }</span>
+<span class="fc" id="L107">            Text(</span>
+<span class="fc" id="L108">                p.lanDescription,</span>
+<span class="fc" id="L109">                style = MaterialTheme.typography.bodySmall</span>
             )
-<span class="nc" id="L104">            OutlinedTextField(</span>
-<span class="nc" id="L105">                value = portText,</span>
-<span class="nc" id="L106">                onValueChange = { portText = it },</span>
-<span class="nc" id="L107">                label = { Text(p.port) },</span>
-<span class="nc" id="L108">                supportingText = { Text(p.portHint) },</span>
-<span class="nc bnc" id="L109" title="All 2 branches missed.">                isError = port == null,</span>
-<span class="nc" id="L110">                singleLine = true,</span>
-<span class="nc" id="L111">                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
-<span class="nc" id="L112">                modifier = Modifier.fillMaxWidth()</span>
+<span class="fc" id="L111">            OutlinedTextField(</span>
+<span class="fc" id="L112">                value = portText,</span>
+<span class="pc" id="L113">                onValueChange = { portText = it },</span>
+<span class="fc" id="L114">                label = { Text(p.port) },</span>
+<span class="fc" id="L115">                supportingText = { Text(p.portHint) },</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">                isError = port == null,</span>
+<span class="fc" id="L117">                singleLine = true,</span>
+<span class="fc" id="L118">                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),</span>
+<span class="fc" id="L119">                modifier = Modifier.fillMaxWidth()</span>
             )
-<span class="nc bnc" id="L114" title="All 2 branches missed.">            Button(enabled = port != null, onClick = {</span>
-<span class="nc bnc" id="L115" title="All 2 branches missed.">                port?.let { value -&gt;</span>
-<span class="nc" id="L116">                    ProxyPreferences.setPort(context, value)</span>
-<span class="nc bnc" id="L117" title="All 2 branches missed.">                    if (enabled) {</span>
-<span class="nc" id="L118">                        AdbServerProxy.stop()</span>
-<span class="nc" id="L119">                        AdbServerProxy.start(value, allowLan = allowLan)</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">            Button(modifier = Modifier.fillMaxWidth(), enabled = port != null, onClick = {</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">                port?.let { value -&gt;</span>
+<span class="nc" id="L123">                    ProxyPreferences.setPort(context, value)</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">                    if (enabled) {</span>
+<span class="nc" id="L125">                        AdbServerProxy.stop()</span>
+<span class="nc" id="L126">                        AdbServerProxy.start(value, allowLan = allowLan)</span>
                     }
-<span class="nc" id="L121">                    status = AdbServerProxy.status()</span>
-<span class="nc" id="L122">                }</span>
-<span class="nc" id="L123">            }) {</span>
-<span class="nc" id="L124">                Text(p.savePort)</span>
+<span class="nc" id="L128">                    status = AdbServerProxy.status()</span>
+<span class="nc" id="L129">                }</span>
+<span class="pc" id="L130">            }) {</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">                Text(if (enabled) p.savePortAndRestart else p.savePort, textAlign = TextAlign.Center)</span>
             }
-<span class="nc" id="L126">            HorizontalDivider()</span>
-<span class="nc" id="L127">            val message = when {</span>
-<span class="nc bnc" id="L128" title="All 2 branches missed.">                status.starting -&gt; p.starting</span>
-<span class="nc bnc" id="L129" title="All 2 branches missed.">                status.port != null -&gt; p.listening.format(status.address, status.port)</span>
-<span class="nc bnc" id="L130" title="All 2 branches missed.">                status.error != null -&gt; p.error.format(status.error)</span>
-<span class="nc" id="L131">                else -&gt; p.stopped</span>
+<span class="fc" id="L133">            HorizontalDivider()</span>
+<span class="fc" id="L134">            val message = when {</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">                status.starting -&gt; p.starting</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                status.port != null -&gt; p.listening.format(status.address, status.port)</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">                status.error != null -&gt; p.error.format(status.error)</span>
+<span class="fc" id="L138">                else -&gt; p.stopped</span>
             }
-<span class="nc" id="L133">            Text(message, style = MaterialTheme.typography.bodyMedium)</span>
-<span class="nc bnc" id="L134" title="All 6 branches missed.">            if (enabled &amp;&amp; status.port == null &amp;&amp; !status.starting) {</span>
-<span class="nc" id="L135">                OutlinedButton(onClick = {</span>
-<span class="nc" id="L136">                    AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allowLan)</span>
-<span class="nc" id="L137">                    status = AdbServerProxy.status()</span>
-<span class="nc" id="L138">                }) { Text(p.retry) }</span>
+<span class="fc" id="L140">            Text(message, style = MaterialTheme.typography.bodyMedium)</span>
+<span class="pc bpc" id="L141" title="5 of 6 branches missed.">            if (enabled &amp;&amp; status.port == null &amp;&amp; !status.starting) {</span>
+<span class="pc" id="L142">                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {</span>
+<span class="nc" id="L143">                    AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allowLan)</span>
+<span class="nc" id="L144">                    status = AdbServerProxy.status()</span>
+<span class="nc" id="L145">                }) { Text(p.retry, textAlign = TextAlign.Center) }</span>
             }
-<span class="nc" id="L140">            Text(</span>
-<span class="nc" id="L141">                p.limitations,</span>
-<span class="nc" id="L142">                style = MaterialTheme.typography.bodySmall</span>
+<span class="fc" id="L147">            Text(</span>
+<span class="fc" id="L148">                p.limitations,</span>
+<span class="fc" id="L149">                style = MaterialTheme.typography.bodySmall</span>
             )
-<span class="nc" id="L144">        }</span>
-<span class="nc" id="L145">    }</span>
+<span class="fc" id="L151">        }</span>
+<span class="fc" id="L152">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

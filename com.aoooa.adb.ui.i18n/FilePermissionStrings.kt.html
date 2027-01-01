@@ -34,6 +34,14 @@
 <span class="fc" id="L34">    &quot;The selected value is already set. No change was made.&quot;, &quot;The device could not complete the change.&quot;, &quot;Elevate (SU)&quot;, &quot;: &quot;</span>
 )
 
+<span class="fc" id="L37">private val filePermissionsRu = FilePermissionStrings(</span>
+<span class="fc" id="L38">    &quot;Права доступа&quot;, &quot;Владелец&quot;, &quot;Группа&quot;, &quot;Остальные&quot;, &quot;Сменить владельца&quot;, &quot;Сменить группу&quot;,</span>
+<span class="fc" id="L39">    &quot;Чтение&quot;, &quot;Запись&quot;, &quot;Выполнение&quot;, &quot;Чтение прав доступа…&quot;, &quot;Не удалось прочитать права доступа к файлу.&quot;,</span>
+<span class="fc" id="L40">    &quot;Не удалось подтвердить изменение. Проверьте свойства файла ещё раз.&quot;, &quot;Изменение подтверждено&quot;,</span>
+<span class="fc" id="L41">    &quot;Это значение уже установлено. Изменений нет.&quot;, &quot;Не удалось применить изменение на устройстве.&quot;,</span>
+<span class="fc" id="L42">    &quot;Права суперпользователя (SU)&quot;, &quot;: &quot;</span>
+)
+
 internal val Strings.filePermissions: FilePermissionStrings
-<span class="pc bpc" id="L38" title="1 of 2 branches missed.">    get() = if (this === I18n.zh) filePermissionsZh else filePermissionsEn</span>
+<span class="fc" id="L46">    get() = localized(filePermissionsZh, filePermissionsEn, filePermissionsRu)</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

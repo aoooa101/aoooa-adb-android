@@ -35,6 +35,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -58,6 +59,11 @@ import com.aoooa.adb.ui.files.FileManagerScreen
 import com.aoooa.adb.ui.i18n.Strings
 import kotlinx.coroutines.launch
 
+@Composable
+<span class="fc" id="L63">internal fun TerminalChipLabel(text: String) {</span>
+<span class="fc" id="L64">    Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)</span>
+}
+
 /**
  * 日志配置管理弹窗（包含 Shizuku 连接入口、日志来源单选、白名单/黑名单互斥管理与应用选择器）
  */
@@ -67,484 +73,478 @@ fun LogSettingsDialog(
     s: Strings,
     context: Context,
     onDismiss: () -&gt; Unit
-<span class="nc" id="L70">) {</span>
-<span class="nc" id="L71">    val connected by AdbManager.connected</span>
-<span class="nc" id="L72">    val isShizukuAuthorized by ShizukuManager.isAuthorized</span>
-<span class="nc" id="L73">    val isShizukuAlive by ShizukuManager.isBinderAlive</span>
+<span class="nc" id="L76">) {</span>
+<span class="nc" id="L77">    val connected by AdbManager.connected</span>
+<span class="nc" id="L78">    val isShizukuAuthorized by ShizukuManager.isAuthorized</span>
+<span class="nc" id="L79">    val isShizukuAlive by ShizukuManager.isBinderAlive</span>
 
-<span class="nc" id="L75">    var logSource by LogManager.logSource</span>
-<span class="nc" id="L76">    var filterMode by LogManager.filterMode</span>
-<span class="nc" id="L77">    var bufferMode by LogManager.bufferMode</span>
-<span class="nc" id="L78">    var includeHistory by LogManager.includeHistory</span>
-<span class="nc" id="L79">    var historyLines by LogManager.historyLines</span>
-<span class="nc" id="L80">    var minLevel by LogManager.minLevel</span>
-<span class="nc" id="L81">    var maxBufferLines by LogManager.maxBufferLines</span>
-<span class="nc" id="L82">    var enabledLevelsMask by LogManager.enabledLevelsMask</span>
-<span class="nc" id="L83">    var typeFilter by LogManager.typeFilter</span>
-<span class="nc" id="L84">    var tagInclude by LogManager.tagInclude</span>
-<span class="nc" id="L85">    var tagExclude by LogManager.tagExclude</span>
-<span class="nc" id="L86">    var keywordInclude by LogManager.keywordInclude</span>
-<span class="nc" id="L87">    var keywordExclude by LogManager.keywordExclude</span>
-<span class="nc" id="L88">    var useRegex by LogManager.useRegex</span>
-<span class="nc" id="L89">    var highlightSpecial by LogManager.highlightSpecial</span>
-<span class="nc" id="L90">    val whitelist = LogManager.whitelist</span>
-<span class="nc" id="L91">    val blacklist = LogManager.blacklist</span>
-<span class="nc" id="L92">    val isCapturing by LogManager.isCapturing</span>
-<span class="nc" id="L93">    val receivedCount by LogManager.receivedCount</span>
-<span class="nc" id="L94">    val filteredDropCount by LogManager.filteredDropCount</span>
-<span class="nc" id="L95">    val ringDropCount by LogManager.ringDropCount</span>
+<span class="nc" id="L81">    var logSource by LogManager.logSource</span>
+<span class="nc" id="L82">    var filterMode by LogManager.filterMode</span>
+<span class="nc" id="L83">    var bufferMode by LogManager.bufferMode</span>
+<span class="nc" id="L84">    var includeHistory by LogManager.includeHistory</span>
+<span class="nc" id="L85">    var historyLines by LogManager.historyLines</span>
+<span class="nc" id="L86">    var minLevel by LogManager.minLevel</span>
+<span class="nc" id="L87">    var maxBufferLines by LogManager.maxBufferLines</span>
+<span class="nc" id="L88">    var enabledLevelsMask by LogManager.enabledLevelsMask</span>
+<span class="nc" id="L89">    var typeFilter by LogManager.typeFilter</span>
+<span class="nc" id="L90">    var tagInclude by LogManager.tagInclude</span>
+<span class="nc" id="L91">    var tagExclude by LogManager.tagExclude</span>
+<span class="nc" id="L92">    var keywordInclude by LogManager.keywordInclude</span>
+<span class="nc" id="L93">    var keywordExclude by LogManager.keywordExclude</span>
+<span class="nc" id="L94">    var useRegex by LogManager.useRegex</span>
+<span class="nc" id="L95">    var highlightSpecial by LogManager.highlightSpecial</span>
+<span class="nc" id="L96">    val whitelist = LogManager.whitelist</span>
+<span class="nc" id="L97">    val blacklist = LogManager.blacklist</span>
+<span class="nc" id="L98">    val isCapturing by LogManager.isCapturing</span>
+<span class="nc" id="L99">    val receivedCount by LogManager.receivedCount</span>
+<span class="nc" id="L100">    val filteredDropCount by LogManager.filteredDropCount</span>
+<span class="nc" id="L101">    val ringDropCount by LogManager.ringDropCount</span>
 
-<span class="nc" id="L97">    var showDisconnectConfirmDialog by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L98">    var showAddRuleDialog by remember { mutableStateOf&lt;FilterMode?&gt;(null) }</span>
+<span class="nc" id="L103">    var showDisconnectConfirmDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L104">    var showAddRuleDialog by remember { mutableStateOf&lt;FilterMode?&gt;(null) }</span>
 
-<span class="nc" id="L100">    val levelLabels = listOf(&quot;V&quot;, &quot;D&quot;, &quot;I&quot;, &quot;W&quot;, &quot;E&quot;, &quot;F&quot;)</span>
+<span class="nc" id="L106">    val levelLabels = listOf(&quot;V&quot;, &quot;D&quot;, &quot;I&quot;, &quot;W&quot;, &quot;E&quot;, &quot;F&quot;)</span>
 
-<span class="nc bnc" id="L102" title="All 2 branches missed.">    Dialog(onDismissRequest = {</span>
-<span class="nc" id="L103">        LogManager.saveSettings()</span>
-<span class="nc" id="L104">        onDismiss()</span>
-<span class="nc" id="L105">    }) {</span>
-<span class="nc" id="L106">        Card(</span>
-<span class="nc" id="L107">            modifier = Modifier</span>
-<span class="nc" id="L108">                .fillMaxWidth()</span>
-<span class="nc" id="L109">                .padding(16.dp),</span>
-<span class="nc" id="L110">            shape = RoundedCornerShape(16.dp),</span>
-<span class="nc" id="L111">            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
-<span class="nc" id="L112">        ) {</span>
-<span class="nc" id="L113">            Column(</span>
-<span class="nc" id="L114">                modifier = Modifier</span>
-<span class="nc" id="L115">                    .fillMaxWidth()</span>
-<span class="nc" id="L116">                    .heightIn(max = 640.dp)</span>
-<span class="nc" id="L117">                    .verticalScroll(rememberScrollState())</span>
-<span class="nc" id="L118">                    .padding(16.dp)</span>
+<span class="nc bnc" id="L108" title="All 2 branches missed.">    Dialog(onDismissRequest = {</span>
+<span class="nc" id="L109">        LogManager.saveSettings()</span>
+<span class="nc" id="L110">        onDismiss()</span>
+<span class="nc" id="L111">    }) {</span>
+<span class="nc" id="L112">        Card(</span>
+<span class="nc" id="L113">            modifier = Modifier</span>
+<span class="nc" id="L114">                .fillMaxWidth()</span>
+<span class="nc" id="L115">                .padding(16.dp),</span>
+<span class="nc" id="L116">            shape = RoundedCornerShape(16.dp),</span>
+<span class="nc" id="L117">            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L118">        ) {</span>
+<span class="nc" id="L119">            Column(</span>
+<span class="nc" id="L120">                modifier = Modifier</span>
+<span class="nc" id="L121">                    .fillMaxWidth()</span>
+<span class="nc" id="L122">                    .heightIn(max = 640.dp)</span>
+<span class="nc" id="L123">                    .verticalScroll(rememberScrollState())</span>
+<span class="nc" id="L124">                    .padding(16.dp)</span>
             ) {
-<span class="nc" id="L120">                Row(</span>
-<span class="nc" id="L121">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L122">                    horizontalArrangement = Arrangement.SpaceBetween,</span>
-<span class="nc" id="L123">                    verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L126">                Row(</span>
+<span class="nc" id="L127">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L128">                    horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L129">                    verticalAlignment = Alignment.CenterVertically</span>
                 ) {
-<span class="nc" id="L125">                    Text(</span>
-<span class="nc" id="L126">                        text = s.logSettingsTitle,</span>
-<span class="nc" id="L127">                        style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L128">                        fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L131">                    Text(</span>
+<span class="nc" id="L132">                        text = s.logSettingsTitle,</span>
+<span class="nc" id="L133">                        style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L134">                        fontWeight = FontWeight.Bold</span>
                     )
-<span class="nc" id="L130">                    IconButton(</span>
-<span class="nc" id="L131">                        onClick = {</span>
-<span class="nc" id="L132">                            LogManager.saveSettings()</span>
-<span class="nc" id="L133">                            onDismiss()</span>
-<span class="nc" id="L134">                        },</span>
-<span class="nc" id="L135">                        modifier = Modifier.size(28.dp)</span>
-<span class="nc" id="L136">                    ) {</span>
-<span class="nc" id="L137">                        Icon(Icons.Filled.Close, contentDescription = s.logCloseCd, modifier = Modifier.size(20.dp))</span>
+<span class="nc" id="L136">                    IconButton(</span>
+<span class="nc" id="L137">                        onClick = {</span>
+<span class="nc" id="L138">                            LogManager.saveSettings()</span>
+<span class="nc" id="L139">                            onDismiss()</span>
+<span class="nc" id="L140">                        },</span>
+<span class="nc" id="L141">                        modifier = Modifier.size(28.dp)</span>
+<span class="nc" id="L142">                    ) {</span>
+<span class="nc" id="L143">                        Icon(Icons.Filled.Close, contentDescription = s.logCloseCd, modifier = Modifier.size(20.dp))</span>
                     }
-<span class="nc" id="L139">                }</span>
+<span class="nc" id="L145">                }</span>
 
-<span class="nc" id="L141">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L147">                Spacer(Modifier.height(12.dp))</span>
 
                 // 1. Shizuku 连接与权限卡片
-<span class="nc" id="L144">                Card(</span>
-<span class="nc" id="L145">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L146">                    shape = RoundedCornerShape(12.dp),</span>
-<span class="nc" id="L147">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
-<span class="nc" id="L148">                ) {</span>
-<span class="nc" id="L149">                    Column(modifier = Modifier.padding(12.dp)) {</span>
-<span class="nc" id="L150">                        Text(</span>
-<span class="nc" id="L151">                            text = s.logShizukuTitle,</span>
-<span class="nc" id="L152">                            style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L153">                            fontWeight = FontWeight.Bold</span>
-                        )
-<span class="nc" id="L155">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L150">                Card(</span>
+<span class="nc" id="L151">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L152">                    shape = RoundedCornerShape(12.dp),</span>
+<span class="nc" id="L153">                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="nc" id="L154">                ) {</span>
+<span class="nc" id="L155">                    Column(modifier = Modifier.padding(12.dp)) {</span>
 <span class="nc" id="L156">                        Text(</span>
-<span class="nc" id="L157">                            text = s.logShizukuDesc,</span>
-<span class="nc" id="L158">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L159">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L157">                            text = s.logShizukuTitle,</span>
+<span class="nc" id="L158">                            style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L159">                            fontWeight = FontWeight.Bold</span>
                         )
-<span class="nc" id="L161">                        Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L161">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L162">                        Text(</span>
+<span class="nc" id="L163">                            text = s.logShizukuDesc,</span>
+<span class="nc" id="L164">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L165">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                        )
+<span class="nc" id="L167">                        Spacer(Modifier.height(8.dp))</span>
 
-<span class="nc bnc" id="L163" title="All 2 branches missed.">                        if (connected) {</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">                        if (connected) {</span>
                             // 当已连接外部调试设备：置灰并显示已连接，点击触发断开确认
-<span class="nc" id="L165">                            Button(</span>
-<span class="nc" id="L166">                                onClick = { showDisconnectConfirmDialog = true },</span>
-<span class="nc" id="L167">                                modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L168">                                colors = ButtonDefaults.buttonColors(</span>
-<span class="nc" id="L169">                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,</span>
-<span class="nc" id="L170">                                    contentColor = MaterialTheme.colorScheme.error</span>
+<span class="nc" id="L171">                            Button(</span>
+<span class="nc" id="L172">                                onClick = { showDisconnectConfirmDialog = true },</span>
+<span class="nc" id="L173">                                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L174">                                colors = ButtonDefaults.buttonColors(</span>
+<span class="nc" id="L175">                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="nc" id="L176">                                    contentColor = MaterialTheme.colorScheme.error</span>
                                 )
-<span class="nc" id="L172">                            ) {</span>
-<span class="nc" id="L173">                                Icon(Icons.Filled.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L174">                                Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L175">                                Text(s.logConnectedDebugDisconnect, fontSize = 12.sp)</span>
+<span class="nc" id="L178">                            ) {</span>
+<span class="nc" id="L179">                                Icon(Icons.Filled.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L180">                                Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L181">                                Text(s.logConnectedDebugDisconnect, textAlign = TextAlign.Center)</span>
                             }
-<span class="nc" id="L177">                        } else {</span>
+<span class="nc" id="L183">                        } else {</span>
                             // 未连接普通外部设备
-<span class="nc bnc" id="L179" title="All 2 branches missed.">                            if (isShizukuAuthorized) {</span>
-<span class="nc" id="L180">                                Button(</span>
-<span class="nc" id="L181">                                    onClick = {},</span>
-<span class="nc" id="L182">                                    enabled = false,</span>
-<span class="nc" id="L183">                                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L184">                                    colors = ButtonDefaults.buttonColors(</span>
-<span class="nc" id="L185">                                        disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,</span>
-<span class="nc" id="L186">                                        disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">                            if (isShizukuAuthorized) {</span>
+<span class="nc" id="L186">                                Button(</span>
+<span class="nc" id="L187">                                    onClick = {},</span>
+<span class="nc" id="L188">                                    enabled = false,</span>
+<span class="nc" id="L189">                                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L190">                                    colors = ButtonDefaults.buttonColors(</span>
+<span class="nc" id="L191">                                        disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,</span>
+<span class="nc" id="L192">                                        disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer</span>
                                     )
-<span class="nc" id="L188">                                ) {</span>
-<span class="nc" id="L189">                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L190">                                    Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L191">                                    Text(s.logShizukuAuthorized, fontSize = 12.sp)</span>
+<span class="nc" id="L194">                                ) {</span>
+<span class="nc" id="L195">                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L196">                                    Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L197">                                    Text(s.logShizukuAuthorized, textAlign = TextAlign.Center)</span>
                                 }
-<span class="nc" id="L193">                            } else {</span>
-<span class="nc" id="L194">                                Button(</span>
-<span class="nc" id="L195">                                    onClick = {</span>
-<span class="nc" id="L196">                                        ShizukuManager.requestPermission()</span>
-<span class="nc" id="L197">                                    },</span>
-<span class="nc" id="L198">                                    modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L199">                                ) {</span>
-<span class="nc" id="L200">                                    Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L201">                                    Spacer(Modifier.width(6.dp))</span>
-<span class="nc bnc" id="L202" title="All 2 branches missed.">                                    Text(if (isShizukuAlive) s.logShizukuConnectAuth else s.logShizukuConnectNeedService, fontSize = 12.sp)</span>
+<span class="nc" id="L199">                            } else {</span>
+<span class="nc" id="L200">                                Button(</span>
+<span class="nc" id="L201">                                    onClick = {</span>
+<span class="nc" id="L202">                                        ShizukuManager.requestPermission()</span>
+<span class="nc" id="L203">                                    },</span>
+<span class="nc" id="L204">                                    modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L205">                                ) {</span>
+<span class="nc" id="L206">                                    Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L207">                                    Spacer(Modifier.width(6.dp))</span>
+<span class="nc bnc" id="L208" title="All 2 branches missed.">                                    Text(if (isShizukuAlive) s.logShizukuConnectAuth else s.logShizukuConnectNeedService, textAlign = TextAlign.Center)</span>
                                 }
                             }
                         }
-<span class="nc" id="L206">                    }</span>
+<span class="nc" id="L212">                    }</span>
                 }
 
-<span class="nc" id="L209">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L215">                Spacer(Modifier.height(12.dp))</span>
 
                 // 2. 日志来源选择
-<span class="nc" id="L212">                Text(</span>
-<span class="nc" id="L213">                    text = s.logSourceTitle,</span>
-<span class="nc" id="L214">                    style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L215">                    fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L218">                Text(</span>
+<span class="nc" id="L219">                    text = s.logSourceTitle,</span>
+<span class="nc" id="L220">                    style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L221">                    fontWeight = FontWeight.Bold</span>
                 )
-<span class="nc" id="L217">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L218">                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
-<span class="nc" id="L219">                    FilterChip(</span>
-<span class="nc bnc" id="L220" title="All 2 branches missed.">                        selected = logSource == LogSource.FULL_DEVICE,</span>
-<span class="nc" id="L221">                        onClick = {</span>
-<span class="nc" id="L222">                            logSource = LogSource.FULL_DEVICE</span>
-<span class="nc" id="L223">                            LogManager.saveSettings()</span>
-<span class="nc" id="L224">                        },</span>
-<span class="nc" id="L225">                        label = { Text(s.logSourceFullDevice, fontSize = 12.sp) },</span>
-<span class="nc" id="L226">                        modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L223">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L224">                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc" id="L225">                    FilterChip(</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">                        selected = logSource == LogSource.FULL_DEVICE,</span>
+<span class="nc" id="L227">                        onClick = {</span>
+<span class="nc" id="L228">                            logSource = LogSource.FULL_DEVICE</span>
+<span class="nc" id="L229">                            LogManager.saveSettings()</span>
+<span class="nc" id="L230">                        },</span>
+<span class="nc" id="L231">                        label = { TerminalChipLabel(s.logSourceFullDevice) }</span>
                     )
-<span class="nc" id="L228">                    FilterChip(</span>
-<span class="nc bnc" id="L229" title="All 2 branches missed.">                        selected = logSource == LogSource.TARGET_APPS,</span>
-<span class="nc" id="L230">                        onClick = {</span>
-<span class="nc" id="L231">                            logSource = LogSource.TARGET_APPS</span>
+<span class="nc" id="L233">                    FilterChip(</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">                        selected = logSource == LogSource.TARGET_APPS,</span>
+<span class="nc" id="L235">                        onClick = {</span>
+<span class="nc" id="L236">                            logSource = LogSource.TARGET_APPS</span>
                             // 指定应用相关默认切到白名单，避免“看起来选了却仍全量放行”
-<span class="nc bnc" id="L233" title="All 2 branches missed.">                            if (filterMode == FilterMode.NONE) {</span>
-<span class="nc" id="L234">                                filterMode = FilterMode.WHITELIST</span>
+<span class="nc bnc" id="L238" title="All 2 branches missed.">                            if (filterMode == FilterMode.NONE) {</span>
+<span class="nc" id="L239">                                filterMode = FilterMode.WHITELIST</span>
                             }
-<span class="nc" id="L236">                            LogManager.saveSettings()</span>
-<span class="nc" id="L237">                        },</span>
-<span class="nc" id="L238">                        label = { Text(s.logSourceTargetApps, fontSize = 12.sp) },</span>
-<span class="nc" id="L239">                        modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L241">                            LogManager.saveSettings()</span>
+<span class="nc" id="L242">                        },</span>
+<span class="nc" id="L243">                        label = { TerminalChipLabel(s.logSourceTargetApps) }</span>
                     )
-<span class="nc" id="L241">                }</span>
-<span class="nc bnc" id="L242" title="All 6 branches missed.">                if (logSource == LogSource.TARGET_APPS &amp;&amp; whitelist.isEmpty() &amp;&amp; filterMode != FilterMode.BLACKLIST) {</span>
-<span class="nc" id="L243">                    Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L244">                    Text(</span>
-<span class="nc" id="L245">                        text = s.logSourceTargetAppsHint,</span>
-<span class="nc" id="L246">                        color = MaterialTheme.colorScheme.error,</span>
-<span class="nc" id="L247">                        fontSize = 11.sp</span>
+                }
+<span class="nc bnc" id="L246" title="All 6 branches missed.">                if (logSource == LogSource.TARGET_APPS &amp;&amp; whitelist.isEmpty() &amp;&amp; filterMode != FilterMode.BLACKLIST) {</span>
+<span class="nc" id="L247">                    Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L248">                    Text(</span>
+<span class="nc" id="L249">                        text = s.logSourceTargetAppsHint,</span>
+<span class="nc" id="L250">                        color = MaterialTheme.colorScheme.error,</span>
+<span class="nc" id="L251">                        fontSize = 11.sp</span>
                     )
                 }
 
-<span class="nc" id="L251">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L255">                Spacer(Modifier.height(12.dp))</span>
 
                 // 2.1 完整抓取参数
-<span class="nc" id="L254">                Text(</span>
-<span class="nc" id="L255">                    text = s.logCaptureParamsTitle,</span>
-<span class="nc" id="L256">                    style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L257">                    fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L258">                Text(</span>
+<span class="nc" id="L259">                    text = s.logCaptureParamsTitle,</span>
+<span class="nc" id="L260">                    style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L261">                    fontWeight = FontWeight.Bold</span>
                 )
-<span class="nc" id="L259">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L260">                Text(</span>
-<span class="nc bnc" id="L261" title="All 6 branches missed.">                    text = s.logBufferPrefix + when (bufferMode) {</span>
-<span class="nc" id="L262">                                        LogBufferMode.DEFAULT -&gt; s.logBufferDefault</span>
-<span class="nc" id="L263">                                        LogBufferMode.ALL -&gt; s.logBufferAll</span>
-<span class="nc" id="L264">                                        LogBufferMode.MAIN -&gt; s.logBufferMain</span>
-<span class="nc" id="L265">                                        LogBufferMode.SYSTEM -&gt; s.logBufferSystem</span>
-<span class="nc" id="L266">                                        LogBufferMode.CRASH -&gt; s.logBufferCrash</span>
-<span class="nc" id="L267">                                        LogBufferMode.EVENTS -&gt; s.logBufferEvents</span>
+<span class="nc" id="L263">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L264">                Text(</span>
+<span class="nc bnc" id="L265" title="All 6 branches missed.">                    text = s.logBufferPrefix + when (bufferMode) {</span>
+<span class="nc" id="L266">                                        LogBufferMode.DEFAULT -&gt; s.logBufferDefault</span>
+<span class="nc" id="L267">                                        LogBufferMode.ALL -&gt; s.logBufferAll</span>
+<span class="nc" id="L268">                                        LogBufferMode.MAIN -&gt; s.logBufferMain</span>
+<span class="nc" id="L269">                                        LogBufferMode.SYSTEM -&gt; s.logBufferSystem</span>
+<span class="nc" id="L270">                                        LogBufferMode.CRASH -&gt; s.logBufferCrash</span>
+<span class="nc" id="L271">                                        LogBufferMode.EVENTS -&gt; s.logBufferEvents</span>
                                     },
-<span class="nc" id="L269">                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L270">                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
-<span class="nc" id="L271">                    fontSize = 11.sp</span>
+<span class="nc" id="L273">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L274">                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="nc" id="L275">                    fontSize = 11.sp</span>
                 )
-<span class="nc" id="L273">                Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L274">                FlowRow(</span>
-<span class="nc" id="L275">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
-<span class="nc" id="L276">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L277">                ) {</span>
-<span class="nc" id="L278">                    LogBufferMode.entries.forEach { mode -&gt;</span>
-<span class="nc" id="L279">                        FilterChip(</span>
-<span class="nc bnc" id="L280" title="All 2 branches missed.">                            selected = bufferMode == mode,</span>
-<span class="nc" id="L281">                            onClick = {</span>
-<span class="nc" id="L282">                                bufferMode = mode</span>
-<span class="nc" id="L283">                                LogManager.saveSettings()</span>
-<span class="nc" id="L284">                            },</span>
-<span class="nc" id="L285">                            label = {</span>
-<span class="nc" id="L286">                                Text(</span>
-<span class="nc bnc" id="L287" title="All 6 branches missed.">                                    when (mode) {</span>
-<span class="nc" id="L288">                                        LogBufferMode.DEFAULT -&gt; s.logBufferDefault</span>
-<span class="nc" id="L289">                                        LogBufferMode.ALL -&gt; s.logBufferAll</span>
-<span class="nc" id="L290">                                        LogBufferMode.MAIN -&gt; s.logBufferMain</span>
-<span class="nc" id="L291">                                        LogBufferMode.SYSTEM -&gt; s.logBufferSystem</span>
-<span class="nc" id="L292">                                        LogBufferMode.CRASH -&gt; s.logBufferCrash</span>
-<span class="nc" id="L293">                                        LogBufferMode.EVENTS -&gt; s.logBufferEvents</span>
-                                    },
-<span class="nc" id="L295">                                    fontSize = 11.sp</span>
+<span class="nc" id="L277">                Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L278">                FlowRow(</span>
+<span class="nc" id="L279">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L280">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L281">                ) {</span>
+<span class="nc" id="L282">                    LogBufferMode.entries.forEach { mode -&gt;</span>
+<span class="nc" id="L283">                        FilterChip(</span>
+<span class="nc bnc" id="L284" title="All 2 branches missed.">                            selected = bufferMode == mode,</span>
+<span class="nc" id="L285">                            onClick = {</span>
+<span class="nc" id="L286">                                bufferMode = mode</span>
+<span class="nc" id="L287">                                LogManager.saveSettings()</span>
+<span class="nc" id="L288">                            },</span>
+<span class="nc" id="L289">                            label = {</span>
+<span class="nc" id="L290">                                TerminalChipLabel(</span>
+<span class="nc bnc" id="L291" title="All 6 branches missed.">                                    when (mode) {</span>
+<span class="nc" id="L292">                                        LogBufferMode.DEFAULT -&gt; s.logBufferDefault</span>
+<span class="nc" id="L293">                                        LogBufferMode.ALL -&gt; s.logBufferAll</span>
+<span class="nc" id="L294">                                        LogBufferMode.MAIN -&gt; s.logBufferMain</span>
+<span class="nc" id="L295">                                        LogBufferMode.SYSTEM -&gt; s.logBufferSystem</span>
+<span class="nc" id="L296">                                        LogBufferMode.CRASH -&gt; s.logBufferCrash</span>
+<span class="nc" id="L297">                                        LogBufferMode.EVENTS -&gt; s.logBufferEvents</span>
+                                    }
                                 )
                             }
                         )
-<span class="nc" id="L299">                    }</span>
+<span class="nc" id="L302">                    }</span>
                 }
 
-<span class="nc" id="L302">                Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L303">                Row(</span>
-<span class="nc" id="L304">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L305">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L306">                    horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="nc" id="L305">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L306">                Row(</span>
+<span class="nc" id="L307">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L308">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L309">                    horizontalArrangement = Arrangement.SpaceBetween</span>
                 ) {
-<span class="nc" id="L308">                    Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L309">                        Text(s.logIncludeHistoryLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)</span>
-<span class="nc" id="L310">                        Text(</span>
-<span class="nc" id="L311">                            text = s.logIncludeHistoryHint,</span>
-<span class="nc" id="L312">                            fontSize = 11.sp,</span>
-<span class="nc" id="L313">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L311">                    Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L312">                        Text(s.logIncludeHistoryLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L313">                        Text(</span>
+<span class="nc" id="L314">                            text = s.logIncludeHistoryHint,</span>
+<span class="nc" id="L315">                            fontSize = 11.sp,</span>
+<span class="nc" id="L316">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                         )
-<span class="nc" id="L315">                    }</span>
-<span class="nc" id="L316">                    Switch(</span>
-<span class="nc" id="L317">                        checked = includeHistory,</span>
-<span class="nc" id="L318">                        onCheckedChange = {</span>
-<span class="nc" id="L319">                            includeHistory = it</span>
-<span class="nc" id="L320">                            LogManager.saveSettings()</span>
-<span class="nc" id="L321">                        }</span>
+<span class="nc" id="L318">                    }</span>
+<span class="nc" id="L319">                    Switch(</span>
+<span class="nc" id="L320">                        checked = includeHistory,</span>
+<span class="nc" id="L321">                        onCheckedChange = {</span>
+<span class="nc" id="L322">                            includeHistory = it</span>
+<span class="nc" id="L323">                            LogManager.saveSettings()</span>
+<span class="nc" id="L324">                        }</span>
                     )
-<span class="nc" id="L323">                }</span>
+<span class="nc" id="L326">                }</span>
 
-<span class="nc bnc" id="L325" title="All 2 branches missed.">                if (includeHistory) {</span>
-<span class="nc" id="L326">                    Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L327">                    Text(s.logHistoryLines.format(historyLines), fontSize = 12.sp)</span>
-<span class="nc" id="L328">                    Slider(</span>
-<span class="nc" id="L329">                        value = historyLines.toFloat(),</span>
-<span class="nc" id="L330">                        onValueChange = { historyLines = it.toInt().coerceIn(50, 5000) },</span>
-<span class="nc" id="L331">                        onValueChangeFinished = { LogManager.saveSettings() },</span>
-<span class="nc" id="L332">                        valueRange = 50f..5000f,</span>
-<span class="nc" id="L333">                        steps = 98</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                if (includeHistory) {</span>
+<span class="nc" id="L329">                    Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L330">                    Text(s.logHistoryLines.format(historyLines), fontSize = 12.sp)</span>
+<span class="nc" id="L331">                    Slider(</span>
+<span class="nc" id="L332">                        value = historyLines.toFloat(),</span>
+<span class="nc" id="L333">                        onValueChange = { historyLines = it.toInt().coerceIn(50, 5000) },</span>
+<span class="nc" id="L334">                        onValueChangeFinished = { LogManager.saveSettings() },</span>
+<span class="nc" id="L335">                        valueRange = 50f..5000f,</span>
+<span class="nc" id="L336">                        steps = 98</span>
                     )
                 }
 
-<span class="nc" id="L337">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L338">                Text(s.logMinLevelLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)</span>
-<span class="nc" id="L339">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L340">                Row(</span>
-<span class="nc" id="L341">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L342">                    horizontalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L340">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L341">                Text(s.logMinLevelLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L342">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L343">                Row(</span>
+<span class="nc" id="L344">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L345">                    horizontalArrangement = Arrangement.spacedBy(4.dp)</span>
                 ) {
-<span class="nc" id="L344">                    levelLabels.forEachIndexed { idx, label -&gt;</span>
-<span class="nc" id="L345">                        FilterChip(</span>
-<span class="nc bnc" id="L346" title="All 2 branches missed.">                            selected = minLevel == idx,</span>
-<span class="nc" id="L347">                            onClick = {</span>
-<span class="nc" id="L348">                                minLevel = idx</span>
-<span class="nc" id="L349">                                LogManager.saveSettings()</span>
-<span class="nc" id="L350">                            },</span>
-<span class="nc" id="L351">                            label = { Text(label, fontSize = 11.sp) },</span>
-<span class="nc" id="L352">                            modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L347">                    levelLabels.forEachIndexed { idx, label -&gt;</span>
+<span class="nc" id="L348">                        FilterChip(</span>
+<span class="nc bnc" id="L349" title="All 2 branches missed.">                            selected = minLevel == idx,</span>
+<span class="nc" id="L350">                            onClick = {</span>
+<span class="nc" id="L351">                                minLevel = idx</span>
+<span class="nc" id="L352">                                LogManager.saveSettings()</span>
+<span class="nc" id="L353">                            },</span>
+<span class="nc" id="L354">                            label = { TerminalChipLabel(label) },</span>
+<span class="nc" id="L355">                            modifier = Modifier.weight(1f)</span>
                         )
-<span class="nc" id="L354">                    }</span>
-<span class="nc" id="L355">                }</span>
+<span class="nc" id="L357">                    }</span>
+<span class="nc" id="L358">                }</span>
 
-<span class="nc" id="L357">                Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L358">                Text(s.logRingBufferLimit.format(maxBufferLines), fontSize = 12.sp)</span>
-<span class="nc" id="L359">                Slider(</span>
-<span class="nc" id="L360">                    value = maxBufferLines.toFloat(),</span>
-<span class="nc" id="L361">                    onValueChange = { maxBufferLines = it.toInt().coerceIn(1000, 30000) },</span>
-<span class="nc" id="L362">                    onValueChangeFinished = { LogManager.saveSettings() },</span>
-<span class="nc" id="L363">                    valueRange = 1000f..30000f,</span>
-<span class="nc" id="L364">                    steps = 28</span>
+<span class="nc" id="L360">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L361">                Text(s.logRingBufferLimit.format(maxBufferLines), fontSize = 12.sp)</span>
+<span class="nc" id="L362">                Slider(</span>
+<span class="nc" id="L363">                    value = maxBufferLines.toFloat(),</span>
+<span class="nc" id="L364">                    onValueChange = { maxBufferLines = it.toInt().coerceIn(1000, 30000) },</span>
+<span class="nc" id="L365">                    onValueChangeFinished = { LogManager.saveSettings() },</span>
+<span class="nc" id="L366">                    valueRange = 1000f..30000f,</span>
+<span class="nc" id="L367">                    steps = 28</span>
                 )
 
-<span class="nc" id="L367">                Text(</span>
-<span class="nc" id="L368">                    text = s.logStatsDetailed.format(receivedCount, filteredDropCount, ringDropCount)</span>
-<span class="nc bnc" id="L369" title="All 2 branches missed.">                        + if (isCapturing) s.logStatsNeedRestart else &quot;&quot;,</span>
-<span class="nc" id="L370">                    fontSize = 11.sp,</span>
-<span class="nc" id="L371">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L370">                Text(</span>
+<span class="nc" id="L371">                    text = s.logStatsDetailed.format(receivedCount, filteredDropCount, ringDropCount)</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">                        + if (isCapturing) s.logStatsNeedRestart else &quot;&quot;,</span>
+<span class="nc" id="L373">                    fontSize = 11.sp,</span>
+<span class="nc" id="L374">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                 )
 
-<span class="nc" id="L374">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L377">                Spacer(Modifier.height(12.dp))</span>
 
                 // 2.2 显示过滤系统（级别多选 / 类型 / Tag / 关键词 / 正则 / 高亮）
-<span class="nc" id="L377">                Text(</span>
-<span class="nc" id="L378">                    text = s.logDisplayFilterTitle,</span>
-<span class="nc" id="L379">                    style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L380">                    fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L380">                Text(</span>
+<span class="nc" id="L381">                    text = s.logDisplayFilterTitle,</span>
+<span class="nc" id="L382">                    style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L383">                    fontWeight = FontWeight.Bold</span>
                 )
-<span class="nc" id="L382">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L383">                Text(s.logLevelMultiSelect, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
-<span class="nc" id="L384">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L385">                Row(</span>
-<span class="nc" id="L386">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L387">                    horizontalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L385">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L386">                Text(s.logLevelMultiSelect, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L387">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L388">                Row(</span>
+<span class="nc" id="L389">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L390">                    horizontalArrangement = Arrangement.spacedBy(4.dp)</span>
                 ) {
-<span class="nc" id="L389">                    levelLabels.forEachIndexed { idx, label -&gt;</span>
-<span class="nc bnc" id="L390" title="All 2 branches missed.">                        val on = (enabledLevelsMask and (1 shl idx)) != 0</span>
-<span class="nc" id="L391">                        FilterChip(</span>
-<span class="nc" id="L392">                            selected = on,</span>
-<span class="nc" id="L393">                            onClick = { LogManager.toggleLevel(idx) },</span>
-<span class="nc" id="L394">                            label = { Text(label, fontSize = 11.sp) },</span>
-<span class="nc" id="L395">                            modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L392">                    levelLabels.forEachIndexed { idx, label -&gt;</span>
+<span class="nc bnc" id="L393" title="All 2 branches missed.">                        val on = (enabledLevelsMask and (1 shl idx)) != 0</span>
+<span class="nc" id="L394">                        FilterChip(</span>
+<span class="nc" id="L395">                            selected = on,</span>
+<span class="nc" id="L396">                            onClick = { LogManager.toggleLevel(idx) },</span>
+<span class="nc" id="L397">                            label = { TerminalChipLabel(label) },</span>
+<span class="nc" id="L398">                            modifier = Modifier.weight(1f)</span>
                         )
-<span class="nc" id="L397">                    }</span>
-<span class="nc" id="L398">                }</span>
+<span class="nc" id="L400">                    }</span>
+<span class="nc" id="L401">                }</span>
 
-<span class="nc" id="L400">                Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L401">                Text(s.logTypeFilterTitle, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
-<span class="nc" id="L402">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L403">                FlowRow(</span>
-<span class="nc" id="L404">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
-<span class="nc" id="L405">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L406">                ) {</span>
-<span class="nc" id="L407">                    LogTypeFilter.entries.forEach { tf -&gt;</span>
-<span class="nc" id="L408">                        FilterChip(</span>
-<span class="nc bnc" id="L409" title="All 2 branches missed.">                            selected = typeFilter == tf,</span>
-<span class="nc" id="L410">                            onClick = {</span>
-<span class="nc" id="L411">                                typeFilter = tf</span>
-<span class="nc" id="L412">                                LogManager.saveSettings()</span>
-<span class="nc" id="L413">                            },</span>
-<span class="nc" id="L414">                            label = {</span>
-<span class="nc" id="L415">                                Text(</span>
-<span class="nc bnc" id="L416" title="All 5 branches missed.">                                    when (tf) {</span>
-<span class="nc" id="L417">                                        LogTypeFilter.ALL -&gt; s.logTypeAll</span>
-<span class="nc" id="L418">                                        LogTypeFilter.ERRORS -&gt; s.logTypeErrors</span>
-<span class="nc" id="L419">                                        LogTypeFilter.CRASH_STACK -&gt; s.logTypeCrashStack</span>
-<span class="nc" id="L420">                                        LogTypeFilter.ANR -&gt; s.logTypeAnr</span>
-<span class="nc" id="L421">                                        LogTypeFilter.SYSTEM -&gt; s.logTypeSystem</span>
-                                    },
-<span class="nc" id="L423">                                    fontSize = 11.sp</span>
+<span class="nc" id="L403">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L404">                Text(s.logTypeFilterTitle, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L405">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L406">                FlowRow(</span>
+<span class="nc" id="L407">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L408">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L409">                ) {</span>
+<span class="nc" id="L410">                    LogTypeFilter.entries.forEach { tf -&gt;</span>
+<span class="nc" id="L411">                        FilterChip(</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">                            selected = typeFilter == tf,</span>
+<span class="nc" id="L413">                            onClick = {</span>
+<span class="nc" id="L414">                                typeFilter = tf</span>
+<span class="nc" id="L415">                                LogManager.saveSettings()</span>
+<span class="nc" id="L416">                            },</span>
+<span class="nc" id="L417">                            label = {</span>
+<span class="nc" id="L418">                                TerminalChipLabel(</span>
+<span class="nc bnc" id="L419" title="All 5 branches missed.">                                    when (tf) {</span>
+<span class="nc" id="L420">                                        LogTypeFilter.ALL -&gt; s.logTypeAll</span>
+<span class="nc" id="L421">                                        LogTypeFilter.ERRORS -&gt; s.logTypeErrors</span>
+<span class="nc" id="L422">                                        LogTypeFilter.CRASH_STACK -&gt; s.logTypeCrashStack</span>
+<span class="nc" id="L423">                                        LogTypeFilter.ANR -&gt; s.logTypeAnr</span>
+<span class="nc" id="L424">                                        LogTypeFilter.SYSTEM -&gt; s.logTypeSystem</span>
+                                    }
                                 )
                             }
                         )
-<span class="nc" id="L427">                    }</span>
+<span class="nc" id="L429">                    }</span>
                 }
 
-<span class="nc" id="L430">                Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L431">                Text(s.logQuickPresets, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
-<span class="nc" id="L432">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L433">                FlowRow(</span>
-<span class="nc" id="L434">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
-<span class="nc" id="L435">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L436">                ) {</span>
-<span class="nc" id="L437">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;all&quot;) }, label = { Text(s.logPresetAll, fontSize = 11.sp) })</span>
-<span class="nc" id="L438">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;errors&quot;) }, label = { Text(s.logPresetErrorsOnly, fontSize = 11.sp) })</span>
-<span class="nc" id="L439">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;crash&quot;) }, label = { Text(s.logPresetCrashStack, fontSize = 11.sp) })</span>
-<span class="nc" id="L440">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;anr&quot;) }, label = { Text(s.logPresetAnr, fontSize = 11.sp) })</span>
-<span class="nc" id="L441">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;system&quot;) }, label = { Text(s.logPresetSystem, fontSize = 11.sp) })</span>
+<span class="nc" id="L432">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L433">                Text(s.logQuickPresets, fontSize = 12.sp, fontWeight = FontWeight.Medium)</span>
+<span class="nc" id="L434">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L435">                FlowRow(</span>
+<span class="nc" id="L436">                    horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L437">                    verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L438">                ) {</span>
+<span class="nc" id="L439">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;all&quot;) }, label = { TerminalChipLabel(s.logPresetAll) })</span>
+<span class="nc" id="L440">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;errors&quot;) }, label = { TerminalChipLabel(s.logPresetErrorsOnly) })</span>
+<span class="nc" id="L441">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;crash&quot;) }, label = { TerminalChipLabel(s.logPresetCrashStack) })</span>
+<span class="nc" id="L442">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;anr&quot;) }, label = { TerminalChipLabel(s.logPresetAnr) })</span>
+<span class="nc" id="L443">                    AssistChip(onClick = { LogManager.applyQuickPreset(&quot;system&quot;) }, label = { TerminalChipLabel(s.logPresetSystem) })</span>
                 }
 
-<span class="nc" id="L444">                Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L445">                OutlinedTextField(</span>
-<span class="nc" id="L446">                    value = tagInclude,</span>
-<span class="nc" id="L447">                    onValueChange = {</span>
-<span class="nc" id="L448">                        tagInclude = it</span>
-<span class="nc" id="L449">                    },</span>
-<span class="nc" id="L450">                    label = { Text(s.logTagInclude, fontSize = 12.sp) },</span>
-<span class="nc" id="L451">                    singleLine = true,</span>
-<span class="nc" id="L452">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L453">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+<span class="nc" id="L446">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L447">                OutlinedTextField(</span>
+<span class="nc" id="L448">                    value = tagInclude,</span>
+<span class="nc" id="L449">                    onValueChange = {</span>
+<span class="nc" id="L450">                        tagInclude = it</span>
+<span class="nc" id="L451">                    },</span>
+<span class="nc" id="L452">                    label = { Text(s.logTagInclude, fontSize = 12.sp) },</span>
+<span class="nc" id="L453">                    singleLine = true,</span>
+<span class="nc" id="L454">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L455">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
                 )
-<span class="nc" id="L455">                Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L456">                OutlinedTextField(</span>
-<span class="nc" id="L457">                    value = tagExclude,</span>
-<span class="nc" id="L458">                    onValueChange = { tagExclude = it },</span>
-<span class="nc" id="L459">                    label = { Text(s.logTagExclude, fontSize = 12.sp) },</span>
-<span class="nc" id="L460">                    singleLine = true,</span>
-<span class="nc" id="L461">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L462">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+<span class="nc" id="L457">                Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L458">                OutlinedTextField(</span>
+<span class="nc" id="L459">                    value = tagExclude,</span>
+<span class="nc" id="L460">                    onValueChange = { tagExclude = it },</span>
+<span class="nc" id="L461">                    label = { Text(s.logTagExclude, fontSize = 12.sp) },</span>
+<span class="nc" id="L462">                    singleLine = true,</span>
+<span class="nc" id="L463">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L464">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
                 )
-<span class="nc" id="L464">                Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L465">                OutlinedTextField(</span>
-<span class="nc" id="L466">                    value = keywordInclude,</span>
-<span class="nc" id="L467">                    onValueChange = { keywordInclude = it },</span>
-<span class="nc" id="L468">                    label = { Text(s.logKeywordInclude, fontSize = 12.sp) },</span>
-<span class="nc" id="L469">                    singleLine = true,</span>
-<span class="nc" id="L470">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L471">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+<span class="nc" id="L466">                Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L467">                OutlinedTextField(</span>
+<span class="nc" id="L468">                    value = keywordInclude,</span>
+<span class="nc" id="L469">                    onValueChange = { keywordInclude = it },</span>
+<span class="nc" id="L470">                    label = { Text(s.logKeywordInclude, fontSize = 12.sp) },</span>
+<span class="nc" id="L471">                    singleLine = true,</span>
+<span class="nc" id="L472">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L473">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
                 )
-<span class="nc" id="L473">                Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L474">                OutlinedTextField(</span>
-<span class="nc" id="L475">                    value = keywordExclude,</span>
-<span class="nc" id="L476">                    onValueChange = { keywordExclude = it },</span>
-<span class="nc" id="L477">                    label = { Text(s.logKeywordExclude, fontSize = 12.sp) },</span>
-<span class="nc" id="L478">                    singleLine = true,</span>
-<span class="nc" id="L479">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L480">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+<span class="nc" id="L475">                Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L476">                OutlinedTextField(</span>
+<span class="nc" id="L477">                    value = keywordExclude,</span>
+<span class="nc" id="L478">                    onValueChange = { keywordExclude = it },</span>
+<span class="nc" id="L479">                    label = { Text(s.logKeywordExclude, fontSize = 12.sp) },</span>
+<span class="nc" id="L480">                    singleLine = true,</span>
+<span class="nc" id="L481">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L482">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
                 )
-<span class="nc" id="L482">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L483">                Row(</span>
-<span class="nc" id="L484">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L485">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L486">                    horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="nc" id="L484">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L485">                Row(</span>
+<span class="nc" id="L486">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L487">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L488">                    horizontalArrangement = Arrangement.SpaceBetween</span>
                 ) {
-<span class="nc" id="L488">                    Text(s.logUseRegexLabel, fontSize = 13.sp)</span>
-<span class="nc" id="L489">                    Switch(</span>
-<span class="nc" id="L490">                        checked = useRegex,</span>
-<span class="nc" id="L491">                        onCheckedChange = {</span>
-<span class="nc" id="L492">                            useRegex = it</span>
-<span class="nc" id="L493">                            LogManager.saveSettings()</span>
-<span class="nc" id="L494">                        }</span>
+<span class="nc" id="L490">                    Text(s.logUseRegexLabel, modifier = Modifier.weight(1f), fontSize = 13.sp)</span>
+<span class="nc" id="L491">                    Switch(</span>
+<span class="nc" id="L492">                        checked = useRegex,</span>
+<span class="nc" id="L493">                        onCheckedChange = {</span>
+<span class="nc" id="L494">                            useRegex = it</span>
+<span class="nc" id="L495">                            LogManager.saveSettings()</span>
+<span class="nc" id="L496">                        }</span>
                     )
-<span class="nc" id="L496">                }</span>
-<span class="nc" id="L497">                Row(</span>
-<span class="nc" id="L498">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L499">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L500">                    horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="nc" id="L498">                }</span>
+<span class="nc" id="L499">                Row(</span>
+<span class="nc" id="L500">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L501">                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L502">                    horizontalArrangement = Arrangement.SpaceBetween</span>
                 ) {
-<span class="nc" id="L502">                    Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L503">                        Text(s.logHighlightLabel, fontSize = 13.sp)</span>
-<span class="nc" id="L504">                        Text(s.logHighlightHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
-<span class="nc" id="L505">                    }</span>
-<span class="nc" id="L506">                    Switch(</span>
-<span class="nc" id="L507">                        checked = highlightSpecial,</span>
-<span class="nc" id="L508">                        onCheckedChange = {</span>
-<span class="nc" id="L509">                            highlightSpecial = it</span>
-<span class="nc" id="L510">                            LogManager.saveSettings()</span>
-<span class="nc" id="L511">                        }</span>
+<span class="nc" id="L504">                    Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L505">                        Text(s.logHighlightLabel, fontSize = 13.sp)</span>
+<span class="nc" id="L506">                        Text(s.logHighlightHint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L507">                    }</span>
+<span class="nc" id="L508">                    Switch(</span>
+<span class="nc" id="L509">                        checked = highlightSpecial,</span>
+<span class="nc" id="L510">                        onCheckedChange = {</span>
+<span class="nc" id="L511">                            highlightSpecial = it</span>
+<span class="nc" id="L512">                            LogManager.saveSettings()</span>
+<span class="nc" id="L513">                        }</span>
                     )
-<span class="nc" id="L513">                }</span>
-<span class="nc" id="L514">                TextButton(</span>
-<span class="nc" id="L515">                    onClick = { LogManager.saveSettings() },</span>
-<span class="nc" id="L516">                    modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L517">                ) {</span>
-<span class="nc" id="L518">                    Text(s.logSaveFilterRules, fontSize = 12.sp)</span>
+<span class="nc" id="L515">                }</span>
+<span class="nc" id="L516">                TextButton(</span>
+<span class="nc" id="L517">                    onClick = { LogManager.saveSettings() },</span>
+<span class="nc" id="L518">                    modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L519">                ) {</span>
+<span class="nc" id="L520">                    Text(s.logSaveFilterRules, textAlign = TextAlign.Center)</span>
                 }
 
-<span class="nc" id="L521">                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L523">                Spacer(Modifier.height(12.dp))</span>
 
                 // 3. 应用过滤模式（互斥）
-<span class="nc" id="L524">                Text(</span>
-<span class="nc" id="L525">                    text = s.logAppFilterTitle,</span>
-<span class="nc" id="L526">                    style = MaterialTheme.typography.labelLarge,</span>
-<span class="nc" id="L527">                    fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L526">                Text(</span>
+<span class="nc" id="L527">                    text = s.logAppFilterTitle,</span>
+<span class="nc" id="L528">                    style = MaterialTheme.typography.labelLarge,</span>
+<span class="nc" id="L529">                    fontWeight = FontWeight.Bold</span>
                 )
-<span class="nc" id="L529">                Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L530">                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {</span>
-<span class="nc" id="L531">                    FilterChip(</span>
-<span class="nc bnc" id="L532" title="All 2 branches missed.">                        selected = filterMode == FilterMode.NONE,</span>
-<span class="nc" id="L533">                        onClick = {</span>
-<span class="nc" id="L534">                            filterMode = FilterMode.NONE</span>
-<span class="nc" id="L535">                            LogManager.saveSettings()</span>
-<span class="nc" id="L536">                        },</span>
-<span class="nc" id="L537">                        label = { Text(s.logFilterNone, fontSize = 11.sp) },</span>
-<span class="nc" id="L538">                        modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L531">                Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L532">                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {</span>
+<span class="nc" id="L533">                    FilterChip(</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">                        selected = filterMode == FilterMode.NONE,</span>
+<span class="nc" id="L535">                        onClick = {</span>
+<span class="nc" id="L536">                            filterMode = FilterMode.NONE</span>
+<span class="nc" id="L537">                            LogManager.saveSettings()</span>
+<span class="nc" id="L538">                        },</span>
+<span class="nc" id="L539">                        label = { TerminalChipLabel(s.logFilterNone) }</span>
                     )
-<span class="nc" id="L540">                    FilterChip(</span>
-<span class="nc bnc" id="L541" title="All 2 branches missed.">                        selected = filterMode == FilterMode.WHITELIST,</span>
-<span class="nc" id="L542">                        onClick = {</span>
-<span class="nc" id="L543">                            filterMode = FilterMode.WHITELIST</span>
-<span class="nc" id="L544">                            LogManager.saveSettings()</span>
-<span class="nc" id="L545">                        },</span>
-<span class="nc" id="L546">                        label = { Text(s.logFilterWhitelist, fontSize = 11.sp) },</span>
-<span class="nc" id="L547">                        modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L541">                    FilterChip(</span>
+<span class="nc bnc" id="L542" title="All 2 branches missed.">                        selected = filterMode == FilterMode.WHITELIST,</span>
+<span class="nc" id="L543">                        onClick = {</span>
+<span class="nc" id="L544">                            filterMode = FilterMode.WHITELIST</span>
+<span class="nc" id="L545">                            LogManager.saveSettings()</span>
+<span class="nc" id="L546">                        },</span>
+<span class="nc" id="L547">                        label = { TerminalChipLabel(s.logFilterWhitelist) }</span>
                     )
 <span class="nc" id="L549">                    FilterChip(</span>
 <span class="nc bnc" id="L550" title="All 2 branches missed.">                        selected = filterMode == FilterMode.BLACKLIST,</span>
@@ -552,136 +552,135 @@ fun LogSettingsDialog(
 <span class="nc" id="L552">                            filterMode = FilterMode.BLACKLIST</span>
 <span class="nc" id="L553">                            LogManager.saveSettings()</span>
 <span class="nc" id="L554">                        },</span>
-<span class="nc" id="L555">                        label = { Text(s.logFilterBlacklist, fontSize = 11.sp) },</span>
-<span class="nc" id="L556">                        modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L555">                        label = { TerminalChipLabel(s.logFilterBlacklist) }</span>
                     )
-<span class="nc" id="L558">                }</span>
+                }
 
-<span class="nc" id="L560">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L559">                Spacer(Modifier.height(8.dp))</span>
 
                 // 白名单 / 黑名单内容区域
-<span class="nc bnc" id="L563" title="All 2 branches missed.">                if (filterMode == FilterMode.WHITELIST) {</span>
-<span class="nc" id="L564">                    Text(</span>
-<span class="nc" id="L565">                        text = s.logWhitelistDesc,</span>
-<span class="nc" id="L566">                        style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L567">                        color = Color(0xFF4ADE80),</span>
-<span class="nc" id="L568">                        fontSize = 11.sp</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">                if (filterMode == FilterMode.WHITELIST) {</span>
+<span class="nc" id="L563">                    Text(</span>
+<span class="nc" id="L564">                        text = s.logWhitelistDesc,</span>
+<span class="nc" id="L565">                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L566">                        color = Color(0xFF4ADE80),</span>
+<span class="nc" id="L567">                        fontSize = 11.sp</span>
                     )
-<span class="nc" id="L570">                    Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L571">                    FlowRow(</span>
-<span class="nc" id="L572">                        horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
-<span class="nc" id="L573">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L574">                    ) {</span>
-<span class="nc bnc" id="L575" title="All 2 branches missed.">                        for (pkg in whitelist) {</span>
-<span class="nc" id="L576">                            InputChip(</span>
-<span class="nc" id="L577">                                selected = false,</span>
-<span class="nc" id="L578">                                onClick = {},</span>
-<span class="nc" id="L579">                                label = { Text(pkg, fontSize = 11.sp) },</span>
-<span class="nc" id="L580">                                trailingIcon = {</span>
-<span class="nc" id="L581">                                    Icon(</span>
-<span class="nc" id="L582">                                        Icons.Filled.Close,</span>
-<span class="nc" id="L583">                                        contentDescription = s.delete,</span>
-<span class="nc" id="L584">                                        modifier = Modifier</span>
-<span class="nc" id="L585">                                            .size(14.dp)</span>
-<span class="nc" id="L586">                                            .clickable { LogManager.removeWhitelistPackage(pkg) }</span>
+<span class="nc" id="L569">                    Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L570">                    FlowRow(</span>
+<span class="nc" id="L571">                        horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L572">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L573">                    ) {</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">                        for (pkg in whitelist) {</span>
+<span class="nc" id="L575">                            InputChip(</span>
+<span class="nc" id="L576">                                selected = false,</span>
+<span class="nc" id="L577">                                onClick = {},</span>
+<span class="nc" id="L578">                                label = { TerminalChipLabel(pkg) },</span>
+<span class="nc" id="L579">                                trailingIcon = {</span>
+<span class="nc" id="L580">                                    Icon(</span>
+<span class="nc" id="L581">                                        Icons.Filled.Close,</span>
+<span class="nc" id="L582">                                        contentDescription = s.delete,</span>
+<span class="nc" id="L583">                                        modifier = Modifier</span>
+<span class="nc" id="L584">                                            .size(14.dp)</span>
+<span class="nc" id="L585">                                            .clickable { LogManager.removeWhitelistPackage(pkg) }</span>
                                     )
                                 }
                             )
                         }
                     }
-<span class="nc" id="L592">                    Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L593">                    OutlinedButton(</span>
-<span class="nc" id="L594">                        onClick = { showAddRuleDialog = FilterMode.WHITELIST },</span>
-<span class="nc" id="L595">                        modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L596">                    ) {</span>
-<span class="nc" id="L597">                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L598">                        Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L599">                        Text(s.logAddWhitelistApp, fontSize = 12.sp)</span>
+<span class="nc" id="L591">                    Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L592">                    OutlinedButton(</span>
+<span class="nc" id="L593">                        onClick = { showAddRuleDialog = FilterMode.WHITELIST },</span>
+<span class="nc" id="L594">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L595">                    ) {</span>
+<span class="nc" id="L596">                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L597">                        Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L598">                        Text(s.logAddWhitelistApp, textAlign = TextAlign.Center)</span>
                     }
-<span class="nc bnc" id="L601" title="All 2 branches missed.">                } else if (filterMode == FilterMode.BLACKLIST) {</span>
-<span class="nc" id="L602">                    Text(</span>
-<span class="nc" id="L603">                        text = s.logBlacklistDesc,</span>
-<span class="nc" id="L604">                        style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L605">                        color = Color(0xFFF87171),</span>
-<span class="nc" id="L606">                        fontSize = 11.sp</span>
+<span class="nc bnc" id="L600" title="All 2 branches missed.">                } else if (filterMode == FilterMode.BLACKLIST) {</span>
+<span class="nc" id="L601">                    Text(</span>
+<span class="nc" id="L602">                        text = s.logBlacklistDesc,</span>
+<span class="nc" id="L603">                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L604">                        color = Color(0xFFF87171),</span>
+<span class="nc" id="L605">                        fontSize = 11.sp</span>
                     )
-<span class="nc" id="L608">                    Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L609">                    FlowRow(</span>
-<span class="nc" id="L610">                        horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
-<span class="nc" id="L611">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L612">                    ) {</span>
-<span class="nc bnc" id="L613" title="All 2 branches missed.">                        for (pkg in blacklist) {</span>
-<span class="nc" id="L614">                            InputChip(</span>
-<span class="nc" id="L615">                                selected = false,</span>
-<span class="nc" id="L616">                                onClick = {},</span>
-<span class="nc" id="L617">                                label = { Text(pkg, fontSize = 11.sp) },</span>
-<span class="nc" id="L618">                                trailingIcon = {</span>
-<span class="nc" id="L619">                                    Icon(</span>
-<span class="nc" id="L620">                                        Icons.Filled.Close,</span>
-<span class="nc" id="L621">                                        contentDescription = s.delete,</span>
-<span class="nc" id="L622">                                        modifier = Modifier</span>
-<span class="nc" id="L623">                                            .size(14.dp)</span>
-<span class="nc" id="L624">                                            .clickable { LogManager.removeBlacklistPackage(pkg) }</span>
+<span class="nc" id="L607">                    Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L608">                    FlowRow(</span>
+<span class="nc" id="L609">                        horizontalArrangement = Arrangement.spacedBy(6.dp),</span>
+<span class="nc" id="L610">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L611">                    ) {</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">                        for (pkg in blacklist) {</span>
+<span class="nc" id="L613">                            InputChip(</span>
+<span class="nc" id="L614">                                selected = false,</span>
+<span class="nc" id="L615">                                onClick = {},</span>
+<span class="nc" id="L616">                                label = { TerminalChipLabel(pkg) },</span>
+<span class="nc" id="L617">                                trailingIcon = {</span>
+<span class="nc" id="L618">                                    Icon(</span>
+<span class="nc" id="L619">                                        Icons.Filled.Close,</span>
+<span class="nc" id="L620">                                        contentDescription = s.delete,</span>
+<span class="nc" id="L621">                                        modifier = Modifier</span>
+<span class="nc" id="L622">                                            .size(14.dp)</span>
+<span class="nc" id="L623">                                            .clickable { LogManager.removeBlacklistPackage(pkg) }</span>
                                     )
                                 }
                             )
                         }
                     }
-<span class="nc" id="L630">                    Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L631">                    OutlinedButton(</span>
-<span class="nc" id="L632">                        onClick = { showAddRuleDialog = FilterMode.BLACKLIST },</span>
-<span class="nc" id="L633">                        modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L634">                    ) {</span>
-<span class="nc" id="L635">                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L636">                        Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L637">                        Text(s.logAddBlacklistApp, fontSize = 12.sp)</span>
+<span class="nc" id="L629">                    Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L630">                    OutlinedButton(</span>
+<span class="nc" id="L631">                        onClick = { showAddRuleDialog = FilterMode.BLACKLIST },</span>
+<span class="nc" id="L632">                        modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L633">                    ) {</span>
+<span class="nc" id="L634">                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L635">                        Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L636">                        Text(s.logAddBlacklistApp, textAlign = TextAlign.Center)</span>
                     }
                 }
-<span class="nc" id="L640">            }</span>
+<span class="nc" id="L639">            }</span>
         }
     }
 
     // 确认断开外部调试连接对话框
-<span class="nc bnc" id="L645" title="All 2 branches missed.">    if (showDisconnectConfirmDialog) {</span>
-<span class="nc" id="L646">        AlertDialog(</span>
-<span class="nc" id="L647">            onDismissRequest = { showDisconnectConfirmDialog = false },</span>
-<span class="nc" id="L648">            title = { Text(s.logDisconnectConfirmTitle) },</span>
-<span class="nc" id="L649">            text = { Text(s.logDisconnectConfirmMsg) },</span>
-<span class="nc" id="L650">            confirmButton = {</span>
-<span class="nc" id="L651">                TextButton(</span>
-<span class="nc" id="L652">                    onClick = {</span>
-<span class="nc" id="L653">                        AdbManager.disconnect()</span>
-<span class="nc" id="L654">                        showDisconnectConfirmDialog = false</span>
-<span class="nc" id="L655">                    }</span>
-<span class="nc" id="L656">                ) {</span>
-<span class="nc" id="L657">                    Text(s.logDisconnectAndSwitch, color = MaterialTheme.colorScheme.error)</span>
+<span class="nc bnc" id="L644" title="All 2 branches missed.">    if (showDisconnectConfirmDialog) {</span>
+<span class="nc" id="L645">        AlertDialog(</span>
+<span class="nc" id="L646">            onDismissRequest = { showDisconnectConfirmDialog = false },</span>
+<span class="nc" id="L647">            title = { Text(s.logDisconnectConfirmTitle) },</span>
+<span class="nc" id="L648">            text = { Text(s.logDisconnectConfirmMsg) },</span>
+<span class="nc" id="L649">            confirmButton = {</span>
+<span class="nc" id="L650">                TextButton(</span>
+<span class="nc" id="L651">                    onClick = {</span>
+<span class="nc" id="L652">                        AdbManager.disconnect()</span>
+<span class="nc" id="L653">                        showDisconnectConfirmDialog = false</span>
+<span class="nc" id="L654">                    }</span>
+<span class="nc" id="L655">                ) {</span>
+<span class="nc" id="L656">                    Text(s.logDisconnectAndSwitch, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)</span>
                 }
             },
-<span class="nc" id="L660">            dismissButton = {</span>
-<span class="nc" id="L661">                TextButton(onClick = { showDisconnectConfirmDialog = false }) {</span>
-<span class="nc" id="L662">                    Text(s.cancel)</span>
+<span class="nc" id="L659">            dismissButton = {</span>
+<span class="nc" id="L660">                TextButton(onClick = { showDisconnectConfirmDialog = false }) {</span>
+<span class="nc" id="L661">                    Text(s.cancel)</span>
                 }
             }
         )
     }
 
     // 添加白名单/黑名单包名对话框
-<span class="nc bnc" id="L669" title="All 2 branches missed.">    showAddRuleDialog?.let { targetMode -&gt;</span>
-<span class="nc" id="L670">        AddAppRuleDialog(</span>
-<span class="nc" id="L671">            s = s,</span>
-<span class="nc" id="L672">            context = context,</span>
-<span class="nc" id="L673">            mode = targetMode,</span>
-<span class="nc" id="L674">            onDismiss = { showAddRuleDialog = null },</span>
-<span class="nc" id="L675">            onConfirm = { inputPkg -&gt;</span>
-<span class="nc bnc" id="L676" title="All 2 branches missed.">                if (targetMode == FilterMode.WHITELIST) {</span>
-<span class="nc" id="L677">                    LogManager.addWhitelistPackage(inputPkg)</span>
+<span class="nc bnc" id="L668" title="All 2 branches missed.">    showAddRuleDialog?.let { targetMode -&gt;</span>
+<span class="nc" id="L669">        AddAppRuleDialog(</span>
+<span class="nc" id="L670">            s = s,</span>
+<span class="nc" id="L671">            context = context,</span>
+<span class="nc" id="L672">            mode = targetMode,</span>
+<span class="nc" id="L673">            onDismiss = { showAddRuleDialog = null },</span>
+<span class="nc" id="L674">            onConfirm = { inputPkg -&gt;</span>
+<span class="nc bnc" id="L675" title="All 2 branches missed.">                if (targetMode == FilterMode.WHITELIST) {</span>
+<span class="nc" id="L676">                    LogManager.addWhitelistPackage(inputPkg)</span>
                 } else {
-<span class="nc" id="L679">                    LogManager.addBlacklistPackage(inputPkg)</span>
+<span class="nc" id="L678">                    LogManager.addBlacklistPackage(inputPkg)</span>
                 }
-<span class="nc" id="L681">                showAddRuleDialog = null</span>
-<span class="nc" id="L682">            }</span>
+<span class="nc" id="L680">                showAddRuleDialog = null</span>
+<span class="nc" id="L681">            }</span>
         )
-<span class="nc" id="L684">    }</span>
+<span class="nc" id="L683">    }</span>
 }
 
 /**
@@ -694,77 +693,71 @@ fun AddAppRuleDialog(
     mode: FilterMode,
     onDismiss: () -&gt; Unit,
     onConfirm: (String) -&gt; Unit
-<span class="nc" id="L697">) {</span>
-<span class="nc" id="L698">    var pkgInput by remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L699">    var showAppPicker by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L696">) {</span>
+<span class="nc" id="L697">    var pkgInput by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L698">    var showAppPicker by remember { mutableStateOf(false) }</span>
 
-<span class="nc bnc" id="L701" title="All 2 branches missed.">    val modeTitle = if (mode == FilterMode.WHITELIST) s.logAddWhitelistApp else s.logAddBlacklistApp</span>
+<span class="nc bnc" id="L700" title="All 2 branches missed.">    val modeTitle = if (mode == FilterMode.WHITELIST) s.logAddWhitelistApp else s.logAddBlacklistApp</span>
 
-<span class="nc" id="L703">    AlertDialog(</span>
-<span class="nc" id="L704">        onDismissRequest = onDismiss,</span>
-<span class="nc" id="L705">        title = { Text(modeTitle, fontWeight = FontWeight.Bold) },</span>
-<span class="nc" id="L706">        text = {</span>
-<span class="nc" id="L707">            Column(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L708">                Text(</span>
-<span class="nc" id="L709">                    text = s.logAddRuleHint,</span>
-<span class="nc" id="L710">                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L711">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L702">    AlertDialog(</span>
+<span class="nc" id="L703">        onDismissRequest = onDismiss,</span>
+<span class="nc" id="L704">        title = { Text(modeTitle, fontWeight = FontWeight.Bold) },</span>
+<span class="nc" id="L705">        text = {</span>
+<span class="nc" id="L706">            Column(</span>
+<span class="nc" id="L707">                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L708">                verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+            ) {
+<span class="nc" id="L710">                Text(</span>
+<span class="nc" id="L711">                    text = s.logAddRuleHint,</span>
+<span class="nc" id="L712">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L713">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                 )
-<span class="nc" id="L713">                Spacer(Modifier.height(8.dp))</span>
-
-<span class="nc" id="L715">                Row(</span>
-<span class="nc" id="L716">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L717">                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L718">                    horizontalArrangement = Arrangement.spacedBy(8.dp)</span>
-                ) {
-<span class="nc" id="L720">                    OutlinedTextField(</span>
-<span class="nc" id="L721">                        value = pkgInput,</span>
-<span class="nc" id="L722">                        onValueChange = { pkgInput = it },</span>
-<span class="nc" id="L723">                        placeholder = { Text(s.logPkgPlaceholder, fontSize = 12.sp) },</span>
-<span class="nc" id="L724">                        singleLine = true,</span>
-<span class="nc" id="L725">                        modifier = Modifier.weight(1f),</span>
-<span class="nc" id="L726">                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
-                    )
-
-<span class="nc" id="L729">                    Button(</span>
-<span class="nc" id="L730">                        onClick = { showAppPicker = true },</span>
-<span class="nc" id="L731">                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)</span>
-<span class="nc" id="L732">                    ) {</span>
-<span class="nc" id="L733">                        Icon(Icons.Filled.Apps, contentDescription = null, modifier = Modifier.size(16.dp))</span>
-<span class="nc" id="L734">                        Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L735">                        Text(s.logPickApp, fontSize = 12.sp)</span>
-                    }
-<span class="nc" id="L737">                }</span>
-<span class="nc" id="L738">            }</span>
+<span class="nc" id="L715">                OutlinedTextField(</span>
+<span class="nc" id="L716">                    value = pkgInput,</span>
+<span class="nc" id="L717">                    onValueChange = { pkgInput = it },</span>
+<span class="nc" id="L718">                    placeholder = { Text(s.logPkgPlaceholder, fontSize = 12.sp) },</span>
+<span class="nc" id="L719">                    singleLine = true,</span>
+<span class="nc" id="L720">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L721">                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)</span>
+                )
+<span class="nc" id="L723">                Button(</span>
+<span class="nc" id="L724">                    onClick = { showAppPicker = true },</span>
+<span class="nc" id="L725">                    modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L726">                ) {</span>
+<span class="nc" id="L727">                    Icon(Icons.Filled.Apps, contentDescription = null, modifier = Modifier.size(16.dp))</span>
+<span class="nc" id="L728">                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L729">                    Text(s.logPickApp, textAlign = TextAlign.Center)</span>
+                }
+<span class="nc" id="L731">            }</span>
         },
-<span class="nc" id="L740">        confirmButton = {</span>
-<span class="nc" id="L741">            Button(</span>
-<span class="nc" id="L742">                onClick = {</span>
-<span class="nc bnc" id="L743" title="All 4 branches missed.">                    if (pkgInput.isNotBlank()) {</span>
-<span class="nc" id="L744">                        onConfirm(pkgInput.trim())</span>
+<span class="nc" id="L733">        confirmButton = {</span>
+<span class="nc" id="L734">            Button(</span>
+<span class="nc" id="L735">                onClick = {</span>
+<span class="nc bnc" id="L736" title="All 4 branches missed.">                    if (pkgInput.isNotBlank()) {</span>
+<span class="nc" id="L737">                        onConfirm(pkgInput.trim())</span>
                     }
-<span class="nc" id="L746">                },</span>
-<span class="nc bnc" id="L747" title="All 2 branches missed.">                enabled = pkgInput.isNotBlank()</span>
-<span class="nc" id="L748">            ) {</span>
-<span class="nc" id="L749">                Text(s.confirm)</span>
+<span class="nc" id="L739">                },</span>
+<span class="nc bnc" id="L740" title="All 2 branches missed.">                enabled = pkgInput.isNotBlank()</span>
+<span class="nc" id="L741">            ) {</span>
+<span class="nc" id="L742">                Text(s.confirm)</span>
             }
         },
-<span class="nc" id="L752">        dismissButton = {</span>
-<span class="nc" id="L753">            TextButton(onClick = onDismiss) {</span>
-<span class="nc" id="L754">                Text(s.cancel)</span>
+<span class="nc" id="L745">        dismissButton = {</span>
+<span class="nc" id="L746">            TextButton(onClick = onDismiss) {</span>
+<span class="nc" id="L747">                Text(s.cancel)</span>
             }
         }
     )
 
-<span class="nc bnc" id="L759" title="All 2 branches missed.">    if (showAppPicker) {</span>
-<span class="nc" id="L760">        AppPickerDialog(</span>
-<span class="nc" id="L761">            s = s,</span>
-<span class="nc" id="L762">            context = context,</span>
-<span class="nc" id="L763">            onDismiss = { showAppPicker = false },</span>
-<span class="nc" id="L764">            onSelect = { selectedPkg -&gt;</span>
-<span class="nc" id="L765">                pkgInput = selectedPkg</span>
-<span class="nc" id="L766">                showAppPicker = false</span>
-<span class="nc" id="L767">            }</span>
+<span class="nc bnc" id="L752" title="All 2 branches missed.">    if (showAppPicker) {</span>
+<span class="nc" id="L753">        AppPickerDialog(</span>
+<span class="nc" id="L754">            s = s,</span>
+<span class="nc" id="L755">            context = context,</span>
+<span class="nc" id="L756">            onDismiss = { showAppPicker = false },</span>
+<span class="nc" id="L757">            onSelect = { selectedPkg -&gt;</span>
+<span class="nc" id="L758">                pkgInput = selectedPkg</span>
+<span class="nc" id="L759">                showAppPicker = false</span>
+<span class="nc" id="L760">            }</span>
         )
     }
 }
@@ -778,98 +771,95 @@ fun AppPickerDialog(
     context: Context,
     onDismiss: () -&gt; Unit,
     onSelect: (String) -&gt; Unit
-<span class="nc" id="L781">) {</span>
-<span class="nc" id="L782">    var appList by remember { mutableStateOf&lt;List&lt;InstalledAppItem&gt;&gt;(emptyList()) }</span>
-<span class="nc" id="L783">    var isLoading by remember { mutableStateOf(true) }</span>
-<span class="nc" id="L784">    var searchKey by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="nc" id="L774">) {</span>
+<span class="nc" id="L775">    var appList by remember { mutableStateOf&lt;List&lt;InstalledAppItem&gt;&gt;(emptyList()) }</span>
+<span class="nc" id="L776">    var isLoading by remember { mutableStateOf(true) }</span>
+<span class="nc" id="L777">    var searchKey by remember { mutableStateOf(&quot;&quot;) }</span>
 
-<span class="nc" id="L786">    LaunchedEffect(Unit) {</span>
-<span class="nc" id="L787">        LogManager.fetchInstalledApps(context) { list -&gt;</span>
-<span class="nc" id="L788">            appList = list</span>
-<span class="nc" id="L789">            isLoading = false</span>
-<span class="nc" id="L790">        }</span>
-<span class="nc" id="L791">    }</span>
+<span class="nc" id="L779">    LaunchedEffect(Unit) {</span>
+<span class="nc" id="L780">        LogManager.fetchInstalledApps(context) { list -&gt;</span>
+<span class="nc" id="L781">            appList = list</span>
+<span class="nc" id="L782">            isLoading = false</span>
+<span class="nc" id="L783">        }</span>
+<span class="nc" id="L784">    }</span>
 
-<span class="nc" id="L793">    val filteredList = remember(appList, searchKey) {</span>
-<span class="nc bnc" id="L794" title="All 2 branches missed.">        if (searchKey.isBlank()) appList</span>
-<span class="nc bnc" id="L795" title="All 4 branches missed.">        else appList.filter { it.packageName.contains(searchKey, ignoreCase = true) || it.label.contains(searchKey, ignoreCase = true) }</span>
+<span class="nc" id="L786">    val filteredList = remember(appList, searchKey) {</span>
+<span class="nc bnc" id="L787" title="All 2 branches missed.">        if (searchKey.isBlank()) appList</span>
+<span class="nc bnc" id="L788" title="All 4 branches missed.">        else appList.filter { it.packageName.contains(searchKey, ignoreCase = true) || it.label.contains(searchKey, ignoreCase = true) }</span>
     }
 
-<span class="nc" id="L798">    Dialog(</span>
-<span class="nc bnc" id="L799" title="All 2 branches missed.">        onDismissRequest = {</span>
-<span class="nc" id="L800">            LogManager.saveSettings()</span>
-<span class="nc" id="L801">            onDismiss()</span>
-<span class="nc" id="L802">        }</span>
-<span class="nc" id="L803">    ) {</span>
-<span class="nc" id="L804">        Card(</span>
-<span class="nc" id="L805">            modifier = Modifier</span>
-<span class="nc" id="L806">                .fillMaxWidth()</span>
-<span class="nc" id="L807">                .fillMaxHeight(0.8f)</span>
-<span class="nc" id="L808">                .padding(12.dp),</span>
-<span class="nc" id="L809">            shape = RoundedCornerShape(16.dp),</span>
-<span class="nc" id="L810">            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
-<span class="nc" id="L811">        ) {</span>
-<span class="nc" id="L812">            Column(</span>
-<span class="nc" id="L813">                modifier = Modifier</span>
-<span class="nc" id="L814">                    .fillMaxSize()</span>
-<span class="nc" id="L815">                    .padding(16.dp)</span>
+<span class="nc" id="L791">    AppListDialog(</span>
+<span class="nc bnc" id="L792" title="All 2 branches missed.">        onDismissRequest = {</span>
+<span class="nc" id="L793">            LogManager.saveSettings()</span>
+<span class="nc" id="L794">            onDismiss()</span>
+<span class="nc" id="L795">        }</span>
+<span class="nc" id="L796">    ) { dialogModifier -&gt;</span>
+<span class="nc" id="L797">        Card(</span>
+<span class="nc" id="L798">            modifier = dialogModifier,</span>
+<span class="nc" id="L799">            shape = RoundedCornerShape(16.dp),</span>
+<span class="nc" id="L800">            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="nc" id="L801">        ) {</span>
+<span class="nc" id="L802">            Column(</span>
+<span class="nc" id="L803">                modifier = Modifier</span>
+<span class="nc" id="L804">                    .fillMaxSize()</span>
+<span class="nc" id="L805">                    .padding(16.dp)</span>
             ) {
-<span class="nc" id="L817">                Row(</span>
-<span class="nc" id="L818">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L819">                    horizontalArrangement = Arrangement.SpaceBetween,</span>
-<span class="nc" id="L820">                    verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L807">                Row(</span>
+<span class="nc" id="L808">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L809">                    horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L810">                    verticalAlignment = Alignment.CenterVertically</span>
                 ) {
-<span class="nc" id="L822">                    Text(s.logPickAppTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</span>
-<span class="nc" id="L823">                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {</span>
-<span class="nc" id="L824">                        Icon(Icons.Filled.Close, contentDescription = s.logCloseCd, modifier = Modifier.size(20.dp))</span>
+<span class="nc" id="L812">                    Text(s.logPickAppTitle, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</span>
+<span class="nc" id="L813">                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {</span>
+<span class="nc" id="L814">                        Icon(Icons.Filled.Close, contentDescription = s.logCloseCd, modifier = Modifier.size(20.dp))</span>
                     }
-<span class="nc" id="L826">                }</span>
+<span class="nc" id="L816">                }</span>
 
-<span class="nc" id="L828">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L818">                Spacer(Modifier.height(8.dp))</span>
 
-<span class="nc" id="L830">                OutlinedTextField(</span>
-<span class="nc" id="L831">                    value = searchKey,</span>
-<span class="nc" id="L832">                    onValueChange = { searchKey = it },</span>
-<span class="nc" id="L833">                    placeholder = { Text(s.logSearchAppHint, fontSize = 12.sp) },</span>
-<span class="nc" id="L834">                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },</span>
-<span class="nc" id="L835">                    singleLine = true,</span>
-<span class="nc" id="L836">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L837">                    textStyle = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L838">                    shape = RoundedCornerShape(8.dp)</span>
+<span class="nc" id="L820">                OutlinedTextField(</span>
+<span class="nc" id="L821">                    value = searchKey,</span>
+<span class="nc" id="L822">                    onValueChange = { searchKey = it },</span>
+<span class="nc" id="L823">                    placeholder = { Text(s.logSearchAppHint, fontSize = 12.sp) },</span>
+<span class="nc" id="L824">                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },</span>
+<span class="nc" id="L825">                    singleLine = true,</span>
+<span class="nc" id="L826">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L827">                    textStyle = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L828">                    shape = RoundedCornerShape(8.dp)</span>
                 )
 
-<span class="nc" id="L841">                Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L831">                Spacer(Modifier.height(8.dp))</span>
 
-<span class="nc bnc" id="L843" title="All 2 branches missed.">                if (isLoading) {</span>
-<span class="nc" id="L844">                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
-<span class="nc" id="L845">                        CircularProgressIndicator(modifier = Modifier.size(32.dp))</span>
-<span class="nc" id="L846">                    }</span>
-<span class="nc bnc" id="L847" title="All 2 branches missed.">                } else if (filteredList.isEmpty()) {</span>
-<span class="nc" id="L848">                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
-<span class="nc" id="L849">                        Text(s.logNoMatchingApp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)</span>
-<span class="nc" id="L850">                    }</span>
-<span class="nc" id="L851">                } else {</span>
-<span class="nc" id="L852">                    LazyColumn(</span>
-<span class="nc" id="L853">                        modifier = Modifier.weight(1f).fillMaxWidth(),</span>
-<span class="nc" id="L854">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
-<span class="nc" id="L855">                    ) {</span>
-<span class="nc" id="L856">                        items(filteredList, key = { it.packageName }) { item -&gt;</span>
-<span class="nc" id="L857">                            Card(</span>
-<span class="nc" id="L858">                                modifier = Modifier</span>
-<span class="nc" id="L859">                                    .fillMaxWidth()</span>
-<span class="nc" id="L860">                                    .clickable { onSelect(item.packageName) },</span>
-<span class="nc" id="L861">                                shape = RoundedCornerShape(8.dp),</span>
-<span class="nc" id="L862">                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))</span>
-<span class="nc" id="L863">                            ) {</span>
-<span class="nc" id="L864">                                Column(modifier = Modifier.padding(10.dp)) {</span>
-<span class="nc" id="L865">                                    Text(item.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)</span>
-<span class="nc" id="L866">                                    Text(item.packageName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)</span>
-<span class="nc" id="L867">                                }</span>
+<span class="nc bnc" id="L833" title="All 2 branches missed.">                if (isLoading) {</span>
+<span class="nc" id="L834">                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L835">                        CircularProgressIndicator(modifier = Modifier.size(32.dp))</span>
+<span class="nc" id="L836">                    }</span>
+<span class="nc bnc" id="L837" title="All 2 branches missed.">                } else if (filteredList.isEmpty()) {</span>
+<span class="nc" id="L838">                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {</span>
+<span class="nc" id="L839">                        Text(s.logNoMatchingApp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)</span>
+<span class="nc" id="L840">                    }</span>
+<span class="nc" id="L841">                } else {</span>
+<span class="nc" id="L842">                    LazyColumn(</span>
+<span class="nc" id="L843">                        modifier = Modifier.weight(1f).fillMaxWidth(),</span>
+<span class="nc" id="L844">                        verticalArrangement = Arrangement.spacedBy(4.dp)</span>
+<span class="nc" id="L845">                    ) {</span>
+<span class="nc" id="L846">                        items(filteredList, key = { it.packageName }) { item -&gt;</span>
+<span class="nc" id="L847">                            Card(</span>
+<span class="nc" id="L848">                                modifier = Modifier</span>
+<span class="nc" id="L849">                                    .fillMaxWidth()</span>
+<span class="nc" id="L850">                                    .clickable { onSelect(item.packageName) },</span>
+<span class="nc" id="L851">                                shape = RoundedCornerShape(8.dp),</span>
+<span class="nc" id="L852">                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))</span>
+<span class="nc" id="L853">                            ) {</span>
+<span class="nc" id="L854">                                Column(modifier = Modifier.padding(10.dp)) {</span>
+<span class="nc" id="L855">                                    Text(item.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)</span>
+<span class="nc" id="L856">                                    Text(item.packageName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)</span>
+<span class="nc" id="L857">                                }</span>
                             }
-<span class="nc" id="L869">                        }</span>
-<span class="nc" id="L870">                    }</span>
+<span class="nc" id="L859">                        }</span>
+<span class="nc" id="L860">                    }</span>
                 }
-<span class="nc" id="L872">            }</span>
+<span class="nc" id="L862">            }</span>
         }
     }
 }

@@ -94,26 +94,26 @@ internal fun scanPrivilegedAppsViaAdbSmart(connection: com.aoooa.adb.adb.AdbConn
 }
 
 internal fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {
-<span class="nc" id="L97">    return try {</span>
-<span class="nc" id="L98">        val pm = context.packageManager</span>
-<span class="nc" id="L99">        val appInfo = pm.getApplicationInfo(packageName, 0)</span>
-<span class="nc" id="L100">        val drawable = appInfo.loadIcon(pm)</span>
-<span class="nc bnc" id="L101" title="All 4 branches missed.">        val bitmap = if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
-<span class="nc" id="L102">            drawable.bitmap</span>
+<span class="fc" id="L97">    return try {</span>
+<span class="fc" id="L98">        val pm = context.packageManager</span>
+<span class="fc" id="L99">        val appInfo = pm.getApplicationInfo(packageName, 0)</span>
+<span class="fc" id="L100">        val drawable = appInfo.loadIcon(pm)</span>
+<span class="pc bpc" id="L101" title="1 of 4 branches missed.">        val bitmap = if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
+<span class="fc" id="L102">            drawable.bitmap</span>
         } else {
-<span class="nc" id="L104">            val bmp = Bitmap.createBitmap(</span>
-<span class="nc" id="L105">                drawable.intrinsicWidth.coerceAtLeast(1),</span>
-<span class="nc" id="L106">                drawable.intrinsicHeight.coerceAtLeast(1),</span>
-<span class="nc" id="L107">                Bitmap.Config.ARGB_8888</span>
+<span class="fc" id="L104">            val bmp = Bitmap.createBitmap(</span>
+<span class="fc" id="L105">                drawable.intrinsicWidth.coerceAtLeast(1),</span>
+<span class="fc" id="L106">                drawable.intrinsicHeight.coerceAtLeast(1),</span>
+<span class="fc" id="L107">                Bitmap.Config.ARGB_8888</span>
             )
-<span class="nc" id="L109">            val canvas = Canvas(bmp)</span>
-<span class="nc" id="L110">            drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
-<span class="nc" id="L111">            drawable.draw(canvas)</span>
-<span class="nc" id="L112">            bmp</span>
+<span class="fc" id="L109">            val canvas = Canvas(bmp)</span>
+<span class="fc" id="L110">            drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
+<span class="fc" id="L111">            drawable.draw(canvas)</span>
+<span class="fc" id="L112">            bmp</span>
         }
-<span class="nc" id="L114">        bitmap.asImageBitmap()</span>
-<span class="nc" id="L115">    } catch (_: Exception) {</span>
-<span class="nc" id="L116">        null</span>
+<span class="fc" id="L114">        bitmap.asImageBitmap()</span>
+<span class="fc" id="L115">    } catch (_: Exception) {</span>
+<span class="fc" id="L116">        null</span>
     }
 }
 

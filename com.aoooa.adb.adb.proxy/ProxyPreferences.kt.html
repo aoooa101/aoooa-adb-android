@@ -13,14 +13,14 @@ internal object ProxyPreferences {
 <span class="nc" id="L13">        prefs(context).edit().putBoolean(&quot;enabled&quot;, enabled).apply()</span>
 <span class="nc" id="L14">    }</span>
 
-<span class="nc" id="L16">    fun allowLan(context: Context): Boolean = prefs(context).getBoolean(&quot;allow_lan&quot;, false)</span>
+<span class="fc" id="L16">    fun allowLan(context: Context): Boolean = prefs(context).getBoolean(&quot;allow_lan&quot;, false)</span>
 
     fun setAllowLan(context: Context, allow: Boolean) {
 <span class="nc" id="L19">        prefs(context).edit().putBoolean(&quot;allow_lan&quot;, allow).apply()</span>
 <span class="nc" id="L20">    }</span>
 
-<span class="nc bnc" id="L22" title="All 2 branches missed.">    fun port(context: Context): Int = prefs(context).getInt(&quot;port&quot;, 5037)</span>
-<span class="nc bnc" id="L23" title="All 6 branches missed.">        .takeIf { it in 1024..65535 } ?: 5037</span>
+<span class="pc bpc" id="L22" title="1 of 2 branches missed.">    fun port(context: Context): Int = prefs(context).getInt(&quot;port&quot;, 5037)</span>
+<span class="pc bpc" id="L23" title="3 of 6 branches missed.">        .takeIf { it in 1024..65535 } ?: 5037</span>
 
     fun setPort(context: Context, port: Int) {
 <span class="nc bnc" id="L26" title="All 6 branches missed.">        require(port in 1024..65535)</span>

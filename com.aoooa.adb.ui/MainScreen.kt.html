@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,234 +62,241 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-<span class="nc" id="L64">enum class DebugMode(val id: Int) {</span>
-<span class="nc" id="L65">    WIRED(0), WIRELESS(1), FASTBOOT(2);</span>
-<span class="nc bnc" id="L66" title="All 4 branches missed.">    companion object { fun fromId(id: Int): DebugMode = entries.firstOrNull { it.id == id } ?: WIRELESS }</span>
+<span class="nc" id="L65">enum class DebugMode(val id: Int) {</span>
+<span class="nc" id="L66">    WIRED(0), WIRELESS(1), FASTBOOT(2);</span>
+<span class="nc bnc" id="L67" title="All 4 branches missed.">    companion object { fun fromId(id: Int): DebugMode = entries.firstOrNull { it.id == id } ?: WIRELESS }</span>
 }
 
-<span class="nc" id="L69">enum class MainTab(val id: Int) {</span>
-<span class="nc" id="L70">    HOME(0), TERMINAL(1), COMMANDS(2), SETTINGS(3);</span>
-<span class="nc bnc" id="L71" title="All 4 branches missed.">    companion object { fun fromId(id: Int): MainTab = entries.firstOrNull { it.id == id } ?: HOME }</span>
+<span class="nc" id="L70">enum class MainTab(val id: Int) {</span>
+<span class="nc" id="L71">    HOME(0), TERMINAL(1), COMMANDS(2), SETTINGS(3);</span>
+<span class="nc bnc" id="L72" title="All 4 branches missed.">    companion object { fun fromId(id: Int): MainTab = entries.firstOrNull { it.id == id } ?: HOME }</span>
 }
 
 @Composable
 fun AoooaAdbApp(
-<span class="pc bpc" id="L76" title="1 of 2 branches missed.">    onConnectUsb: () -&gt; Unit = {},</span>
-<span class="pc bpc" id="L77" title="1 of 2 branches missed.">    onConnectFastboot: () -&gt; Unit = {},</span>
-<span class="pc bpc" id="L78" title="1 of 2 branches missed.">    onSelfPairing: () -&gt; Unit = {},</span>
-<span class="pc bpc" id="L79" title="1 of 2 branches missed.">    initialThemeMode: ThemeMode = ThemeMode.SYSTEM,</span>
-<span class="fc" id="L80">    initialLang: String = &quot;zh&quot;</span>
-<span class="pc bpc" id="L81" title="1 of 2 branches missed.">) {</span>
-<span class="pc" id="L82">    var themeMode by remember { mutableStateOf(ThemeMode.fromId(Prefs.themeMode)) }</span>
-<span class="pc" id="L83">    var primaryColorLong by remember { mutableLongStateOf(Prefs.themePrimaryColor) }</span>
-<span class="pc" id="L84">    var lang by remember { mutableStateOf(Prefs.lang) }</span>
-<span class="pc bpc" id="L85" title="1 of 2 branches missed.">    var showDisclaimer by remember { mutableStateOf(!Prefs.hasAgreedDisclaimer) }</span>
-<span class="pc" id="L86">    var isAppReady by remember { mutableStateOf(false) }</span>
-<span class="fc" id="L87">    val context = LocalContext.current</span>
-<span class="pc bpc" id="L88" title="1 of 2 branches missed.">    val s = if (lang == &quot;zh&quot;) I18n.zh else I18n.en</span>
-<span class="fc" id="L89">    val localVersion = remember {</span>
-<span class="fc" id="L90">        try {</span>
-<span class="pc bpc" id="L91" title="1 of 2 branches missed.">            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME</span>
-<span class="nc" id="L92">        } catch (_: Exception) {</span>
-<span class="pc" id="L93">            BuildConfig.VERSION_NAME</span>
-<span class="fc" id="L94">        }</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">    onConnectUsb: () -&gt; Unit = {},</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">    onConnectFastboot: () -&gt; Unit = {},</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">    onSelfPairing: () -&gt; Unit = {},</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">    initialThemeMode: ThemeMode = ThemeMode.SYSTEM,</span>
+<span class="fc" id="L81">    initialLang: String = &quot;zh&quot;</span>
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">) {</span>
+<span class="pc" id="L83">    var themeMode by remember { mutableStateOf(ThemeMode.fromId(Prefs.themeMode)) }</span>
+<span class="pc" id="L84">    var primaryColorLong by remember { mutableLongStateOf(Prefs.themePrimaryColor) }</span>
+<span class="pc" id="L85">    var lang by remember { mutableStateOf(Prefs.lang) }</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">    var showDisclaimer by remember { mutableStateOf(!Prefs.hasAgreedDisclaimer) }</span>
+<span class="pc" id="L87">    var isAppReady by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L88">    val context = LocalContext.current</span>
+<span class="fc" id="L89">    val s = I18n.forLanguage(lang)</span>
+<span class="fc" id="L90">    val localVersion = remember {</span>
+<span class="fc" id="L91">        try {</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME</span>
+<span class="nc" id="L93">        } catch (_: Exception) {</span>
+<span class="pc" id="L94">            BuildConfig.VERSION_NAME</span>
+<span class="fc" id="L95">        }</span>
     }
 
-<span class="pc" id="L97">    var updateInfo by remember { mutableStateOf&lt;UpdateInfo?&gt;(null) }</span>
-<span class="pc" id="L98">    var showUpdateDialog by remember { mutableStateOf(false) }</span>
-<span class="pc" id="L99">    var ignoreThisVersionChecked by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L98">    var updateInfo by remember { mutableStateOf&lt;UpdateInfo?&gt;(null) }</span>
+<span class="pc" id="L99">    var showUpdateDialog by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L100">    var ignoreThisVersionChecked by remember { mutableStateOf(false) }</span>
 
     // 下载与校验状态由 UpdateChecker 统一持有，此处仅负责把状态映射到对话框可见性
-<span class="fc" id="L102">    val downloadState by UpdateChecker.downloadState.collectAsState()</span>
-<span class="pc" id="L103">    var downloadDialogVisible by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L103">    val downloadState by UpdateChecker.downloadState.collectAsState()</span>
+<span class="pc" id="L104">    var downloadDialogVisible by remember { mutableStateOf(false) }</span>
 
     // 启动动画平滑就绪（650ms 过渡，防启动黑屏）+ 静默自动检测更新
-<span class="fc" id="L106">    LaunchedEffect(Unit) {</span>
-<span class="fc" id="L107">        kotlinx.coroutines.delay(650)</span>
-<span class="nc" id="L108">        isAppReady = true</span>
+<span class="fc" id="L107">    LaunchedEffect(Unit) {</span>
+<span class="fc" id="L108">        kotlinx.coroutines.delay(650)</span>
+<span class="nc" id="L109">        isAppReady = true</span>
 
         // 清理旧版本遗留的私有下载目录
-<span class="nc" id="L111">        UpdateChecker.cleanupLegacyDownloadDir(context)</span>
+<span class="nc" id="L112">        UpdateChecker.cleanupLegacyDownloadDir(context)</span>
         // 恢复上次被中断的下载任务：仍在进行则续显进度，已完成则进入校验与安装。
         // 此处不调用 cleanUpdateCache：待安装包要在安装器读取期间保持存在，
         // 旧包由 startDownload 与安装完成后的 AppUpdateReceiver 负责清理。
-<span class="nc" id="L115">        UpdateChecker.resumePendingInstall(context)</span>
+<span class="nc" id="L116">        UpdateChecker.resumePendingInstall(context)</span>
 
-<span class="nc" id="L117">        UpdateChecker.checkUpdate(context, localVersion) { info, _, _ -&gt;</span>
-<span class="nc bnc" id="L118" title="All 6 branches missed.">            if (info != null &amp;&amp; !Prefs.isUpdatePaused() &amp;&amp; info.tagName != Prefs.ignoredUpdateVersion) {</span>
-<span class="nc" id="L119">                updateInfo = info</span>
-<span class="nc" id="L120">                showUpdateDialog = true</span>
+<span class="nc" id="L118">        UpdateChecker.checkUpdate(context, localVersion) { info, _, _ -&gt;</span>
+<span class="nc bnc" id="L119" title="All 6 branches missed.">            if (info != null &amp;&amp; !Prefs.isUpdatePaused() &amp;&amp; info.tagName != Prefs.ignoredUpdateVersion) {</span>
+<span class="nc" id="L120">                updateInfo = info</span>
+<span class="nc" id="L121">                showUpdateDialog = true</span>
             }
-<span class="nc" id="L122">        }</span>
-<span class="nc" id="L123">    }</span>
+<span class="nc" id="L123">        }</span>
+<span class="nc" id="L124">    }</span>
 
-<span class="fc" id="L125">    LaunchedEffect(downloadState) {</span>
-<span class="fc" id="L126">        when (downloadState) {</span>
-<span class="pc bpc" id="L127" title="1 of 2 branches missed.">            is UpdateDownloadState.Downloading,</span>
-<span class="pc bpc" id="L128" title="1 of 2 branches missed.">            is UpdateDownloadState.Verifying,</span>
-<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            is UpdateDownloadState.Failed,</span>
-<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            is UpdateDownloadState.CachedUpdateAvailable -&gt; downloadDialogVisible = true</span>
+<span class="fc" id="L126">    LaunchedEffect(downloadState) {</span>
+<span class="fc" id="L127">        when (downloadState) {</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">            is UpdateDownloadState.Downloading,</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            is UpdateDownloadState.Verifying,</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            is UpdateDownloadState.Failed,</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">            is UpdateDownloadState.CachedUpdateAvailable -&gt; downloadDialogVisible = true</span>
             else -&gt; Unit
         }
-<span class="fc" id="L133">    }</span>
+<span class="fc" id="L134">    }</span>
 
-<span class="fc" id="L135">    AoooaAdbTheme(mode = themeMode, primaryColor = Color(primaryColorLong)) {</span>
-<span class="fc" id="L136">        Crossfade(targetState = isAppReady, label = &quot;AppLaunchTransition&quot;) { ready -&gt;</span>
-<span class="pc bpc" id="L137" title="1 of 2 branches missed.">            if (!ready) {</span>
-<span class="fc" id="L138">                SplashScreen(s = s)</span>
-<span class="pc" id="L139">            } else {</span>
-<span class="nc bnc" id="L140" title="All 2 branches missed.">                if (showDisclaimer) {</span>
-<span class="nc" id="L141">                    AlertDialog(</span>
-<span class="nc" id="L142">                        onDismissRequest = {},</span>
-<span class="nc" id="L143">                        title = { Text(s.disclaimerTitle) },</span>
-<span class="nc" id="L144">                        text = { ScrollableDialogText(s.disclaimerContent) },</span>
-<span class="nc" id="L145">                        confirmButton = {</span>
-<span class="nc" id="L146">                            Button(onClick = {</span>
-<span class="nc" id="L147">                                Prefs.hasAgreedDisclaimer = true</span>
-<span class="nc" id="L148">                                showDisclaimer = false</span>
-<span class="nc" id="L149">                            }) {</span>
-<span class="nc" id="L150">                                Text(s.disclaimerAgree)</span>
+<span class="fc" id="L136">    AoooaAdbTheme(mode = themeMode, primaryColor = Color(primaryColorLong)) {</span>
+<span class="fc" id="L137">        Crossfade(targetState = isAppReady, label = &quot;AppLaunchTransition&quot;) { ready -&gt;</span>
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">            if (!ready) {</span>
+<span class="fc" id="L139">                SplashScreen(s = s)</span>
+<span class="pc" id="L140">            } else {</span>
+<span class="nc bnc" id="L141" title="All 2 branches missed.">                if (showDisclaimer) {</span>
+<span class="nc" id="L142">                    AdaptiveActionDialog(</span>
+<span class="nc" id="L143">                        onDismissRequest = {},</span>
+<span class="nc" id="L144">                        title = { Text(s.disclaimerTitle) },</span>
+<span class="nc" id="L145">                        text = { ScrollableDialogText(s.disclaimerContent) },</span>
+<span class="nc" id="L146">                        confirmButton = {</span>
+<span class="nc" id="L147">                            Button(onClick = {</span>
+<span class="nc" id="L148">                                Prefs.hasAgreedDisclaimer = true</span>
+<span class="nc" id="L149">                                showDisclaimer = false</span>
+<span class="nc" id="L150">                            }) {</span>
+<span class="nc" id="L151">                                Text(s.disclaimerAgree, textAlign = TextAlign.Center)</span>
                             }
                         },
-<span class="nc" id="L153">                        dismissButton = {</span>
-<span class="nc" id="L154">                            OutlinedButton(onClick = {</span>
-<span class="nc bnc" id="L155" title="All 4 branches missed.">                                (context as? android.app.Activity)?.finish()</span>
-<span class="nc" id="L156">                            }) {</span>
-<span class="nc" id="L157">                                Text(s.disclaimerExit)</span>
+<span class="nc" id="L154">                        dismissButton = {</span>
+<span class="nc" id="L155">                            OutlinedButton(onClick = {</span>
+<span class="nc bnc" id="L156" title="All 4 branches missed.">                                (context as? android.app.Activity)?.finish()</span>
+<span class="nc" id="L157">                            }) {</span>
+<span class="nc" id="L158">                                Text(s.disclaimerExit)</span>
                             }
                         }
                     )
                 }
 
-<span class="nc bnc" id="L163" title="All 4 branches missed.">                if (showUpdateDialog &amp;&amp; updateInfo != null) {</span>
-<span class="nc" id="L164">                    val info = updateInfo!!</span>
-<span class="nc" id="L165">                    AlertDialog(</span>
-<span class="nc" id="L166">                        onDismissRequest = {</span>
-<span class="nc bnc" id="L167" title="All 2 branches missed.">                            if (ignoreThisVersionChecked) {</span>
-<span class="nc" id="L168">                                Prefs.ignoredUpdateVersion = info.tagName</span>
+<span class="nc bnc" id="L164" title="All 4 branches missed.">                if (showUpdateDialog &amp;&amp; updateInfo != null) {</span>
+<span class="nc" id="L165">                    val info = updateInfo!!</span>
+<span class="nc" id="L166">                    AlertDialog(</span>
+<span class="nc" id="L167">                        onDismissRequest = {</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                            if (ignoreThisVersionChecked) {</span>
+<span class="nc" id="L169">                                Prefs.ignoredUpdateVersion = info.tagName</span>
                             }
-<span class="nc" id="L170">                            showUpdateDialog = false</span>
-<span class="nc" id="L171">                        },</span>
-<span class="nc" id="L172">                        title = {</span>
-<span class="nc" id="L173">                            Text(</span>
-<span class="nc" id="L174">                                text = &quot;${s.updateDialogTitle} ${info.tagName}&quot;,</span>
-<span class="nc" id="L175">                                modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L176">                                textAlign = TextAlign.Center,</span>
-<span class="nc" id="L177">                                fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L171">                            showUpdateDialog = false</span>
+<span class="nc" id="L172">                        },</span>
+<span class="nc" id="L173">                        title = {</span>
+<span class="nc" id="L174">                            Text(</span>
+<span class="nc" id="L175">                                text = &quot;${s.updateDialogTitle} ${info.tagName}&quot;,</span>
+<span class="nc" id="L176">                                modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L177">                                textAlign = TextAlign.Center,</span>
+<span class="nc" id="L178">                                fontWeight = FontWeight.Bold</span>
                             )
                         },
-<span class="nc" id="L180">                        text = {</span>
-<span class="nc" id="L181">                            Column(</span>
-<span class="nc" id="L182">                                modifier = Modifier</span>
-<span class="nc" id="L183">                                    .fillMaxWidth()</span>
-<span class="nc" id="L184">                                    .heightIn(max = 300.dp)</span>
+<span class="nc" id="L181">                        text = {</span>
+<span class="nc" id="L182">                            Column(</span>
+<span class="nc" id="L183">                                modifier = Modifier</span>
+<span class="nc" id="L184">                                    .fillMaxWidth()</span>
+<span class="nc" id="L185">                                    .heightIn(max = 300.dp)</span>
                             ) {
-<span class="nc" id="L186">                                Box(</span>
-<span class="nc" id="L187">                                    modifier = Modifier</span>
-<span class="nc" id="L188">                                        .weight(1f, fill = false)</span>
-<span class="nc" id="L189">                                        .fillMaxWidth()</span>
-<span class="nc" id="L190">                                        .verticalScroll(rememberScrollState())</span>
+<span class="nc" id="L187">                                Box(</span>
+<span class="nc" id="L188">                                    modifier = Modifier</span>
+<span class="nc" id="L189">                                        .weight(1f, fill = false)</span>
+<span class="nc" id="L190">                                        .fillMaxWidth()</span>
+<span class="nc" id="L191">                                        .verticalScroll(rememberScrollState())</span>
                                 ) {
-<span class="nc" id="L192">                                    Text(</span>
-<span class="nc" id="L193">                                        text = info.body,</span>
-<span class="nc" id="L194">                                        style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L195">                                        lineHeight = 18.sp</span>
+<span class="nc" id="L193">                                    Text(</span>
+<span class="nc" id="L194">                                        text = info.body,</span>
+<span class="nc" id="L195">                                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L196">                                        lineHeight = 18.sp</span>
                                     )
-<span class="nc" id="L197">                                }</span>
-<span class="nc" id="L198">                                Spacer(Modifier.height(12.dp))</span>
-<span class="nc" id="L199">                                Row(</span>
-<span class="nc" id="L200">                                    verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L201">                                    modifier = Modifier</span>
-<span class="nc" id="L202">                                        .fillMaxWidth()</span>
-<span class="nc bnc" id="L203" title="All 2 branches missed.">                                        .clickable { ignoreThisVersionChecked = !ignoreThisVersionChecked }</span>
+<span class="nc" id="L198">                                }</span>
+<span class="nc" id="L199">                                Spacer(Modifier.height(12.dp))</span>
+<span class="nc" id="L200">                                Row(</span>
+<span class="nc" id="L201">                                    verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L202">                                    modifier = Modifier</span>
+<span class="nc" id="L203">                                        .fillMaxWidth()</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                                        .clickable { ignoreThisVersionChecked = !ignoreThisVersionChecked }</span>
                                 ) {
-<span class="nc" id="L205">                                    Checkbox(</span>
-<span class="nc" id="L206">                                        checked = ignoreThisVersionChecked,</span>
-<span class="nc" id="L207">                                        onCheckedChange = { ignoreThisVersionChecked = it }</span>
+<span class="nc" id="L206">                                    Checkbox(</span>
+<span class="nc" id="L207">                                        checked = ignoreThisVersionChecked,</span>
+<span class="nc" id="L208">                                        onCheckedChange = { ignoreThisVersionChecked = it }</span>
                                     )
-<span class="nc" id="L209">                                    Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L210">                                    Text(</span>
-<span class="nc" id="L211">                                        text = s.ignoreThisVersion,</span>
-<span class="nc" id="L212">                                        style = MaterialTheme.typography.bodySmall</span>
+<span class="nc" id="L210">                                    Spacer(Modifier.width(4.dp))</span>
+<span class="nc" id="L211">                                    Text(</span>
+<span class="nc" id="L212">                                        text = s.ignoreThisVersion,</span>
+<span class="nc" id="L213">                                        style = MaterialTheme.typography.bodySmall</span>
                                     )
-<span class="nc" id="L214">                                }</span>
-<span class="nc" id="L215">                            }</span>
+<span class="nc" id="L215">                                }</span>
+<span class="nc" id="L216">                            }</span>
                         },
-<span class="nc" id="L217">                        confirmButton = {</span>
-<span class="nc" id="L218">                            Button(</span>
-<span class="nc" id="L219">                                onClick = {</span>
-<span class="nc bnc" id="L220" title="All 2 branches missed.">                                    if (ignoreThisVersionChecked) {</span>
-<span class="nc" id="L221">                                        Prefs.ignoredUpdateVersion = info.tagName</span>
+<span class="nc" id="L218">                        confirmButton = {</span>
+<span class="nc" id="L219">                            Button(</span>
+<span class="nc" id="L220">                                onClick = {</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">                                    if (ignoreThisVersionChecked) {</span>
+<span class="nc" id="L222">                                        Prefs.ignoredUpdateVersion = info.tagName</span>
                                     }
-<span class="nc" id="L223">                                    showUpdateDialog = false</span>
-<span class="nc" id="L224">                                    UpdateChecker.startDownload(context, info)</span>
-<span class="nc" id="L225">                                    AdbManager.log(s.updateDownloading)</span>
-<span class="nc" id="L226">                                }</span>
-<span class="nc" id="L227">                            ) {</span>
-<span class="nc" id="L228">                                Text(s.updateConfirm)</span>
+<span class="nc" id="L224">                                    showUpdateDialog = false</span>
+<span class="nc" id="L225">                                    UpdateChecker.startDownload(context, info)</span>
+<span class="nc" id="L226">                                    AdbManager.log(s.updateDownloading)</span>
+<span class="nc" id="L227">                                }</span>
+<span class="nc" id="L228">                            ) {</span>
+<span class="nc" id="L229">                                Text(s.updateConfirm)</span>
                             }
                         },
-<span class="nc" id="L231">                        dismissButton = {</span>
-<span class="nc" id="L232">                            OutlinedButton(</span>
-<span class="nc" id="L233">                                onClick = {</span>
-<span class="nc bnc" id="L234" title="All 2 branches missed.">                                    if (ignoreThisVersionChecked) {</span>
-<span class="nc" id="L235">                                        Prefs.ignoredUpdateVersion = info.tagName</span>
+<span class="nc" id="L232">                        dismissButton = {</span>
+<span class="nc" id="L233">                            OutlinedButton(</span>
+<span class="nc" id="L234">                                onClick = {</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">                                    if (ignoreThisVersionChecked) {</span>
+<span class="nc" id="L236">                                        Prefs.ignoredUpdateVersion = info.tagName</span>
                                     }
-<span class="nc" id="L237">                                    showUpdateDialog = false</span>
-<span class="nc" id="L238">                                }</span>
-<span class="nc" id="L239">                            ) {</span>
-<span class="nc" id="L240">                                Text(s.updateSkip)</span>
+<span class="nc" id="L238">                                    showUpdateDialog = false</span>
+<span class="nc" id="L239">                                }</span>
+<span class="nc" id="L240">                            ) {</span>
+<span class="nc" id="L241">                                Text(s.updateSkip)</span>
                             }
                         }
                     )
                 }
 
-<span class="nc bnc" id="L246" title="All 2 branches missed.">                if (downloadDialogVisible) {</span>
-<span class="nc" id="L247">                    val state = downloadState</span>
-<span class="nc bnc" id="L248" title="All 2 branches missed.">                    if (state is UpdateDownloadState.Downloading ||</span>
-<span class="nc bnc" id="L249" title="All 2 branches missed.">                        state is UpdateDownloadState.Verifying ||</span>
-<span class="nc bnc" id="L250" title="All 2 branches missed.">                        state is UpdateDownloadState.Failed ||</span>
-<span class="nc bnc" id="L251" title="All 2 branches missed.">                        state is UpdateDownloadState.CachedUpdateAvailable</span>
-<span class="nc" id="L252">                    ) {</span>
-<span class="nc" id="L253">                        UpdateDownloadDialog(</span>
-<span class="nc" id="L254">                            s = s,</span>
-<span class="nc" id="L255">                            state = state,</span>
-<span class="nc" id="L256">                            onHide = { downloadDialogVisible = false },</span>
-<span class="nc" id="L257">                            onRetry = {</span>
-<span class="nc" id="L258">                                downloadDialogVisible = false</span>
-<span class="nc bnc" id="L259" title="All 2 branches missed.">                                updateInfo?.let { UpdateChecker.startDownload(context, it) }</span>
-<span class="nc" id="L260">                            },</span>
-<span class="nc" id="L261">                            onClose = { downloadDialogVisible = false }</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                if (downloadDialogVisible) {</span>
+<span class="nc" id="L248">                    val state = downloadState</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                    if (state is UpdateDownloadState.Downloading ||</span>
+<span class="nc bnc" id="L250" title="All 2 branches missed.">                        state is UpdateDownloadState.Verifying ||</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">                        state is UpdateDownloadState.Failed ||</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">                        state is UpdateDownloadState.CachedUpdateAvailable</span>
+<span class="nc" id="L253">                    ) {</span>
+<span class="nc" id="L254">                        UpdateDownloadDialog(</span>
+<span class="nc" id="L255">                            s = s,</span>
+<span class="nc" id="L256">                            state = state,</span>
+<span class="nc" id="L257">                            onHide = { downloadDialogVisible = false },</span>
+<span class="nc" id="L258">                            onRetry = {</span>
+<span class="nc" id="L259">                                downloadDialogVisible = false</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                                updateInfo?.let { UpdateChecker.startDownload(context, it) }</span>
+<span class="nc" id="L261">                            },</span>
+<span class="nc" id="L262">                            onClose = { downloadDialogVisible = false }</span>
                         )
                     }
                 }
 
-<span class="nc" id="L266">                MainScreen(</span>
-<span class="nc" id="L267">                    s = s, lang = lang, themeMode = themeMode,</span>
-<span class="nc" id="L268">                    primaryColorLong = primaryColorLong,</span>
-<span class="nc" id="L269">                    onThemeChange = { themeMode = it; Prefs.themeMode = it.id },</span>
-<span class="nc" id="L270">                    onPrimaryColorChange = { primaryColorLong = it; Prefs.themePrimaryColor = it },</span>
-<span class="nc" id="L271">                    onLangChange = { lang = it; Prefs.lang = it },</span>
-<span class="nc" id="L272">                    onConnectUsb = onConnectUsb,</span>
-<span class="nc" id="L273">                    onConnectFastboot = onConnectFastboot,</span>
-<span class="nc" id="L274">                    onSelfPairing = onSelfPairing,</span>
-<span class="nc" id="L275">                    onShowUpdateDialog = { info -&gt;</span>
-<span class="nc" id="L276">                        updateInfo = info</span>
-<span class="nc" id="L277">                        showUpdateDialog = true</span>
-<span class="nc" id="L278">                    },</span>
-<span class="nc" id="L279">                    onManualCheckUpdate = {</span>
-<span class="nc" id="L280">                        AdbManager.log(s.checkingUpdate)</span>
-<span class="nc" id="L281">                        UpdateChecker.checkUpdate(context, localVersion) { info, isLatest, err -&gt;</span>
-<span class="nc bnc" id="L282" title="All 2 branches missed.">                            if (info != null) {</span>
-<span class="nc" id="L283">                                updateInfo = info</span>
-<span class="nc" id="L284">                                showUpdateDialog = true</span>
-<span class="nc bnc" id="L285" title="All 2 branches missed.">                            } else if (isLatest) {</span>
-<span class="nc" id="L286">                                AdbManager.log(s.isLatestVersion + &quot; ✓&quot;)</span>
+<span class="nc" id="L267">                MainScreen(</span>
+<span class="nc" id="L268">                    s = s, lang = lang, themeMode = themeMode,</span>
+<span class="nc" id="L269">                    primaryColorLong = primaryColorLong,</span>
+<span class="nc" id="L270">                    onThemeChange = { themeMode = it; Prefs.themeMode = it.id },</span>
+<span class="nc" id="L271">                    onPrimaryColorChange = { primaryColorLong = it; Prefs.themePrimaryColor = it },</span>
+<span class="nc" id="L272">                    onLangChange = { code -&gt;</span>
+<span class="nc bnc" id="L273" title="All 2 branches missed.">                        if (code == &quot;system&quot;) {</span>
+<span class="nc" id="L274">                            lang = Prefs.useSystemLanguage()</span>
+                        } else {
+<span class="nc" id="L276">                            lang = code</span>
+<span class="nc" id="L277">                            Prefs.lang = code</span>
+                        }
+<span class="nc" id="L279">                    },</span>
+<span class="nc" id="L280">                    onConnectUsb = onConnectUsb,</span>
+<span class="nc" id="L281">                    onConnectFastboot = onConnectFastboot,</span>
+<span class="nc" id="L282">                    onSelfPairing = onSelfPairing,</span>
+<span class="nc" id="L283">                    onShowUpdateDialog = { info -&gt;</span>
+<span class="nc" id="L284">                        updateInfo = info</span>
+<span class="nc" id="L285">                        showUpdateDialog = true</span>
+<span class="nc" id="L286">                    },</span>
+<span class="nc" id="L287">                    onManualCheckUpdate = {</span>
+<span class="nc" id="L288">                        AdbManager.log(s.checkingUpdate)</span>
+<span class="nc" id="L289">                        UpdateChecker.checkUpdate(context, localVersion) { info, isLatest, err -&gt;</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                            if (info != null) {</span>
+<span class="nc" id="L291">                                updateInfo = info</span>
+<span class="nc" id="L292">                                showUpdateDialog = true</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">                            } else if (isLatest) {</span>
+<span class="nc" id="L294">                                AdbManager.log(s.isLatestVersion + &quot; ✓&quot;)</span>
                             } else {
-<span class="nc bnc" id="L288" title="All 2 branches missed.">                                AdbManager.log(s.updateFailed + (if (err != null) &quot;: $err&quot; else &quot;&quot;))</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                                AdbManager.log(s.updateFailed + (if (err != null) &quot;: $err&quot; else &quot;&quot;))</span>
                             }
-<span class="nc" id="L290">                        }</span>
-<span class="nc" id="L291">                    }</span>
+<span class="nc" id="L298">                        }</span>
+<span class="nc" id="L299">                    }</span>
                 )
             }
         }
@@ -301,191 +309,212 @@ fun MainScreen(
     s: com.aoooa.adb.ui.i18n.Strings,
     lang: String,
     themeMode: ThemeMode,
-<span class="nc bnc" id="L304" title="All 2 branches missed.">    primaryColorLong: Long = 0xFF2563EBL,</span>
+<span class="nc bnc" id="L312" title="All 2 branches missed.">    primaryColorLong: Long = 0xFF2563EBL,</span>
     onThemeChange: (ThemeMode) -&gt; Unit,
-<span class="nc bnc" id="L306" title="All 2 branches missed.">    onPrimaryColorChange: (Long) -&gt; Unit = {},</span>
+<span class="nc bnc" id="L314" title="All 2 branches missed.">    onPrimaryColorChange: (Long) -&gt; Unit = {},</span>
     onLangChange: (String) -&gt; Unit,
     onConnectUsb: () -&gt; Unit,
     onConnectFastboot: () -&gt; Unit,
     onSelfPairing: () -&gt; Unit,
-<span class="nc bnc" id="L311" title="All 2 branches missed.">    onShowUpdateDialog: (UpdateInfo) -&gt; Unit = {},</span>
-<span class="nc" id="L312">    onManualCheckUpdate: () -&gt; Unit = {}</span>
-<span class="nc bnc" id="L313" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L314">    var currentTab by remember { mutableStateOf(MainTab.HOME) }</span>
-<span class="nc" id="L315">    var toolsSection by remember { mutableStateOf(ToolsSection.TOOLS) }</span>
-<span class="nc" id="L316">    var debugMode by remember { mutableStateOf(DebugMode.WIRELESS) }</span>
-<span class="nc" id="L317">    var pendingFastbootMode by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L318">    var fastbootDontShowAgain by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L319">    var fastbootConfirmCountdown by remember { mutableIntStateOf(0) }</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">    onShowUpdateDialog: (UpdateInfo) -&gt; Unit = {},</span>
+<span class="nc" id="L320">    onManualCheckUpdate: () -&gt; Unit = {}</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">) {</span>
+<span class="nc" id="L322">    var currentTab by remember { mutableStateOf(MainTab.HOME) }</span>
+<span class="nc" id="L323">    var toolsSection by remember { mutableStateOf(ToolsSection.TOOLS) }</span>
+<span class="nc" id="L324">    var debugMode by remember { mutableStateOf(DebugMode.WIRELESS) }</span>
+<span class="nc" id="L325">    var pendingFastbootMode by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L326">    var fastbootDontShowAgain by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L327">    var fastbootConfirmCountdown by remember { mutableIntStateOf(0) }</span>
 
-<span class="nc" id="L321">    LaunchedEffect(pendingFastbootMode) {</span>
-<span class="nc bnc" id="L322" title="All 2 branches missed.">        if (!pendingFastbootMode) {</span>
-<span class="nc" id="L323">            fastbootConfirmCountdown = 0</span>
-<span class="nc" id="L324">            return@LaunchedEffect</span>
+<span class="nc" id="L329">    LaunchedEffect(pendingFastbootMode) {</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">        if (!pendingFastbootMode) {</span>
+<span class="nc" id="L331">            fastbootConfirmCountdown = 0</span>
+<span class="nc" id="L332">            return@LaunchedEffect</span>
         }
-<span class="nc" id="L326">        fastbootDontShowAgain = false</span>
-<span class="nc bnc" id="L327" title="All 2 branches missed.">        for (i in 3 downTo 0) {</span>
-<span class="nc bnc" id="L328" title="All 2 branches missed.">            if (!pendingFastbootMode) return@LaunchedEffect</span>
-<span class="nc" id="L329">            fastbootConfirmCountdown = i</span>
-<span class="nc bnc" id="L330" title="All 2 branches missed.">            if (i &gt; 0) kotlinx.coroutines.delay(1000)</span>
+<span class="nc" id="L334">        fastbootDontShowAgain = false</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">        for (i in 3 downTo 0) {</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">            if (!pendingFastbootMode) return@LaunchedEffect</span>
+<span class="nc" id="L337">            fastbootConfirmCountdown = i</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">            if (i &gt; 0) kotlinx.coroutines.delay(1000)</span>
         }
-<span class="nc" id="L332">    }</span>
+<span class="nc" id="L340">    }</span>
 
-<span class="nc bnc" id="L334" title="All 2 branches missed.">    if (pendingFastbootMode) {</span>
-<span class="nc" id="L335">        AlertDialog(</span>
-<span class="nc" id="L336">            onDismissRequest = {</span>
-<span class="nc" id="L337">                pendingFastbootMode = false</span>
-<span class="nc" id="L338">            },</span>
-<span class="nc" id="L339">            title = { Text(s.fastbootExperimentalTitle) },</span>
-<span class="nc" id="L340">            text = {</span>
-<span class="nc" id="L341">                Column(</span>
-<span class="nc" id="L342">                    modifier = Modifier.verticalScroll(rememberScrollState()),</span>
-<span class="nc" id="L343">                    verticalArrangement = Arrangement.spacedBy(12.dp)</span>
+<span class="nc bnc" id="L342" title="All 2 branches missed.">    if (pendingFastbootMode) {</span>
+<span class="nc" id="L343">        AlertDialog(</span>
+<span class="nc" id="L344">            onDismissRequest = {</span>
+<span class="nc" id="L345">                pendingFastbootMode = false</span>
+<span class="nc" id="L346">            },</span>
+<span class="nc" id="L347">            title = { Text(s.fastbootExperimentalTitle) },</span>
+<span class="nc" id="L348">            text = {</span>
+<span class="nc" id="L349">                Column(</span>
+<span class="nc" id="L350">                    modifier = Modifier.verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L351">                    verticalArrangement = Arrangement.spacedBy(12.dp)</span>
                 ) {
-<span class="nc" id="L345">                    Text(s.fastbootExperimentalMessage)</span>
-<span class="nc" id="L346">                    Row(</span>
-<span class="nc" id="L347">                        verticalAlignment = Alignment.CenterVertically,</span>
-<span class="nc" id="L348">                        modifier = Modifier</span>
-<span class="nc" id="L349">                            .fillMaxWidth()</span>
-<span class="nc bnc" id="L350" title="All 2 branches missed.">                            .clickable { fastbootDontShowAgain = !fastbootDontShowAgain }</span>
+<span class="nc" id="L353">                    Text(s.fastbootExperimentalMessage)</span>
+<span class="nc" id="L354">                    Row(</span>
+<span class="nc" id="L355">                        verticalAlignment = Alignment.CenterVertically,</span>
+<span class="nc" id="L356">                        modifier = Modifier</span>
+<span class="nc" id="L357">                            .fillMaxWidth()</span>
+<span class="nc bnc" id="L358" title="All 2 branches missed.">                            .clickable { fastbootDontShowAgain = !fastbootDontShowAgain }</span>
                     ) {
-<span class="nc" id="L352">                        Checkbox(</span>
-<span class="nc" id="L353">                            checked = fastbootDontShowAgain,</span>
-<span class="nc" id="L354">                            onCheckedChange = { fastbootDontShowAgain = it }</span>
+<span class="nc" id="L360">                        Checkbox(</span>
+<span class="nc" id="L361">                            checked = fastbootDontShowAgain,</span>
+<span class="nc" id="L362">                            onCheckedChange = { fastbootDontShowAgain = it }</span>
                         )
-<span class="nc" id="L356">                        Text(s.fastbootExperimentalDontShowAgain)</span>
-<span class="nc" id="L357">                    }</span>
-<span class="nc" id="L358">                }</span>
+<span class="nc" id="L364">                        Text(s.fastbootExperimentalDontShowAgain)</span>
+<span class="nc" id="L365">                    }</span>
+<span class="nc" id="L366">                }</span>
             },
-<span class="nc" id="L360">            confirmButton = {</span>
-<span class="nc" id="L361">                TextButton(</span>
-<span class="nc" id="L362">                    onClick = {</span>
-<span class="nc bnc" id="L363" title="All 2 branches missed.">                        if (fastbootDontShowAgain) {</span>
-<span class="nc" id="L364">                            Prefs.hideFastbootExperimentalWarning = true</span>
+<span class="nc" id="L368">            confirmButton = {</span>
+<span class="nc" id="L369">                TextButton(</span>
+<span class="nc" id="L370">                    onClick = {</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">                        if (fastbootDontShowAgain) {</span>
+<span class="nc" id="L372">                            Prefs.hideFastbootExperimentalWarning = true</span>
                         }
-<span class="nc" id="L366">                        pendingFastbootMode = false</span>
-<span class="nc" id="L367">                        debugMode = DebugMode.FASTBOOT</span>
-<span class="nc" id="L368">                    },</span>
-<span class="nc bnc" id="L369" title="All 2 branches missed.">                    enabled = fastbootConfirmCountdown == 0</span>
-<span class="nc" id="L370">                ) {</span>
-<span class="nc" id="L371">                    Text(</span>
-<span class="nc bnc" id="L372" title="All 2 branches missed.">                        if (fastbootConfirmCountdown &gt; 0) {</span>
-<span class="nc" id="L373">                            &quot;${s.fastbootExperimentalConfirm} (${fastbootConfirmCountdown})&quot;</span>
+<span class="nc" id="L374">                        pendingFastbootMode = false</span>
+<span class="nc" id="L375">                        debugMode = DebugMode.FASTBOOT</span>
+<span class="nc" id="L376">                    },</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">                    enabled = fastbootConfirmCountdown == 0</span>
+<span class="nc" id="L378">                ) {</span>
+<span class="nc" id="L379">                    Text(</span>
+<span class="nc bnc" id="L380" title="All 2 branches missed.">                        if (fastbootConfirmCountdown &gt; 0) {</span>
+<span class="nc" id="L381">                            &quot;${s.fastbootExperimentalConfirm} (${fastbootConfirmCountdown})&quot;</span>
                         } else {
-<span class="nc" id="L375">                            s.fastbootExperimentalConfirm</span>
+<span class="nc" id="L383">                            s.fastbootExperimentalConfirm</span>
                         }
                     )
                 }
             },
-<span class="nc" id="L380">            dismissButton = {</span>
-<span class="nc" id="L381">                TextButton(</span>
-<span class="nc" id="L382">                    onClick = { pendingFastbootMode = false }</span>
-<span class="nc" id="L383">                ) {</span>
-<span class="nc" id="L384">                    Text(s.fastbootExperimentalCancel)</span>
+<span class="nc" id="L388">            dismissButton = {</span>
+<span class="nc" id="L389">                TextButton(</span>
+<span class="nc" id="L390">                    onClick = { pendingFastbootMode = false }</span>
+<span class="nc" id="L391">                ) {</span>
+<span class="nc" id="L392">                    Text(s.fastbootExperimentalCancel)</span>
                 }
             }
         )
     }
 
-<span class="nc" id="L390">    val controlPhase by ControlSessionManager.phase</span>
-<span class="nc" id="L391">    val controlConfig by ControlSessionManager.activeConfig</span>
+<span class="nc" id="L398">    val controlPhase by ControlSessionManager.phase</span>
+<span class="nc" id="L399">    val controlConfig by ControlSessionManager.activeConfig</span>
     // 全屏控制会话直接覆盖在主界面最上层，并隐藏底部导航栏。
-<span class="nc bnc" id="L393" title="All 2 branches missed.">    val fullscreenControl = controlPhase == ControlSessionPhase.RUNNING &amp;&amp;</span>
-<span class="nc bnc" id="L394" title="All 4 branches missed.">        controlConfig?.displayMode == ControlDisplayMode.FULL_COMPAT</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">    val fullscreenControl = controlPhase == ControlSessionPhase.RUNNING &amp;&amp;</span>
+<span class="nc bnc" id="L402" title="All 4 branches missed.">        controlConfig?.displayMode == ControlDisplayMode.FULL_COMPAT</span>
 
-<span class="nc" id="L396">    Box(modifier = Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L397">    Scaffold(</span>
-<span class="nc" id="L398">        bottomBar = {</span>
-<span class="nc bnc" id="L399" title="All 2 branches missed.">            if (!fullscreenControl) {</span>
-<span class="nc" id="L400">            NavigationBar {</span>
-<span class="nc" id="L401">                NavigationBarItem(</span>
-<span class="nc bnc" id="L402" title="All 2 branches missed.">                    selected = currentTab == MainTab.HOME,</span>
-<span class="nc" id="L403">                    onClick = { currentTab = MainTab.HOME },</span>
-<span class="nc" id="L404">                    icon = { Icon(Icons.Filled.Home, contentDescription = s.tabHome) },</span>
-<span class="nc" id="L405">                    label = { Text(s.tabHome) }</span>
-                )
-<span class="nc" id="L407">                NavigationBarItem(</span>
-<span class="nc bnc" id="L408" title="All 2 branches missed.">                    selected = currentTab == MainTab.TERMINAL,</span>
-<span class="nc" id="L409">                    onClick = { currentTab = MainTab.TERMINAL },</span>
-<span class="nc" id="L410">                    icon = { Icon(Icons.Filled.Terminal, contentDescription = s.tabTerminal) },</span>
-<span class="nc" id="L411">                    label = { Text(s.tabTerminal) }</span>
-                )
-<span class="nc" id="L413">                NavigationBarItem(</span>
-<span class="nc bnc" id="L414" title="All 2 branches missed.">                    selected = currentTab == MainTab.COMMANDS,</span>
-<span class="nc" id="L415">                    onClick = {</span>
-<span class="nc" id="L416">                        currentTab = MainTab.COMMANDS</span>
-<span class="nc" id="L417">                    },</span>
-<span class="nc" id="L418">                    icon = { Icon(Icons.Filled.Build, contentDescription = s.tabTools) },</span>
-<span class="nc" id="L419">                    label = { Text(s.tabTools) }</span>
-                )
-<span class="nc" id="L421">                NavigationBarItem(</span>
-<span class="nc bnc" id="L422" title="All 2 branches missed.">                    selected = currentTab == MainTab.SETTINGS,</span>
-<span class="nc" id="L423">                    onClick = { currentTab = MainTab.SETTINGS },</span>
-<span class="nc" id="L424">                    icon = { Icon(Icons.Filled.Settings, contentDescription = s.tabSettings) },</span>
-<span class="nc" id="L425">                    label = { Text(s.tabSettings) }</span>
-                )
-            }
-            }
-        }
-<span class="nc" id="L430">    ) { padding -&gt;</span>
-<span class="nc bnc" id="L431" title="All 5 branches missed.">        when (currentTab) {</span>
-<span class="nc" id="L432">            MainTab.HOME -&gt; HomeScreen(</span>
-<span class="nc" id="L433">                s = s, debugMode = debugMode,</span>
-<span class="nc" id="L434">                onDebugModeChange = { mode -&gt;</span>
-<span class="nc bnc" id="L435" title="All 2 branches missed.">                    if (mode == DebugMode.FASTBOOT &amp;&amp;</span>
-<span class="nc bnc" id="L436" title="All 2 branches missed.">                        debugMode != DebugMode.FASTBOOT &amp;&amp;</span>
-<span class="nc bnc" id="L437" title="All 2 branches missed.">                        !Prefs.hideFastbootExperimentalWarning</span>
+<span class="nc" id="L404">    Box(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L405">    MainNavigation(s, currentTab, fullscreenControl, onSelect = { currentTab = it }) { padding -&gt;</span>
+<span class="nc" id="L406">        val screenModifier = Modifier.padding(padding).consumeWindowInsets(padding)</span>
+<span class="nc bnc" id="L407" title="All 5 branches missed.">        when (currentTab) {</span>
+<span class="nc" id="L408">            MainTab.HOME -&gt; HomeScreen(</span>
+<span class="nc" id="L409">                s = s, debugMode = debugMode,</span>
+<span class="nc" id="L410">                onDebugModeChange = { mode -&gt;</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">                    if (mode == DebugMode.FASTBOOT &amp;&amp;</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">                        debugMode != DebugMode.FASTBOOT &amp;&amp;</span>
+<span class="nc bnc" id="L413" title="All 2 branches missed.">                        !Prefs.hideFastbootExperimentalWarning</span>
                     ) {
-<span class="nc" id="L439">                        pendingFastbootMode = true</span>
+<span class="nc" id="L415">                        pendingFastbootMode = true</span>
                     } else {
-<span class="nc" id="L441">                        debugMode = mode</span>
+<span class="nc" id="L417">                        debugMode = mode</span>
                     }
-<span class="nc" id="L443">                },</span>
-<span class="nc" id="L444">                onConnectUsb = onConnectUsb,</span>
-<span class="nc" id="L445">                onConnectFastboot = onConnectFastboot,</span>
-<span class="nc" id="L446">                onSelfPairing = onSelfPairing,</span>
-<span class="nc" id="L447">                modifier = Modifier.padding(padding),</span>
+<span class="nc" id="L419">                },</span>
+<span class="nc" id="L420">                onConnectUsb = onConnectUsb,</span>
+<span class="nc" id="L421">                onConnectFastboot = onConnectFastboot,</span>
+<span class="nc" id="L422">                onSelfPairing = onSelfPairing,</span>
+<span class="nc" id="L423">                modifier = screenModifier,</span>
             )
-<span class="nc" id="L449">            MainTab.TERMINAL -&gt; TerminalScreen(</span>
-<span class="nc" id="L450">                s = s,</span>
-<span class="nc" id="L451">                lang = lang,</span>
-<span class="nc" id="L452">                modifier = Modifier.padding(padding),</span>
+<span class="nc" id="L425">            MainTab.TERMINAL -&gt; TerminalScreen(</span>
+<span class="nc" id="L426">                s = s,</span>
+<span class="nc" id="L427">                lang = lang,</span>
+<span class="nc" id="L428">                modifier = screenModifier,</span>
             )
             MainTab.COMMANDS -&gt; {
-<span class="nc bnc" id="L455" title="All 3 branches missed.">                when (toolsSection) {</span>
-<span class="nc" id="L456">                    ToolsSection.TOOLS -&gt; ToolsScreen(</span>
-<span class="nc" id="L457">                        s = s,</span>
-<span class="nc" id="L458">                        lang = lang,</span>
-<span class="nc" id="L459">                        onNavigateToSection = { toolsSection = it },</span>
-<span class="nc" id="L460">                        onNavigateToHome = { currentTab = MainTab.HOME },</span>
-<span class="nc" id="L461">                        modifier = Modifier.padding(padding),</span>
+<span class="nc bnc" id="L431" title="All 3 branches missed.">                when (toolsSection) {</span>
+<span class="nc" id="L432">                    ToolsSection.TOOLS -&gt; ToolsScreen(</span>
+<span class="nc" id="L433">                        s = s,</span>
+<span class="nc" id="L434">                        lang = lang,</span>
+<span class="nc" id="L435">                        onNavigateToSection = { toolsSection = it },</span>
+<span class="nc" id="L436">                        onNavigateToHome = { currentTab = MainTab.HOME },</span>
+<span class="nc" id="L437">                        modifier = screenModifier,</span>
                     )
-<span class="nc" id="L463">                    ToolsSection.COMMANDS -&gt; CommandsScreen(</span>
-<span class="nc" id="L464">                        s = s,</span>
-<span class="nc" id="L465">                        lang = lang,</span>
-<span class="nc" id="L466">                        onNavigateToSection = { toolsSection = it },</span>
-<span class="nc" id="L467">                        onExecuteCommand = { AdbManager.exec(it) },</span>
-<span class="nc" id="L468">                        onNavigateToHome = { currentTab = MainTab.HOME },</span>
-<span class="nc" id="L469">                        modifier = Modifier.padding(padding),</span>
+<span class="nc" id="L439">                    ToolsSection.COMMANDS -&gt; CommandsScreen(</span>
+<span class="nc" id="L440">                        s = s,</span>
+<span class="nc" id="L441">                        lang = lang,</span>
+<span class="nc" id="L442">                        onNavigateToSection = { toolsSection = it },</span>
+<span class="nc" id="L443">                        onExecuteCommand = { AdbManager.exec(it) },</span>
+<span class="nc" id="L444">                        onNavigateToHome = { currentTab = MainTab.HOME },</span>
+<span class="nc" id="L445">                        modifier = screenModifier,</span>
                     )
                 }
             }
-<span class="nc" id="L473">            MainTab.SETTINGS -&gt; SettingsScreen(</span>
-<span class="nc" id="L474">                s = s, lang = lang, themeMode = themeMode,</span>
-<span class="nc" id="L475">                primaryColorLong = primaryColorLong,</span>
-<span class="nc" id="L476">                onThemeChange = onThemeChange,</span>
-<span class="nc" id="L477">                onPrimaryColorChange = onPrimaryColorChange,</span>
-<span class="nc" id="L478">                onLangChange = onLangChange,</span>
-<span class="nc" id="L479">                onShowUpdateDialog = onShowUpdateDialog,</span>
-<span class="nc" id="L480">                onManualCheckUpdate = onManualCheckUpdate,</span>
-<span class="nc" id="L481">                modifier = Modifier.padding(padding),</span>
+<span class="nc" id="L449">            MainTab.SETTINGS -&gt; SettingsScreen(</span>
+<span class="nc" id="L450">                s = s, lang = lang, themeMode = themeMode,</span>
+<span class="nc" id="L451">                primaryColorLong = primaryColorLong,</span>
+<span class="nc" id="L452">                onThemeChange = onThemeChange,</span>
+<span class="nc" id="L453">                onPrimaryColorChange = onPrimaryColorChange,</span>
+<span class="nc" id="L454">                onLangChange = onLangChange,</span>
+<span class="nc" id="L455">                onShowUpdateDialog = onShowUpdateDialog,</span>
+<span class="nc" id="L456">                onManualCheckUpdate = onManualCheckUpdate,</span>
+<span class="nc" id="L457">                modifier = screenModifier,</span>
             )
         }
     }
-<span class="nc bnc" id="L485" title="All 2 branches missed.">    if (fullscreenControl) {</span>
-<span class="nc" id="L486">        ControlFullscreenSession(s = s, modifier = Modifier.fillMaxSize())</span>
+<span class="nc bnc" id="L461" title="All 2 branches missed.">    if (fullscreenControl) {</span>
+<span class="nc" id="L462">        ControlFullscreenSession(s = s, modifier = Modifier.fillMaxSize())</span>
     }
-<span class="nc" id="L488">    }</span>
+<span class="nc" id="L464">    }</span>
+}
+
+@Composable
+private fun MainNavigation(
+    s: com.aoooa.adb.ui.i18n.Strings,
+    current: MainTab,
+    fullscreen: Boolean,
+    onSelect: (MainTab) -&gt; Unit,
+    content: @Composable (PaddingValues) -&gt; Unit
+<span class="nc" id="L474">) {</span>
+<span class="nc" id="L475">    val config = LocalConfiguration.current</span>
+<span class="nc bnc" id="L476" title="All 4 branches missed.">    val rail = config.screenWidthDp &gt;= 600 &amp;&amp; config.screenHeightDp &lt; 480</span>
+<span class="nc" id="L477">    val tabs = listOf(</span>
+<span class="nc" id="L478">        Triple(MainTab.HOME, Icons.Filled.Home, s.tabHome),</span>
+<span class="nc" id="L479">        Triple(MainTab.TERMINAL, Icons.Filled.Terminal, s.tabTerminal),</span>
+<span class="nc" id="L480">        Triple(MainTab.COMMANDS, Icons.Filled.Build, s.tabTools),</span>
+<span class="nc" id="L481">        Triple(MainTab.SETTINGS, Icons.Filled.Settings, s.tabSettings)</span>
+    )
+<span class="nc" id="L483">    Row(Modifier.fillMaxSize()) {</span>
+<span class="nc bnc" id="L484" title="All 4 branches missed.">        if (rail &amp;&amp; !fullscreen) {</span>
+<span class="nc" id="L485">            NavigationRail(Modifier.width(88.dp * config.fontScale.coerceIn(1f, 1.8f))) {</span>
+<span class="nc" id="L486">                tabs.forEach { (tab, icon, label) -&gt;</span>
+<span class="nc" id="L487">                    NavigationRailItem(</span>
+<span class="nc" id="L488">                        modifier = Modifier.weight(1f).fillMaxWidth(),</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">                        selected = current == tab,</span>
+<span class="nc" id="L490">                        onClick = { onSelect(tab) },</span>
+<span class="nc" id="L491">                        icon = { Icon(icon, contentDescription = label) },</span>
+<span class="nc" id="L492">                        label = { Text(label, textAlign = TextAlign.Center) }</span>
+                    )
+<span class="nc" id="L494">                }</span>
+            }
+        }
+<span class="nc" id="L497">        Scaffold(</span>
+<span class="nc" id="L498">            modifier = Modifier.weight(1f),</span>
+<span class="nc" id="L499">            bottomBar = {</span>
+<span class="nc bnc" id="L500" title="All 4 branches missed.">                if (!rail &amp;&amp; !fullscreen) {</span>
+<span class="nc bnc" id="L501" title="All 2 branches missed.">                    val compact = config.screenWidthDp / config.fontScale &lt; 320</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">                    val size = if (compact) 10.sp else MaterialTheme.typography.labelMedium.fontSize</span>
+<span class="nc" id="L503">                    NavigationBar {</span>
+<span class="nc" id="L504">                        tabs.forEach { (tab, icon, label) -&gt;</span>
+<span class="nc" id="L505">                            NavigationBarItem(</span>
+<span class="nc bnc" id="L506" title="All 2 branches missed.">                                selected = current == tab,</span>
+<span class="nc" id="L507">                                onClick = { onSelect(tab) },</span>
+<span class="nc" id="L508">                                icon = { Icon(icon, contentDescription = label) },</span>
+<span class="nc" id="L509">                                label = { Text(label, fontSize = size, textAlign = TextAlign.Center) }</span>
+                            )
+<span class="nc" id="L511">                        }</span>
+                    }
+                }
+            },
+<span class="nc" id="L515">            content = content</span>
+        )
+<span class="nc" id="L517">    }</span>
 }
 
 
@@ -495,62 +524,62 @@ fun MainScreen(
 
 
 enum class SettingsSubPage {
-<span class="nc" id="L498">    ROOT, PREFERENCES, STORAGE, BACKUP_RESTORE, GENERAL, MCP, MCP_RULES, MCP_CONFIG, ABOUT, DIAGNOSTICS</span>
+<span class="nc" id="L527">    ROOT, PREFERENCES, STORAGE, BACKUP_RESTORE, GENERAL, MCP, MCP_RULES, MCP_CONFIG, ABOUT, DIAGNOSTICS</span>
 }
 
-<span class="nc" id="L501">data class FireworkParticle(</span>
-<span class="nc" id="L502">    var x: Float,</span>
-<span class="nc" id="L503">    var y: Float,</span>
-<span class="nc" id="L504">    var vx: Float,</span>
-<span class="nc" id="L505">    var vy: Float,</span>
-<span class="nc" id="L506">    val color: Color,</span>
-<span class="nc" id="L507">    val size: Float,</span>
-<span class="nc" id="L508">    var alpha: Float = 1f</span>
-<span class="nc" id="L509">)</span>
+<span class="nc" id="L530">data class FireworkParticle(</span>
+<span class="nc" id="L531">    var x: Float,</span>
+<span class="nc" id="L532">    var y: Float,</span>
+<span class="nc" id="L533">    var vx: Float,</span>
+<span class="nc" id="L534">    var vy: Float,</span>
+<span class="nc" id="L535">    val color: Color,</span>
+<span class="nc" id="L536">    val size: Float,</span>
+<span class="nc" id="L537">    var alpha: Float = 1f</span>
+<span class="nc" id="L538">)</span>
 
 
 /**
  * 启动动画页面：顶部软件图标 + 旋转圈圈 + 跳动点点启动中文案（自适应暗色/亮色）
  */
 @Composable
-<span class="fc" id="L516">private fun SplashScreen(s: com.aoooa.adb.ui.i18n.Strings) {</span>
-<span class="pc" id="L517">    var dotCount by remember { mutableStateOf(0) }</span>
-<span class="fc" id="L518">    LaunchedEffect(Unit) {</span>
-<span class="fc" id="L519">        while (true) {</span>
-<span class="fc" id="L520">            kotlinx.coroutines.delay(350)</span>
-<span class="nc" id="L521">            dotCount = (dotCount + 1) % 4</span>
+<span class="fc" id="L545">private fun SplashScreen(s: com.aoooa.adb.ui.i18n.Strings) {</span>
+<span class="pc" id="L546">    var dotCount by remember { mutableStateOf(0) }</span>
+<span class="fc" id="L547">    LaunchedEffect(Unit) {</span>
+<span class="fc" id="L548">        while (true) {</span>
+<span class="fc" id="L549">            kotlinx.coroutines.delay(350)</span>
+<span class="nc" id="L550">            dotCount = (dotCount + 1) % 4</span>
         }
     }
-<span class="fc" id="L524">    val dots = &quot;.&quot;.repeat(dotCount)</span>
+<span class="fc" id="L553">    val dots = &quot;.&quot;.repeat(dotCount)</span>
 
-<span class="fc" id="L526">    Box(</span>
-<span class="fc" id="L527">        modifier = Modifier</span>
-<span class="fc" id="L528">            .fillMaxSize()</span>
-<span class="fc" id="L529">            .background(MaterialTheme.colorScheme.background),</span>
-<span class="fc" id="L530">        contentAlignment = Alignment.Center</span>
+<span class="fc" id="L555">    Box(</span>
+<span class="fc" id="L556">        modifier = Modifier</span>
+<span class="fc" id="L557">            .fillMaxSize()</span>
+<span class="fc" id="L558">            .background(MaterialTheme.colorScheme.background),</span>
+<span class="fc" id="L559">        contentAlignment = Alignment.Center</span>
     ) {
-<span class="fc" id="L532">        Column(</span>
-<span class="fc" id="L533">            horizontalAlignment = Alignment.CenterHorizontally,</span>
-<span class="fc" id="L534">            verticalArrangement = Arrangement.Center</span>
+<span class="fc" id="L561">        Column(</span>
+<span class="fc" id="L562">            horizontalAlignment = Alignment.CenterHorizontally,</span>
+<span class="fc" id="L563">            verticalArrangement = Arrangement.Center</span>
         ) {
-<span class="fc" id="L536">            Image(</span>
-<span class="fc" id="L537">                painter = painterResource(R.drawable.ic_launcher),</span>
-<span class="fc" id="L538">                contentDescription = null,</span>
-<span class="fc" id="L539">                modifier = Modifier.size(88.dp)</span>
+<span class="fc" id="L565">            Image(</span>
+<span class="fc" id="L566">                painter = painterResource(R.drawable.ic_launcher),</span>
+<span class="fc" id="L567">                contentDescription = null,</span>
+<span class="fc" id="L568">                modifier = Modifier.size(88.dp)</span>
             )
-<span class="fc" id="L541">            Spacer(Modifier.height(32.dp))</span>
-<span class="fc" id="L542">            CircularProgressIndicator(</span>
-<span class="fc" id="L543">                modifier = Modifier.size(36.dp),</span>
-<span class="fc" id="L544">                color = MaterialTheme.colorScheme.primary,</span>
-<span class="fc" id="L545">                strokeWidth = 3.dp</span>
+<span class="fc" id="L570">            Spacer(Modifier.height(32.dp))</span>
+<span class="fc" id="L571">            CircularProgressIndicator(</span>
+<span class="fc" id="L572">                modifier = Modifier.size(36.dp),</span>
+<span class="fc" id="L573">                color = MaterialTheme.colorScheme.primary,</span>
+<span class="fc" id="L574">                strokeWidth = 3.dp</span>
             )
-<span class="fc" id="L547">            Spacer(Modifier.height(18.dp))</span>
-<span class="fc" id="L548">            Text(</span>
-<span class="fc" id="L549">                text = &quot;${s.starting}$dots&quot;,</span>
-<span class="fc" id="L550">                style = MaterialTheme.typography.bodyMedium,</span>
-<span class="fc" id="L551">                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)</span>
+<span class="fc" id="L576">            Spacer(Modifier.height(18.dp))</span>
+<span class="fc" id="L577">            Text(</span>
+<span class="fc" id="L578">                text = &quot;${s.starting}$dots&quot;,</span>
+<span class="fc" id="L579">                style = MaterialTheme.typography.bodyMedium,</span>
+<span class="fc" id="L580">                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)</span>
             )
-<span class="fc" id="L553">        }</span>
-<span class="fc" id="L554">    }</span>
+<span class="fc" id="L582">        }</span>
+<span class="fc" id="L583">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

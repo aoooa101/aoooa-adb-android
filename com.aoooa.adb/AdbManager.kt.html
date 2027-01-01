@@ -58,8 +58,8 @@ object AdbManager {
 <span class="pc" id="L58">    val isTcpip5555Enabled = mutableStateOf(false)</span>
 
     /** 动态捕获到的已配对无线调试主端口（Android 11+ _adb-tls-connect） */
-<span class="pc" id="L61">    val discoveredDebugHost = mutableStateOf(&quot;&quot;)</span>
-<span class="pc" id="L62">    val discoveredDebugPort = mutableStateOf(0)</span>
+<span class="fc" id="L61">    val discoveredDebugHost = mutableStateOf(&quot;&quot;)</span>
+<span class="fc" id="L62">    val discoveredDebugPort = mutableStateOf(0)</span>
 
     /** 终端基础日志（供用户界面查看，支持多语言国际化） */
 <span class="fc" id="L65">    val logs = mutableStateListOf&lt;String&gt;()</span>
@@ -67,7 +67,7 @@ object AdbManager {
     /** 交互式控制台全局输出流缓冲区 */
 <span class="fc" id="L68">    val terminalLines = mutableStateListOf&lt;TerminalLine&gt;()</span>
 <span class="pc" id="L69">    val isInteractiveActive = mutableStateOf(false)</span>
-<span class="pc" id="L70">    val legacyTerminal = mutableStateOf(false)</span>
+<span class="fc" id="L70">    val legacyTerminal = mutableStateOf(false)</span>
 
     private fun observeTerminalMode(conn: AdbConnection) {
 <span class="nc" id="L73">        conn.onProtocolError = {</span>
@@ -311,7 +311,7 @@ object AdbManager {
         }
 <span class="nc" id="L312">    }</span>
 
-<span class="pc" id="L314">    internal val tcpHistory = com.aoooa.adb.adb.TcpSessionHistory()</span>
+<span class="fc" id="L314">    internal val tcpHistory = com.aoooa.adb.adb.TcpSessionHistory()</span>
 
     /** 用 TCP 建立无线连接（在后台线程执行），防重入：同一时刻只允许一个连接流程 */
 <span class="nc" id="L317">    fun connectTcp(context: Context? = null, host: String, port: Int) {</span>
@@ -675,7 +675,7 @@ object AdbManager {
         }
 <span class="nc" id="L676">        val conn = connection</span>
 <span class="nc bnc" id="L677" title="All 4 branches missed.">        if (conn == null || !conn.isAuthenticated) {</span>
-<span class="nc" id="L678">            mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }</span>
+<span class="nc" id="L678">            mainHandler.post { terminalLines.add(TerminalLine.disconnected(I18n.current.termNotConnected)) }</span>
 <span class="nc" id="L679">            return</span>
         }
 <span class="nc" id="L681">        Thread {</span>
@@ -779,7 +779,7 @@ object AdbManager {
                             }
                         }
                     } else {
-<span class="nc" id="L782">                        mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }</span>
+<span class="nc" id="L782">                        mainHandler.post { terminalLines.add(TerminalLine.disconnected(I18n.current.termNotConnected)) }</span>
 <span class="nc bnc" id="L783" title="All 4 branches missed.">                        debugLog(&quot;[Terminal Error] 设备未连接或未授权 (conn=${conn != null}, auth=${conn?.isAuthenticated})&quot;)</span>
                     }
                 }
@@ -977,7 +977,7 @@ object AdbManager {
 <span class="nc" id="L977">    fun getLogDirectorySize(context: Context): Long = SizeFormat.logDirectorySize(context)</span>
 
     /** 格式化文件大小展示 */
-<span class="nc" id="L980">    fun formatFileSize(bytes: Long): String = SizeFormat.fileSize(bytes)</span>
+<span class="fc" id="L980">    fun formatFileSize(bytes: Long): String = SizeFormat.fileSize(bytes)</span>
 
     fun clearLocalLogs(context: Context) {
 <span class="nc" id="L983">        logs.clear()</span>

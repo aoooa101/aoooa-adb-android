@@ -15,8 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.ui.SettingsSubPage
 import com.aoooa.adb.ui.i18n.Strings
 import java.text.SimpleDateFormat
@@ -43,7 +43,7 @@ internal fun SettingsBackupRestorePage(
 <span class="nc" id="L43">            verticalAlignment = Alignment.CenterVertically</span>
         ) {
 <span class="nc bnc" id="L45" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
-<span class="nc" id="L46">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+<span class="nc" id="L46">                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)</span>
             }
 <span class="nc" id="L48">            Text(</span>
 <span class="nc" id="L49">                text = s.settingsBackupTitle,</span>
@@ -65,31 +65,31 @@ internal fun SettingsBackupRestorePage(
 <span class="nc" id="L65">                        Spacer(Modifier.height(4.dp))</span>
 <span class="nc" id="L66">                        Text(s.backupAppConfigDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
 <span class="nc" id="L67">                        Spacer(Modifier.height(12.dp))</span>
-<span class="nc" id="L68">                        Row(</span>
+<span class="nc" id="L68">                        Column(</span>
 <span class="nc" id="L69">                            modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L70">                            horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
+<span class="nc" id="L70">                            verticalArrangement = Arrangement.spacedBy(8.dp)</span>
                         ) {
 <span class="nc" id="L72">                            Button(</span>
 <span class="nc" id="L73">                                onClick = {</span>
 <span class="nc" id="L74">                                    val ts = SimpleDateFormat(&quot;yyyyMMdd_HHmm&quot;, Locale.getDefault()).format(Date())</span>
 <span class="nc" id="L75">                                    exportBackupLauncher.launch(&quot;aoooa_adb_backup_$ts.json&quot;)</span>
 <span class="nc" id="L76">                                },</span>
-<span class="nc" id="L77">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L77">                                modifier = Modifier.fillMaxWidth()</span>
 <span class="nc" id="L78">                            ) {</span>
 <span class="nc" id="L79">                                Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))</span>
 <span class="nc" id="L80">                                Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L81">                                Text(s.backupExportConfigBtn, fontSize = 13.sp)</span>
+<span class="nc" id="L81">                                Text(s.backupExportConfigBtn, textAlign = TextAlign.Center)</span>
                             }
 
 <span class="nc" id="L84">                            OutlinedButton(</span>
 <span class="nc" id="L85">                                onClick = {</span>
 <span class="nc" id="L86">                                    importBackupLauncher.launch(arrayOf(&quot;application/json&quot;, &quot;text/*&quot;))</span>
 <span class="nc" id="L87">                                },</span>
-<span class="nc" id="L88">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L88">                                modifier = Modifier.fillMaxWidth()</span>
 <span class="nc" id="L89">                            ) {</span>
 <span class="nc" id="L90">                                Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))</span>
 <span class="nc" id="L91">                                Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L92">                                Text(s.backupImportConfigBtn, fontSize = 13.sp)</span>
+<span class="nc" id="L92">                                Text(s.backupImportConfigBtn, textAlign = TextAlign.Center)</span>
                             }
 <span class="nc" id="L94">                        }</span>
 <span class="nc" id="L95">                    }</span>
@@ -104,26 +104,26 @@ internal fun SettingsBackupRestorePage(
 <span class="nc" id="L104">                        Spacer(Modifier.height(4.dp))</span>
 <span class="nc" id="L105">                        Text(s.backupKeyDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
 <span class="nc" id="L106">                        Spacer(Modifier.height(12.dp))</span>
-<span class="nc" id="L107">                        Row(</span>
+<span class="nc" id="L107">                        Column(</span>
 <span class="nc" id="L108">                            modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L109">                            horizontalArrangement = Arrangement.spacedBy(10.dp)</span>
+<span class="nc" id="L109">                            verticalArrangement = Arrangement.spacedBy(8.dp)</span>
                         ) {
 <span class="nc" id="L111">                            Button(</span>
 <span class="nc" id="L112">                                onClick = { onExportKey() },</span>
-<span class="nc" id="L113">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L113">                                modifier = Modifier.fillMaxWidth()</span>
 <span class="nc" id="L114">                            ) {</span>
 <span class="nc" id="L115">                                Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))</span>
 <span class="nc" id="L116">                                Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L117">                                Text(s.backupExportKeyBtn, fontSize = 13.sp)</span>
+<span class="nc" id="L117">                                Text(s.backupExportKeyBtn, textAlign = TextAlign.Center)</span>
                             }
 
 <span class="nc" id="L120">                            OutlinedButton(</span>
 <span class="nc" id="L121">                                onClick = { onImportKey() },</span>
-<span class="nc" id="L122">                                modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L122">                                modifier = Modifier.fillMaxWidth()</span>
 <span class="nc" id="L123">                            ) {</span>
 <span class="nc" id="L124">                                Icon(Icons.Filled.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))</span>
 <span class="nc" id="L125">                                Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L126">                                Text(s.backupImportKeyBtn, fontSize = 13.sp)</span>
+<span class="nc" id="L126">                                Text(s.backupImportKeyBtn, textAlign = TextAlign.Center)</span>
                             }
 <span class="nc" id="L128">                        }</span>
 <span class="nc" id="L129">                    }</span>

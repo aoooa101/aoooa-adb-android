@@ -24,8 +24,15 @@ internal object CompletionI18n {
 <span class="fc" id="L24">        choose = &quot;Choose completion&quot;,</span>
 <span class="fc" id="L25">        legacyMode = &quot;Legacy shell: merged output, no separate exit status or window resizing.&quot;</span>
     )
+<span class="fc" id="L27">    val ru = CompletionStrings(</span>
+<span class="fc" id="L28">        unsupported = &quot;Автодополнение не поддерживает переменные и операторы оболочки&quot;,</span>
+<span class="fc" id="L29">        empty = &quot;Вариантов дополнения нет&quot;,</span>
+<span class="fc" id="L30">        failed = &quot;Не удалось получить варианты дополнения&quot;,</span>
+<span class="fc" id="L31">        choose = &quot;Выберите вариант дополнения&quot;,</span>
+<span class="fc" id="L32">        legacyMode = &quot;Старая оболочка: вывод объединён, код завершения и изменение размера окна недоступны.&quot;</span>
+    )
 }
 
 internal val Strings.completion: CompletionStrings
-<span class="fc bfc" id="L30" title="All 2 branches covered.">    get() = if (this === I18n.zh) CompletionI18n.zh else CompletionI18n.en</span>
+<span class="fc" id="L37">    get() = localized(CompletionI18n.zh, CompletionI18n.en, CompletionI18n.ru)</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

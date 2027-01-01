@@ -42,10 +42,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 <span class="fc" id="L42">    private var codecOperation = &quot;idle&quot;</span>
 <span class="fc" id="L43">    private val drainOutput = object : Runnable {</span>
         override fun run() {
-<span class="pc bpc" id="L45" title="1 of 2 branches missed.">            val owner = handler ?: return</span>
-<span class="pc bpc" id="L46" title="2 of 4 branches missed.">            if (!running.get() || android.os.Looper.myLooper() !== owner.looper) return</span>
-<span class="pc" id="L47">            synchronized(sync) {</span>
-<span class="pc bpc" id="L48" title="2 of 4 branches missed.">                if (!running.get() || handler !== owner) return</span>
+<span class="nc bnc" id="L45" title="All 2 branches missed.">            val owner = handler ?: return</span>
+<span class="nc bnc" id="L46" title="All 4 branches missed.">            if (!running.get() || android.os.Looper.myLooper() !== owner.looper) return</span>
+<span class="nc" id="L47">            synchronized(sync) {</span>
+<span class="nc bnc" id="L48" title="All 4 branches missed.">                if (!running.get() || handler !== owner) return</span>
 <span class="nc" id="L49">                try {</span>
 <span class="nc bnc" id="L50" title="All 10 branches missed.">                    inputQueue.setMediaEnabled(surface?.isValid == true &amp;&amp; width &gt; 0 &amp;&amp; height &gt; 0 &amp;&amp;</span>
 <span class="nc bnc" id="L51" title="All 2 branches missed.">                        android.os.SystemClock.elapsedRealtime() &gt;= recreateAfterMs)</span>

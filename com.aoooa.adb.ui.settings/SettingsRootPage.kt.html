@@ -66,7 +66,7 @@ internal fun SettingsRootPage(
         }
 
 <span class="nc" id="L68">        item {</span>
-<span class="nc" id="L69">            val labels = androidx.compose.runtime.remember(lang) { com.aoooa.adb.ui.i18n.DiagnosticsStrings(lang == &quot;zh&quot;) }</span>
+<span class="nc" id="L69">            val labels = androidx.compose.runtime.remember(lang) { com.aoooa.adb.ui.i18n.DiagnosticsStrings(lang) }</span>
 <span class="nc" id="L70">            SettingsNavigationCard(</span>
 <span class="nc" id="L71">                title = labels.title, desc = labels.subtitle, icon = Icons.Filled.Timeline,</span>
 <span class="nc" id="L72">                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,</span>
@@ -133,54 +133,54 @@ internal fun SettingsNavigationCard(
     iconContainerColor: Color,
     iconTint: Color,
     onClick: () -&gt; Unit,
-<span class="nc" id="L136">) {</span>
-<span class="nc" id="L137">    Card(</span>
-<span class="nc" id="L138">        modifier = Modifier</span>
-<span class="nc" id="L139">            .fillMaxWidth()</span>
-<span class="nc bnc" id="L140" title="All 2 branches missed.">            .clickable { onClick() },</span>
-<span class="nc" id="L141">        shape = RoundedCornerShape(14.dp),</span>
-<span class="nc" id="L142">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
-<span class="nc" id="L143">    ) {</span>
-<span class="nc" id="L144">        Row(</span>
-<span class="nc" id="L145">            modifier = Modifier</span>
-<span class="nc" id="L146">                .fillMaxWidth()</span>
-<span class="nc" id="L147">                .padding(18.dp),</span>
-<span class="nc" id="L148">            verticalAlignment = Alignment.CenterVertically</span>
+<span class="fc" id="L136">) {</span>
+<span class="fc" id="L137">    Card(</span>
+<span class="fc" id="L138">        modifier = Modifier</span>
+<span class="fc" id="L139">            .fillMaxWidth()</span>
+<span class="pc bfc" id="L140" title="All 2 branches covered.">            .clickable { onClick() },</span>
+<span class="fc" id="L141">        shape = RoundedCornerShape(14.dp),</span>
+<span class="fc" id="L142">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))</span>
+<span class="fc" id="L143">    ) {</span>
+<span class="fc" id="L144">        Row(</span>
+<span class="fc" id="L145">            modifier = Modifier</span>
+<span class="fc" id="L146">                .fillMaxWidth()</span>
+<span class="fc" id="L147">                .padding(18.dp),</span>
+<span class="fc" id="L148">            verticalAlignment = Alignment.CenterVertically</span>
         ) {
-<span class="nc" id="L150">            Surface(</span>
-<span class="nc" id="L151">                shape = CircleShape,</span>
-<span class="nc" id="L152">                color = iconContainerColor,</span>
-<span class="nc" id="L153">                modifier = Modifier.size(46.dp)</span>
-<span class="nc" id="L154">            ) {</span>
-<span class="nc" id="L155">                Box(contentAlignment = Alignment.Center) {</span>
-<span class="nc" id="L156">                    Icon(</span>
-<span class="nc" id="L157">                        icon,</span>
-<span class="nc" id="L158">                        contentDescription = null,</span>
-<span class="nc" id="L159">                        tint = iconTint,</span>
-<span class="nc" id="L160">                        modifier = Modifier.size(24.dp)</span>
+<span class="fc" id="L150">            Surface(</span>
+<span class="fc" id="L151">                shape = CircleShape,</span>
+<span class="fc" id="L152">                color = iconContainerColor,</span>
+<span class="fc" id="L153">                modifier = Modifier.size(46.dp)</span>
+<span class="fc" id="L154">            ) {</span>
+<span class="fc" id="L155">                Box(contentAlignment = Alignment.Center) {</span>
+<span class="fc" id="L156">                    Icon(</span>
+<span class="fc" id="L157">                        icon,</span>
+<span class="fc" id="L158">                        contentDescription = null,</span>
+<span class="fc" id="L159">                        tint = iconTint,</span>
+<span class="fc" id="L160">                        modifier = Modifier.size(24.dp)</span>
                     )
-<span class="nc" id="L162">                }</span>
+<span class="fc" id="L162">                }</span>
             }
-<span class="nc" id="L164">            Spacer(Modifier.width(16.dp))</span>
-<span class="nc" id="L165">            Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L166">                Text(</span>
-<span class="nc" id="L167">                    text = title,</span>
-<span class="nc" id="L168">                    style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L169">                    fontWeight = FontWeight.SemiBold</span>
+<span class="fc" id="L164">            Spacer(Modifier.width(16.dp))</span>
+<span class="fc" id="L165">            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="fc" id="L166">                Text(</span>
+<span class="fc" id="L167">                    text = title,</span>
+<span class="fc" id="L168">                    style = MaterialTheme.typography.titleMedium,</span>
+<span class="fc" id="L169">                    fontWeight = FontWeight.SemiBold</span>
                 )
-<span class="nc" id="L171">                Spacer(Modifier.height(3.dp))</span>
-<span class="nc" id="L172">                Text(</span>
-<span class="nc" id="L173">                    text = desc,</span>
-<span class="nc" id="L174">                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L175">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="fc" id="L171">                Spacer(Modifier.height(3.dp))</span>
+<span class="fc" id="L172">                Text(</span>
+<span class="fc" id="L173">                    text = desc,</span>
+<span class="fc" id="L174">                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="fc" id="L175">                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                 )
-<span class="nc" id="L177">            }</span>
-<span class="nc" id="L178">            Icon(</span>
-<span class="nc" id="L179">                Icons.Filled.ChevronRight,</span>
-<span class="nc" id="L180">                contentDescription = null,</span>
-<span class="nc" id="L181">                tint = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="fc" id="L177">            }</span>
+<span class="fc" id="L178">            Icon(</span>
+<span class="fc" id="L179">                Icons.Filled.ChevronRight,</span>
+<span class="fc" id="L180">                contentDescription = null,</span>
+<span class="fc" id="L181">                tint = MaterialTheme.colorScheme.onSurfaceVariant</span>
             )
-<span class="nc" id="L183">        }</span>
+<span class="fc" id="L183">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

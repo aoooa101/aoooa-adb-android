@@ -123,7 +123,7 @@ object McpRuleEngine {
 <span class="fc bfc" id="L123" title="All 2 branches covered.">        for (rule in rules) {</span>
 <span class="fc bfc" id="L124" title="All 2 branches covered.">            if (rule.type == McpRuleType.EXACT) {</span>
 <span class="fc bfc" id="L125" title="All 2 branches covered.">                if (trimmed.equals(rule.pattern.trim(), ignoreCase = true)) {</span>
-<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                    val desc = rule.description.ifBlank { &quot;触发精准拦截规则&quot; }</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                    val desc = rule.description.ifBlank { McpStrings.exactRuleReason }</span>
 <span class="fc" id="L127">                    return RuleCheckResult(</span>
 <span class="fc" id="L128">                        allowed = false,</span>
 <span class="fc" id="L129">                        matchedRule = rule,</span>
@@ -142,7 +142,7 @@ object McpRuleEngine {
 <span class="fc bfc" id="L142" title="All 2 branches covered.">            for (rule in verbRules) {</span>
 <span class="fc" id="L143">                val target = rule.pattern.trim()</span>
 <span class="pc bpc" id="L144" title="2 of 6 branches missed.">                if (target.isNotBlank() &amp;&amp; verb.equals(target, ignoreCase = true)) {</span>
-<span class="pc bpc" id="L145" title="1 of 2 branches missed.">                    val desc = rule.description.ifBlank { &quot;触发命令拦截规则: $target&quot; }</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                    val desc = rule.description.ifBlank { McpStrings.verbRuleReason(target) }</span>
 <span class="fc" id="L146">                    return RuleCheckResult(</span>
 <span class="fc" id="L147">                        allowed = false,</span>
 <span class="fc" id="L148">                        matchedRule = rule,</span>

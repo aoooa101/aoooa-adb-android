@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdaptiveActionDialog.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">AdaptiveActionDialog.kt</span></div><h1>AdaptiveActionDialog.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+// With usePlatformDefaultWidth=false Compose can measure a dialog against the
+// entire display even when the window is positioned below the system bars.
+@Composable
+private fun availableDialogHeight(): Dp {
+<span class="fc" id="L21">    val height = LocalConfiguration.current.screenHeightDp.dp</span>
+    // For target API 35, Android 15 includes system bars in screenHeightDp.
+<span class="pc bpc" id="L23" title="1 of 2 branches missed.">    if (android.os.Build.VERSION.SDK_INT &lt; 35) return height</span>
+<span class="nc" id="L24">    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()</span>
+<span class="nc" id="L25">    return (height - insets.calculateTopPadding() - insets.calculateBottomPadding()).coerceAtLeast(0.dp)</span>
+}
+
+@Composable
+<span class="fc" id="L29">internal fun AppListDialog(onDismissRequest: () -&gt; Unit, content: @Composable (Modifier) -&gt; Unit) {</span>
+<span class="fc" id="L30">    val config = LocalConfiguration.current</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">    val landscape = config.screenWidthDp &gt; config.screenHeightDp</span>
+<span class="fc" id="L32">    val maxHeight = availableDialogHeight()</span>
+<span class="fc" id="L33">    Dialog(</span>
+<span class="fc" id="L34">        onDismissRequest = onDismissRequest,</span>
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">        properties = DialogProperties(usePlatformDefaultWidth = !landscape)</span>
+<span class="fc" id="L36">    ) {</span>
+<span class="fc" id="L37">        content(Modifier.sizeIn(maxWidth = 720.dp, maxHeight = maxHeight)</span>
+<span class="pc bpc" id="L38" title="1 of 2 branches missed.">            .fillMaxWidth().fillMaxHeight(if (landscape) 1f else 0.82f).padding(8.dp))</span>
+    }
+}
+
+// Material 3 can overlap the two action rows when only the confirm label wraps.
+@Composable
+internal fun AdaptiveActionDialog(
+    onDismissRequest: () -&gt; Unit,
+    title: @Composable () -&gt; Unit,
+    text: @Composable () -&gt; Unit,
+    confirmButton: @Composable () -&gt; Unit,
+<span class="fc" id="L49">    dismissButton: @Composable () -&gt; Unit = {},</span>
+<span class="fc" id="L50">    icon: (@Composable () -&gt; Unit)? = null</span>
+<span class="pc bpc" id="L51" title="1 of 4 branches missed.">) {</span>
+<span class="fc" id="L52">    val configuration = LocalConfiguration.current</span>
+    // On short displays keep the actions on one row and leave the middle
+    // of the dialog available for scrolling, even with large system fonts.
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">    if (configuration.screenWidthDp &gt; configuration.screenHeightDp) {</span>
+<span class="nc" id="L56">        val maxHeight = availableDialogHeight()</span>
+<span class="nc" id="L57">        Dialog(</span>
+<span class="nc" id="L58">            onDismissRequest = onDismissRequest,</span>
+<span class="nc" id="L59">            properties = DialogProperties(usePlatformDefaultWidth = false)</span>
+<span class="nc" id="L60">        ) {</span>
+<span class="nc" id="L61">            Surface(</span>
+<span class="nc" id="L62">                modifier = Modifier.padding(horizontal = 16.dp).sizeIn(maxWidth = 720.dp, maxHeight = maxHeight),</span>
+<span class="nc" id="L63">                shape = MaterialTheme.shapes.extraLarge,</span>
+<span class="nc" id="L64">                color = MaterialTheme.colorScheme.surfaceContainerHigh</span>
+<span class="nc" id="L65">            ) {</span>
+<span class="nc" id="L66">                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {</span>
+<span class="nc" id="L67">                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                        icon?.invoke()</span>
+<span class="nc" id="L69">                        ProvideTextStyle(MaterialTheme.typography.titleMedium, title)</span>
+<span class="nc" id="L70">                    }</span>
+<span class="nc" id="L71">                    Box(Modifier.weight(1f, fill = false).fillMaxWidth().padding(vertical = 8.dp)) {</span>
+<span class="nc" id="L72">                        ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)</span>
+<span class="nc" id="L73">                    }</span>
+<span class="nc" id="L74">                    Row(</span>
+<span class="nc" id="L75">                        Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L76">                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),</span>
+<span class="nc" id="L77">                        verticalAlignment = Alignment.CenterVertically</span>
+                    ) {
+<span class="nc" id="L79">                        dismissButton()</span>
+<span class="nc" id="L80">                        Box(Modifier.weight(1f, fill = false)) { confirmButton() }</span>
+<span class="nc" id="L81">                    }</span>
+<span class="nc" id="L82">                }</span>
+            }
+        }
+<span class="pc" id="L85">        return</span>
+    }
+
+<span class="fc" id="L88">    AlertDialog(</span>
+<span class="fc" id="L89">        onDismissRequest = onDismissRequest,</span>
+<span class="fc" id="L90">        icon = icon,</span>
+<span class="fc" id="L91">        title = title,</span>
+<span class="fc" id="L92">        text = text,</span>
+<span class="fc" id="L93">        confirmButton = {</span>
+<span class="fc" id="L94">            Column(</span>
+<span class="fc" id="L95">                horizontalAlignment = Alignment.End,</span>
+<span class="fc" id="L96">                verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+            ) {
+<span class="fc" id="L98">                confirmButton()</span>
+<span class="fc" id="L99">                dismissButton()</span>
+<span class="fc" id="L100">            }</span>
+        }
+    )
+<span class="nc" id="L103">}</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -61,37 +61,37 @@ internal fun AppListItem(
     app: ManagedAppItem,
     s: Strings,
     onClick: () -&gt; Unit
-<span class="nc" id="L64">) {</span>
-<span class="nc" id="L65">    Card(</span>
-<span class="nc" id="L66">        modifier = Modifier</span>
-<span class="nc" id="L67">            .fillMaxWidth()</span>
-<span class="nc" id="L68">            .clickable(onClick = onClick),</span>
-<span class="nc" id="L69">        shape = RoundedCornerShape(10.dp),</span>
-<span class="nc" id="L70">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
-<span class="nc" id="L71">    ) {</span>
-<span class="nc" id="L72">        Row(</span>
-<span class="nc" id="L73">            modifier = Modifier</span>
-<span class="nc" id="L74">                .fillMaxWidth()</span>
-<span class="nc" id="L75">                .padding(horizontal = 12.dp, vertical = 10.dp),</span>
-<span class="nc" id="L76">            verticalAlignment = Alignment.CenterVertically</span>
+<span class="fc" id="L64">) {</span>
+<span class="fc" id="L65">    Card(</span>
+<span class="fc" id="L66">        modifier = Modifier</span>
+<span class="fc" id="L67">            .fillMaxWidth()</span>
+<span class="fc" id="L68">            .clickable(onClick = onClick),</span>
+<span class="fc" id="L69">        shape = RoundedCornerShape(10.dp),</span>
+<span class="fc" id="L70">        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)</span>
+<span class="fc" id="L71">    ) {</span>
+<span class="fc" id="L72">        Row(</span>
+<span class="fc" id="L73">            modifier = Modifier</span>
+<span class="fc" id="L74">                .fillMaxWidth()</span>
+<span class="fc" id="L75">                .padding(horizontal = 12.dp, vertical = 10.dp),</span>
+<span class="fc" id="L76">            verticalAlignment = Alignment.CenterVertically</span>
         ) {
             // 最左侧：应用图标
-<span class="nc" id="L79">            AppIconView(context, app.packageName, Modifier.size(44.dp))</span>
+<span class="fc" id="L79">            AppIconView(context, app.packageName, Modifier.size(44.dp))</span>
 
-<span class="nc" id="L81">            Spacer(Modifier.width(12.dp))</span>
+<span class="fc" id="L81">            Spacer(Modifier.width(12.dp))</span>
 
             // 右侧上下两行：上方名称，下方包名（无版本号）
-<span class="nc" id="L84">            Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L85">                Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L86">                    Text(</span>
-<span class="nc" id="L87">                        text = app.label,</span>
-<span class="nc" id="L88">                        style = MaterialTheme.typography.bodyLarge,</span>
-<span class="nc" id="L89">                        fontWeight = FontWeight.Bold,</span>
-<span class="nc" id="L90">                        maxLines = 1,</span>
-<span class="nc" id="L91">                        overflow = TextOverflow.Ellipsis,</span>
-<span class="nc" id="L92">                        modifier = Modifier.weight(1f, fill = false)</span>
+<span class="fc" id="L84">            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="fc" id="L85">                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="fc" id="L86">                    Text(</span>
+<span class="fc" id="L87">                        text = app.label,</span>
+<span class="fc" id="L88">                        style = MaterialTheme.typography.bodyLarge,</span>
+<span class="fc" id="L89">                        fontWeight = FontWeight.Bold,</span>
+<span class="fc" id="L90">                        maxLines = 1,</span>
+<span class="fc" id="L91">                        overflow = TextOverflow.Ellipsis,</span>
+<span class="fc" id="L92">                        modifier = Modifier.weight(1f, fill = false)</span>
                     )
-<span class="nc bnc" id="L94" title="All 2 branches missed.">                    if (app.isDisabled) {</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">                    if (app.isDisabled) {</span>
 <span class="nc" id="L95">                        Spacer(Modifier.width(6.dp))</span>
 <span class="nc" id="L96">                        Surface(</span>
 <span class="nc" id="L97">                            shape = RoundedCornerShape(4.dp),</span>
@@ -99,7 +99,7 @@ internal fun AppListItem(
 <span class="nc" id="L99">                        ) {</span>
 <span class="nc" id="L100">                            Text(s.appStatusDisabled, fontSize = 10.sp, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))</span>
                         }
-<span class="nc bnc" id="L102" title="All 2 branches missed.">                    } else if (app.isUninstalled) {</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">                    } else if (app.isUninstalled) {</span>
 <span class="nc" id="L103">                        Spacer(Modifier.width(6.dp))</span>
 <span class="nc" id="L104">                        Surface(</span>
 <span class="nc" id="L105">                            shape = RoundedCornerShape(4.dp),</span>
@@ -108,17 +108,17 @@ internal fun AppListItem(
 <span class="nc" id="L108">                            Text(s.appStatusUninstalled, fontSize = 10.sp, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))</span>
                         }
                     }
-<span class="nc" id="L111">                }</span>
-<span class="nc" id="L112">                Spacer(Modifier.height(2.dp))</span>
-<span class="nc" id="L113">                Text(</span>
-<span class="nc" id="L114">                    text = app.packageName,</span>
-<span class="nc" id="L115">                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),</span>
-<span class="nc" id="L116">                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
-<span class="nc" id="L117">                    maxLines = 1,</span>
-<span class="nc" id="L118">                    overflow = TextOverflow.Ellipsis</span>
+<span class="fc" id="L111">                }</span>
+<span class="fc" id="L112">                Spacer(Modifier.height(2.dp))</span>
+<span class="fc" id="L113">                Text(</span>
+<span class="fc" id="L114">                    text = app.packageName,</span>
+<span class="fc" id="L115">                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),</span>
+<span class="fc" id="L116">                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="fc" id="L117">                    maxLines = 1,</span>
+<span class="fc" id="L118">                    overflow = TextOverflow.Ellipsis</span>
                 )
-<span class="nc" id="L120">            }</span>
-<span class="nc" id="L121">        }</span>
+<span class="fc" id="L120">            }</span>
+<span class="fc" id="L121">        }</span>
     }
 }
 
@@ -129,81 +129,81 @@ internal fun AppListItem(
 internal fun AppIconView(
     context: Context,
     packageName: String,
-<span class="nc" id="L132">    modifier: Modifier = Modifier</span>
-<span class="nc bnc" id="L133" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L134">    val pm = context.packageManager</span>
-<span class="nc bnc" id="L135" title="All 2 branches missed.">    var bitmap by remember(packageName) { mutableStateOf&lt;Bitmap?&gt;(null) }</span>
+<span class="pc" id="L132">    modifier: Modifier = Modifier</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">) {</span>
+<span class="fc" id="L134">    val pm = context.packageManager</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">    var bitmap by remember(packageName) { mutableStateOf&lt;Bitmap?&gt;(null) }</span>
 
-<span class="nc bnc" id="L137" title="All 2 branches missed.">    LaunchedEffect(packageName) {</span>
-<span class="nc" id="L138">        withContext(Dispatchers.IO) {</span>
-<span class="nc" id="L139">            try {</span>
-<span class="nc" id="L140">                val appInfo = pm.getApplicationInfo(packageName, 0)</span>
-<span class="nc" id="L141">                val d = pm.getApplicationIcon(appInfo)</span>
-<span class="nc" id="L142">                val bm = drawableToBitmap(d)</span>
-<span class="nc" id="L143">                withContext(Dispatchers.Main) { bitmap = bm }</span>
-<span class="nc" id="L144">            } catch (_: Exception) {</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">    LaunchedEffect(packageName) {</span>
+<span class="fc" id="L138">        withContext(Dispatchers.IO) {</span>
+<span class="fc" id="L139">            try {</span>
+<span class="fc" id="L140">                val appInfo = pm.getApplicationInfo(packageName, 0)</span>
+<span class="fc" id="L141">                val d = pm.getApplicationIcon(appInfo)</span>
+<span class="fc" id="L142">                val bm = drawableToBitmap(d)</span>
+<span class="fc" id="L143">                withContext(Dispatchers.Main) { bitmap = bm }</span>
+<span class="fc" id="L144">            } catch (_: Exception) {</span>
                 // 远程设备未在本地安装时，回退到 null 渲染彩色通用图标
             }
-<span class="nc" id="L147">        }</span>
-<span class="nc" id="L148">    }</span>
+<span class="fc" id="L147">        }</span>
+<span class="fc" id="L148">    }</span>
 
-<span class="nc bnc" id="L150" title="All 2 branches missed.">    if (bitmap != null) {</span>
-<span class="nc" id="L151">        Image(</span>
-<span class="nc" id="L152">            bitmap = bitmap!!.asImageBitmap(),</span>
-<span class="nc" id="L153">            contentDescription = null,</span>
-<span class="nc" id="L154">            modifier = modifier.clip(RoundedCornerShape(8.dp))</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">    if (bitmap != null) {</span>
+<span class="fc" id="L151">        Image(</span>
+<span class="fc" id="L152">            bitmap = bitmap!!.asImageBitmap(),</span>
+<span class="fc" id="L153">            contentDescription = null,</span>
+<span class="fc" id="L154">            modifier = modifier.clip(RoundedCornerShape(8.dp))</span>
         )
-<span class="nc" id="L156">    } else {</span>
-<span class="nc" id="L157">        Box(</span>
-<span class="nc" id="L158">            modifier = modifier</span>
-<span class="nc" id="L159">                .clip(RoundedCornerShape(8.dp))</span>
-<span class="nc" id="L160">                .background(MaterialTheme.colorScheme.primaryContainer),</span>
-<span class="nc" id="L161">            contentAlignment = Alignment.Center</span>
+<span class="fc" id="L156">    } else {</span>
+<span class="fc" id="L157">        Box(</span>
+<span class="fc" id="L158">            modifier = modifier</span>
+<span class="fc" id="L159">                .clip(RoundedCornerShape(8.dp))</span>
+<span class="fc" id="L160">                .background(MaterialTheme.colorScheme.primaryContainer),</span>
+<span class="fc" id="L161">            contentAlignment = Alignment.Center</span>
         ) {
-<span class="nc" id="L163">            Icon(</span>
-<span class="nc" id="L164">                Icons.Filled.Android,</span>
-<span class="nc" id="L165">                contentDescription = null,</span>
-<span class="nc" id="L166">                tint = MaterialTheme.colorScheme.onPrimaryContainer,</span>
-<span class="nc" id="L167">                modifier = Modifier.size(24.dp)</span>
+<span class="fc" id="L163">            Icon(</span>
+<span class="fc" id="L164">                Icons.Filled.Android,</span>
+<span class="fc" id="L165">                contentDescription = null,</span>
+<span class="fc" id="L166">                tint = MaterialTheme.colorScheme.onPrimaryContainer,</span>
+<span class="fc" id="L167">                modifier = Modifier.size(24.dp)</span>
             )
-<span class="nc" id="L169">        }</span>
+<span class="fc" id="L169">        }</span>
     }
 }
 
 internal fun drawableToBitmap(drawable: Drawable): Bitmap {
-<span class="nc bnc" id="L174" title="All 4 branches missed.">    if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
-<span class="nc" id="L175">        return drawable.bitmap</span>
+<span class="pc bpc" id="L174" title="1 of 4 branches missed.">    if (drawable is BitmapDrawable &amp;&amp; drawable.bitmap != null) {</span>
+<span class="fc" id="L175">        return drawable.bitmap</span>
     }
-<span class="nc bnc" id="L177" title="All 2 branches missed.">    val width = if (drawable.intrinsicWidth &gt; 0) drawable.intrinsicWidth else 96</span>
-<span class="nc bnc" id="L178" title="All 2 branches missed.">    val height = if (drawable.intrinsicHeight &gt; 0) drawable.intrinsicHeight else 96</span>
-<span class="nc" id="L179">    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)</span>
-<span class="nc" id="L180">    val canvas = Canvas(bitmap)</span>
-<span class="nc" id="L181">    drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
-<span class="nc" id="L182">    drawable.draw(canvas)</span>
-<span class="nc" id="L183">    return bitmap</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">    val width = if (drawable.intrinsicWidth &gt; 0) drawable.intrinsicWidth else 96</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">    val height = if (drawable.intrinsicHeight &gt; 0) drawable.intrinsicHeight else 96</span>
+<span class="fc" id="L179">    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)</span>
+<span class="fc" id="L180">    val canvas = Canvas(bitmap)</span>
+<span class="fc" id="L181">    drawable.setBounds(0, 0, canvas.width, canvas.height)</span>
+<span class="fc" id="L182">    drawable.draw(canvas)</span>
+<span class="fc" id="L183">    return bitmap</span>
 }
 
 /**
  * 读取当前主控端（手机本机）安装的应用
  */
 internal fun loadLocalInstalledApps(context: Context): List&lt;LocalAppItem&gt; {
-<span class="nc" id="L190">    val pm = context.packageManager</span>
-<span class="nc" id="L191">    val result = mutableListOf&lt;LocalAppItem&gt;()</span>
-<span class="nc" id="L192">    try {</span>
-<span class="nc" id="L193">        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)</span>
-<span class="nc bnc" id="L194" title="All 2 branches missed.">        for (app in apps) {</span>
-<span class="nc bnc" id="L195" title="All 2 branches missed.">            val isUserApp = (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0</span>
-<span class="nc" id="L196">            val src = app.sourceDir</span>
-<span class="nc bnc" id="L197" title="All 6 branches missed.">            if (!src.isNullOrBlank()) {</span>
-<span class="nc" id="L198">                val f = File(src)</span>
-<span class="nc bnc" id="L199" title="All 2 branches missed.">                if (f.exists()) {</span>
-<span class="nc" id="L200">                    val label = try { pm.getApplicationLabel(app).toString() } catch (_: Exception) { app.packageName }</span>
-<span class="nc" id="L201">                    result.add(LocalAppItem(app.packageName, label, f, isUserApp))</span>
+<span class="fc" id="L190">    val pm = context.packageManager</span>
+<span class="fc" id="L191">    val result = mutableListOf&lt;LocalAppItem&gt;()</span>
+<span class="fc" id="L192">    try {</span>
+<span class="fc" id="L193">        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        for (app in apps) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            val isUserApp = (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0</span>
+<span class="fc" id="L196">            val src = app.sourceDir</span>
+<span class="pc bpc" id="L197" title="3 of 6 branches missed.">            if (!src.isNullOrBlank()) {</span>
+<span class="fc" id="L198">                val f = File(src)</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">                if (f.exists()) {</span>
+<span class="pc" id="L200">                    val label = try { pm.getApplicationLabel(app).toString() } catch (_: Exception) { app.packageName }</span>
+<span class="fc" id="L201">                    result.add(LocalAppItem(app.packageName, label, f, isUserApp))</span>
                 }
             }
         }
 <span class="nc" id="L205">    } catch (_: Exception) {}</span>
-<span class="nc" id="L206">    return result.sortedWith(compareByDescending&lt;LocalAppItem&gt; { it.isUserApp }.thenBy { it.label.lowercase() })</span>
+<span class="fc" id="L206">    return result.sortedWith(compareByDescending&lt;LocalAppItem&gt; { it.isUserApp }.thenBy { it.label.lowercase() })</span>
 }
 
 internal fun loadApps(context: Context, conn: com.aoooa.adb.adb.AdbConnection): com.aoooa.adb.ui.AppListing {

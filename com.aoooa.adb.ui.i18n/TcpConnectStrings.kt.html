@@ -2,9 +2,15 @@
 
 <span class="pc" id="L3">internal data class TcpConnectStrings(val hint: String, val invalid: String, val recent: String)</span>
 
-<span class="nc" id="L5">private val tcpZh = TcpConnectStrings(&quot;输入 IP，端口可选&quot;, &quot;请输入有效的 IP；端口须为 1–65535，IPv6 带端口时请用 [IPv6]:端口&quot;, &quot;本次运行连接过的地址&quot;)</span>
-<span class="nc" id="L6">private val tcpEn = TcpConnectStrings(&quot;IP address, optional port&quot;, &quot;Enter a valid IP; use port 1–65535 and [IPv6]:port for IPv6 with a port&quot;, &quot;Connected addresses in this session&quot;)</span>
+<span class="fc" id="L5">private val tcpZh = TcpConnectStrings(&quot;输入 IP，端口可选&quot;, &quot;请输入有效的 IP；端口须为 1–65535，IPv6 带端口时请用 [IPv6]:端口&quot;, &quot;本次运行连接过的地址&quot;)</span>
+<span class="fc" id="L6">private val tcpEn = TcpConnectStrings(&quot;IP address, optional port&quot;, &quot;Enter a valid IP; use port 1–65535 and [IPv6]:port for IPv6 with a port&quot;, &quot;Connected addresses in this session&quot;)</span>
+
+<span class="fc" id="L8">private val tcpRu = TcpConnectStrings(</span>
+<span class="fc" id="L9">    &quot;IP-адрес и порт (необязательно)&quot;,</span>
+<span class="fc" id="L10">    &quot;Проверьте IP-адрес. Допустимые порты: 1–65535. Для IPv6 с портом используйте [IPv6]:порт&quot;,</span>
+<span class="fc" id="L11">    &quot;Адреса подключений за этот сеанс&quot;</span>
+)
 
 internal val Strings.tcpConnect: TcpConnectStrings
-<span class="nc bnc" id="L9" title="All 2 branches missed.">    get() = if (this === I18n.zh) tcpZh else tcpEn</span>
+<span class="fc" id="L15">    get() = localized(tcpZh, tcpEn, tcpRu)</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

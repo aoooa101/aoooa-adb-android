@@ -1,25 +1,62 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommandItem.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.model</a> &gt; <span class="el_source">CommandItem.kt</span></div><h1>CommandItem.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.model
 
+import com.aoooa.adb.Prefs
+
 /**
  * 快捷命令数据实体
  */
-<span class="pc" id="L6">data class CommandItem(</span>
-<span class="fc" id="L7">    val id: String,</span>
-<span class="fc" id="L8">    val nameZh: String,</span>
-<span class="fc" id="L9">    val nameEn: String,</span>
-<span class="fc" id="L10">    val command: String,</span>
-<span class="pc" id="L11">    val category: String = &quot;framework&quot;, // framework / system / power / fastboot / custom</span>
-<span class="pc" id="L12">    val isBuiltin: Boolean = false</span>
-<span class="nc" id="L13">)</span>
+<span class="fc" id="L8">data class CommandItem(</span>
+<span class="fc" id="L9">    val id: String,</span>
+<span class="fc" id="L10">    val nameZh: String,</span>
+<span class="fc" id="L11">    val nameEn: String,</span>
+<span class="fc" id="L12">    val command: String,</span>
+<span class="fc" id="L13">    val category: String = &quot;framework&quot;, // framework / system / power / fastboot / custom</span>
+<span class="fc" id="L14">    val isBuiltin: Boolean = false,</span>
+<span class="fc" id="L15">    val nameRu: String = &quot;&quot;</span>
+<span class="fc" id="L16">) {</span>
+<span class="fc" id="L17">    fun displayName(lang: String): String = when (lang) {</span>
+<span class="fc bfc" id="L18" title="All 2 branches covered.">        &quot;zh&quot; -&gt; nameZh</span>
+<span class="pc bpc" id="L19" title="1 of 6 branches missed.">        &quot;ru&quot; -&gt; nameRu.ifBlank { nameEn.ifBlank { nameZh } }</span>
+<span class="fc" id="L20">        else -&gt; nameEn</span>
+<span class="fc" id="L21">    }</span>
 
-<span class="fc" id="L15">private val lineIdGenerator = java.util.concurrent.atomic.AtomicLong(1L)</span>
+    fun edited(lang: String, name: String, command: String, category: String): CommandItem {
+<span class="fc" id="L24">        val updated = copy(command = command, category = category)</span>
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        val renamed = if (name == displayName(lang)) updated else when (lang) {</span>
+<span class="fc bfc" id="L26" title="All 2 branches covered.">            &quot;zh&quot; -&gt; updated.copy(nameZh = name)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">            &quot;ru&quot; -&gt; updated.copy(nameRu = name)</span>
+<span class="fc" id="L28">            else -&gt; updated.copy(nameEn = name)</span>
+        }
+<span class="fc bfc" id="L30" title="All 4 branches covered.">        if (!isBuiltin || command == this.command) return renamed</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">        val preset = Prefs.getDefaultCommands().firstOrNull { it.id == id } ?: return renamed</span>
+
+        // A preset can have independent user titles from earlier edits. Only
+        // discard catalog translations and the previous raw-command fallback.
+        fun custom(title: String, original: String) =
+<span class="pc bpc" id="L36" title="1 of 8 branches missed.">            title.takeUnless { it.isBlank() || it == original || it == this.command }</span>
+<span class="fc" id="L37">        val zh = custom(renamed.nameZh, preset.nameZh)</span>
+<span class="fc" id="L38">        val en = custom(renamed.nameEn, preset.nameEn)</span>
+<span class="fc" id="L39">        val ru = custom(renamed.nameRu, preset.nameRu)</span>
+<span class="fc bfc" id="L40" title="All 12 branches covered.">        val fallback = name.takeIf { it != displayName(lang) } ?: ru ?: en ?: zh ?: command</span>
+<span class="fc bfc" id="L41" title="All 6 branches covered.">        return renamed.copy(nameZh = zh ?: fallback, nameEn = en ?: fallback, nameRu = ru ?: fallback)</span>
+    }
+}
+
+<span class="fc" id="L45">private val lineIdGenerator = java.util.concurrent.atomic.AtomicLong(1L)</span>
 
 /**
  * 终端行数据模型，携带唯一 ID 供列表渲染
  */
-<span class="fc" id="L20">data class TerminalLine(</span>
-<span class="fc" id="L21">    val id: Long = lineIdGenerator.getAndIncrement(),</span>
-<span class="fc" id="L22">    val text: String</span>
-<span class="fc" id="L23">)</span>
+<span class="fc" id="L50">data class TerminalLine(</span>
+<span class="fc" id="L51">    val id: Long = lineIdGenerator.getAndIncrement(),</span>
+<span class="fc" id="L52">    val text: String,</span>
+<span class="fc" id="L53">    val kind: Kind = Kind.OUTPUT</span>
+<span class="fc" id="L54">) {</span>
+<span class="fc" id="L55">    enum class Kind { OUTPUT, DISCONNECTED }</span>
+
+    companion object {
+<span class="fc" id="L58">        fun disconnected(text: String) = TerminalLine(text = text, kind = Kind.DISCONNECTED)</span>
+    }
+}
 
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

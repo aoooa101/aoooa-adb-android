@@ -18,13 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.mcp.AdbMcpServer
 import com.aoooa.adb.mcp.McpRuleEngine
 import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.ScrollableDialogText
+import com.aoooa.adb.ui.AdaptiveActionDialog
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
 
@@ -40,282 +42,280 @@ import com.aoooa.adb.ui.i18n.Strings
 internal fun SettingsMcpPage(
     s: Strings,
     onNavigate: (SettingsSubPage) -&gt; Unit
-<span class="nc" id="L43">) {</span>
-<span class="nc" id="L44">    val context = LocalContext.current</span>
-<span class="nc" id="L45">    var isRunning by AdbMcpServer.isRunning</span>
-<span class="nc" id="L46">    var allowLan by remember { mutableStateOf(Prefs.mcpAllowLan) }</span>
-<span class="nc" id="L47">    var showRestartDialog by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L48">    var pendingLanState by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L49">    var showLanWarnDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L45">) {</span>
+<span class="nc" id="L46">    val context = LocalContext.current</span>
+<span class="nc" id="L47">    var isRunning by AdbMcpServer.isRunning</span>
+<span class="nc" id="L48">    var allowLan by remember { mutableStateOf(Prefs.mcpAllowLan) }</span>
+<span class="nc" id="L49">    var showRestartDialog by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L50">    var pendingLanState by remember { mutableStateOf(false) }</span>
+<span class="nc" id="L51">    var showLanWarnDialog by remember { mutableStateOf(false) }</span>
 
-<span class="nc" id="L51">    val ruleCount = remember { McpRuleEngine.loadRules().size }</span>
-<span class="nc" id="L52">    val port = Prefs.mcpPort</span>
-<span class="nc bnc" id="L53" title="All 2 branches missed.">    val authStatusText = if (Prefs.mcpAuthEnabled) s.mcpAuthOn else s.mcpAuthOff</span>
+<span class="nc" id="L53">    val ruleCount = remember { McpRuleEngine.loadRules().size }</span>
+<span class="nc" id="L54">    val port = Prefs.mcpPort</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">    val authStatusText = if (Prefs.mcpAuthEnabled) s.mcpAuthOn else s.mcpAuthOff</span>
 
-<span class="nc" id="L55">    val addresses by remember(isRunning, allowLan) {</span>
-<span class="nc" id="L56">        derivedStateOf {</span>
-<span class="nc bnc" id="L57" title="All 2 branches missed.">            if (isRunning) AdbMcpServer.getListeningAddresses() else emptyList()</span>
-<span class="nc" id="L58">        }</span>
+<span class="nc" id="L57">    val addresses by remember(isRunning, allowLan) {</span>
+<span class="nc" id="L58">        derivedStateOf {</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">            if (isRunning) AdbMcpServer.getListeningAddresses() else emptyList()</span>
+<span class="nc" id="L60">        }</span>
     }
 
     // 服务运行中切换局域网/切回本机时，地址缓存需异步刷新（枚举网卡属阻塞操作）
-<span class="nc" id="L62">    LaunchedEffect(isRunning, allowLan) {</span>
-<span class="nc bnc" id="L63" title="All 2 branches missed.">        if (isRunning) AdbMcpServer.refreshListeningAddresses()</span>
-<span class="nc" id="L64">    }</span>
+<span class="nc" id="L64">    LaunchedEffect(isRunning, allowLan) {</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">        if (isRunning) AdbMcpServer.refreshListeningAddresses()</span>
+<span class="nc" id="L66">    }</span>
 
-<span class="nc" id="L66">    Column(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L68">    Column(modifier = Modifier.fillMaxSize()) {</span>
         // 顶部导航栏
-<span class="nc" id="L68">        Row(</span>
-<span class="nc" id="L69">            modifier = Modifier</span>
-<span class="nc" id="L70">                .fillMaxWidth()</span>
-<span class="nc" id="L71">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
-<span class="nc" id="L72">            verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L70">        Row(</span>
+<span class="nc" id="L71">            modifier = Modifier</span>
+<span class="nc" id="L72">                .fillMaxWidth()</span>
+<span class="nc" id="L73">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L74">            verticalAlignment = Alignment.CenterVertically</span>
         ) {
-<span class="nc bnc" id="L74" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
-<span class="nc" id="L75">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
+<span class="nc" id="L77">                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)</span>
             }
-<span class="nc" id="L77">            Text(</span>
-<span class="nc" id="L78">                text = s.settingsMcpTitle,</span>
-<span class="nc" id="L79">                style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L80">                fontWeight = FontWeight.Bold</span>
+<span class="nc" id="L79">            Text(</span>
+<span class="nc" id="L80">                text = s.settingsMcpTitle,</span>
+<span class="nc" id="L81">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L82">                fontWeight = FontWeight.Bold</span>
             )
-<span class="nc" id="L82">        }</span>
+<span class="nc" id="L84">        }</span>
 
-<span class="nc" id="L84">        LazyColumn(</span>
-<span class="nc" id="L85">            modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L86">            contentPadding = PaddingValues(16.dp),</span>
-<span class="nc" id="L87">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
-<span class="nc bnc" id="L88" title="All 2 branches missed.">        ) {</span>
+<span class="nc" id="L86">        LazyColumn(</span>
+<span class="nc" id="L87">            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L88">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L89">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">        ) {</span>
             // 1. 服务控制与运行状态卡片
-<span class="nc" id="L90">            item {</span>
-<span class="nc" id="L91">                Card(</span>
-<span class="nc" id="L92">                    modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L93">                    shape = RoundedCornerShape(14.dp)</span>
-<span class="nc" id="L94">                ) {</span>
-<span class="nc" id="L95">                    Column(Modifier.padding(16.dp)) {</span>
-<span class="nc" id="L96">                        Row(</span>
-<span class="nc" id="L97">                            modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L98">                            horizontalArrangement = Arrangement.SpaceBetween,</span>
-<span class="nc" id="L99">                            verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L92">            item {</span>
+<span class="nc" id="L93">                Card(</span>
+<span class="nc" id="L94">                    modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L95">                    shape = RoundedCornerShape(14.dp)</span>
+<span class="nc" id="L96">                ) {</span>
+<span class="nc" id="L97">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L98">                        Row(</span>
+<span class="nc" id="L99">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L100">                            horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L101">                            verticalAlignment = Alignment.CenterVertically</span>
                         ) {
-<span class="nc" id="L101">                            Text(</span>
-<span class="nc" id="L102">                                text = s.settingsMcpTitle,</span>
-<span class="nc" id="L103">                                style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L104">                                fontWeight = FontWeight.SemiBold</span>
+<span class="nc" id="L103">                            Text(</span>
+<span class="nc" id="L104">                                text = s.settingsMcpTitle,</span>
+<span class="nc" id="L105">                                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L106">                                fontWeight = FontWeight.SemiBold</span>
                             )
 
                             // 运行状态徽章
-<span class="nc" id="L108">                            Surface(</span>
-<span class="nc" id="L109">                                shape = CircleShape,</span>
-<span class="nc bnc" id="L110" title="All 2 branches missed.">                                color = if (isRunning) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant</span>
-<span class="nc" id="L111">                            ) {</span>
-<span class="nc" id="L112">                                Text(</span>
-<span class="nc bnc" id="L113" title="All 2 branches missed.">                                    text = if (isRunning) s.mcpStatusRunning else s.mcpStatusStopped,</span>
-<span class="nc" id="L114">                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),</span>
-<span class="nc" id="L115">                                    style = MaterialTheme.typography.labelSmall,</span>
-<span class="nc bnc" id="L116" title="All 2 branches missed.">                                    color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L110">                            Surface(</span>
+<span class="nc" id="L111">                                shape = CircleShape,</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">                                color = if (isRunning) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant</span>
+<span class="nc" id="L113">                            ) {</span>
+<span class="nc" id="L114">                                Text(</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">                                    text = if (isRunning) s.mcpStatusRunning else s.mcpStatusStopped,</span>
+<span class="nc" id="L116">                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),</span>
+<span class="nc" id="L117">                                    style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">                                    color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant</span>
                                 )
                             }
-<span class="nc" id="L119">                        }</span>
+<span class="nc" id="L121">                        }</span>
 
-<span class="nc" id="L121">                        Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L122">                        Text(</span>
-<span class="nc" id="L123">                            text = s.settingsMcpDesc,</span>
-<span class="nc" id="L124">                            style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L125">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L123">                        Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L124">                        Text(</span>
+<span class="nc" id="L125">                            text = s.settingsMcpDesc,</span>
+<span class="nc" id="L126">                            style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L127">                            color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                         )
 
-<span class="nc" id="L128">                        Spacer(Modifier.height(14.dp))</span>
+<span class="nc" id="L130">                        Spacer(Modifier.height(14.dp))</span>
 
                         // 胶囊开关 1：开启 MCP 服务
-<span class="nc" id="L131">                        FilterChip(</span>
-<span class="nc" id="L132">                            selected = isRunning,</span>
-<span class="nc" id="L133">                            onClick = {</span>
-<span class="nc bnc" id="L134" title="All 2 branches missed.">                                if (isRunning) {</span>
-<span class="nc" id="L135">                                    AdbMcpServer.stop()</span>
-<span class="nc" id="L136">                                    Prefs.mcpEnabled = false</span>
+<span class="nc" id="L133">                        FilterChip(</span>
+<span class="nc" id="L134">                            selected = isRunning,</span>
+<span class="nc" id="L135">                            onClick = {</span>
+<span class="nc bnc" id="L136" title="All 2 branches missed.">                                if (isRunning) {</span>
+<span class="nc" id="L137">                                    AdbMcpServer.stop()</span>
+<span class="nc" id="L138">                                    Prefs.mcpEnabled = false</span>
                                 } else {
-<span class="nc" id="L138">                                    val success = AdbMcpServer.start(context)</span>
-<span class="nc" id="L139">                                    Prefs.mcpEnabled = success</span>
+<span class="nc" id="L140">                                    val success = AdbMcpServer.start(context)</span>
+<span class="nc" id="L141">                                    Prefs.mcpEnabled = success</span>
                                 }
-<span class="nc" id="L141">                            },</span>
-<span class="nc" id="L142">                            label = {</span>
-<span class="nc" id="L143">                                Text(</span>
-<span class="nc" id="L144">                                    text = s.mcpSwitchEnable,</span>
-<span class="nc" id="L145">                                    fontSize = 13.sp,</span>
-<span class="nc bnc" id="L146" title="All 2 branches missed.">                                    fontWeight = if (isRunning) FontWeight.Bold else FontWeight.Normal</span>
+<span class="nc" id="L143">                            },</span>
+<span class="nc" id="L144">                            label = {</span>
+<span class="nc" id="L145">                                Text(</span>
+<span class="nc" id="L146">                                    text = s.mcpSwitchEnable,</span>
+<span class="nc" id="L147">                                    textAlign = TextAlign.Center,</span>
+<span class="nc bnc" id="L148" title="All 2 branches missed.">                                    fontWeight = if (isRunning) FontWeight.Bold else FontWeight.Normal</span>
                                 )
                             },
-<span class="nc" id="L149">                            leadingIcon = {</span>
-<span class="nc" id="L150">                                Icon(</span>
-<span class="nc bnc" id="L151" title="All 2 branches missed.">                                    if (isRunning) Icons.Filled.CheckCircle else Icons.Filled.PlayCircle,</span>
-<span class="nc" id="L152">                                    contentDescription = null,</span>
-<span class="nc" id="L153">                                    modifier = Modifier.size(18.dp)</span>
+<span class="nc" id="L151">                            leadingIcon = {</span>
+<span class="nc" id="L152">                                Icon(</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">                                    if (isRunning) Icons.Filled.CheckCircle else Icons.Filled.PlayCircle,</span>
+<span class="nc" id="L154">                                    contentDescription = null,</span>
+<span class="nc" id="L155">                                    modifier = Modifier.size(18.dp)</span>
                                 )
                             },
-<span class="nc" id="L156">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L158">                            modifier = Modifier.fillMaxWidth()</span>
                         )
 
-<span class="nc" id="L159">                        Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L161">                        Spacer(Modifier.height(8.dp))</span>
 
                         // 胶囊开关 2：允许局域网访问
-<span class="nc" id="L162">                        FilterChip(</span>
-<span class="nc" id="L163">                            selected = allowLan,</span>
-<span class="nc" id="L164">                            onClick = {</span>
-<span class="nc bnc" id="L165" title="All 2 branches missed.">                                val nextState = !allowLan</span>
-<span class="nc bnc" id="L166" title="All 2 branches missed.">                                if (nextState) {</span>
+<span class="nc" id="L164">                        FilterChip(</span>
+<span class="nc" id="L165">                            selected = allowLan,</span>
+<span class="nc" id="L166">                            onClick = {</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">                                val nextState = !allowLan</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                                if (nextState) {</span>
                                     // 开启局域网属于扩大暴露面的操作，先展示风险提示由用户决定是否同时开启鉴权
-<span class="nc" id="L168">                                    showLanWarnDialog = true</span>
-<span class="nc bnc" id="L169" title="All 2 branches missed.">                                } else if (isRunning) {</span>
-<span class="nc" id="L170">                                    pendingLanState = false</span>
-<span class="nc" id="L171">                                    showRestartDialog = true</span>
+<span class="nc" id="L170">                                    showLanWarnDialog = true</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">                                } else if (isRunning) {</span>
+<span class="nc" id="L172">                                    pendingLanState = false</span>
+<span class="nc" id="L173">                                    showRestartDialog = true</span>
                                 } else {
-<span class="nc" id="L173">                                    allowLan = false</span>
-<span class="nc" id="L174">                                    Prefs.mcpAllowLan = false</span>
+<span class="nc" id="L175">                                    allowLan = false</span>
+<span class="nc" id="L176">                                    Prefs.mcpAllowLan = false</span>
                                 }
-<span class="nc" id="L176">                            },</span>
-<span class="nc" id="L177">                            label = {</span>
-<span class="nc" id="L178">                                Text(</span>
-<span class="nc" id="L179">                                    text = s.mcpSwitchLan,</span>
-<span class="nc" id="L180">                                    fontSize = 13.sp,</span>
-<span class="nc bnc" id="L181" title="All 2 branches missed.">                                    fontWeight = if (allowLan) FontWeight.Bold else FontWeight.Normal</span>
+<span class="nc" id="L178">                            },</span>
+<span class="nc" id="L179">                            label = {</span>
+<span class="nc" id="L180">                                Text(</span>
+<span class="nc" id="L181">                                    text = s.mcpSwitchLan,</span>
+<span class="nc" id="L182">                                    textAlign = TextAlign.Center,</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">                                    fontWeight = if (allowLan) FontWeight.Bold else FontWeight.Normal</span>
                                 )
                             },
-<span class="nc" id="L184">                            leadingIcon = {</span>
-<span class="nc" id="L185">                                Icon(</span>
-<span class="nc bnc" id="L186" title="All 2 branches missed.">                                    if (allowLan) Icons.Filled.Wifi else Icons.Filled.WifiOff,</span>
-<span class="nc" id="L187">                                    contentDescription = null,</span>
-<span class="nc" id="L188">                                    modifier = Modifier.size(18.dp)</span>
+<span class="nc" id="L186">                            leadingIcon = {</span>
+<span class="nc" id="L187">                                Icon(</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">                                    if (allowLan) Icons.Filled.Wifi else Icons.Filled.WifiOff,</span>
+<span class="nc" id="L189">                                    contentDescription = null,</span>
+<span class="nc" id="L190">                                    modifier = Modifier.size(18.dp)</span>
                                 )
                             },
-<span class="nc" id="L191">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L193">                            modifier = Modifier.fillMaxWidth()</span>
                         )
 
-<span class="nc" id="L194">                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))</span>
+<span class="nc" id="L196">                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))</span>
 
-<span class="nc" id="L196">                        var enableHttp by remember { mutableStateOf(Prefs.mcpEnableHttp) }</span>
-<span class="nc" id="L197">                        var enableSse by remember { mutableStateOf(Prefs.mcpEnableSse) }</span>
-<span class="nc" id="L198">                        var maxClients by remember { mutableIntStateOf(Prefs.mcpMaxSseClients) }</span>
+<span class="nc" id="L198">                        var enableHttp by remember { mutableStateOf(Prefs.mcpEnableHttp) }</span>
+<span class="nc" id="L199">                        var enableSse by remember { mutableStateOf(Prefs.mcpEnableSse) }</span>
+<span class="nc" id="L200">                        var maxClients by remember { mutableIntStateOf(Prefs.mcpMaxSseClients) }</span>
 
                         // 模式 1：标准 HTTP 模式 (SHTTP) 胶囊滑动开关
-<span class="nc" id="L201">                        Row(</span>
-<span class="nc" id="L202">                            modifier = Modifier</span>
-<span class="nc" id="L203">                                .fillMaxWidth()</span>
-<span class="nc" id="L204">                                .padding(vertical = 4.dp),</span>
-<span class="nc" id="L205">                            verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L203">                        Row(</span>
+<span class="nc" id="L204">                            modifier = Modifier</span>
+<span class="nc" id="L205">                                .fillMaxWidth()</span>
+<span class="nc" id="L206">                                .padding(vertical = 4.dp),</span>
+<span class="nc" id="L207">                            verticalAlignment = Alignment.CenterVertically</span>
                         ) {
-<span class="nc" id="L207">                            Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L208">                                Text(</span>
-<span class="nc" id="L209">                                    text = s.mcpHttpModeTitle,</span>
-<span class="nc" id="L210">                                    style = MaterialTheme.typography.bodyMedium,</span>
-<span class="nc" id="L211">                                    fontWeight = FontWeight.Medium</span>
+<span class="nc" id="L209">                            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L210">                                Text(</span>
+<span class="nc" id="L211">                                    text = s.mcpHttpModeTitle,</span>
+<span class="nc" id="L212">                                    style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L213">                                    fontWeight = FontWeight.Medium</span>
                                 )
-<span class="nc" id="L213">                                Text(</span>
-<span class="nc" id="L214">                                    text = s.mcpHttpModeDesc,</span>
-<span class="nc" id="L215">                                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L216">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L215">                                Text(</span>
+<span class="nc" id="L216">                                    text = s.mcpHttpModeDesc,</span>
+<span class="nc" id="L217">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L218">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                                 )
-<span class="nc" id="L218">                            }</span>
-<span class="nc" id="L219">                            Spacer(Modifier.width(8.dp))</span>
-<span class="nc" id="L220">                            Switch(</span>
-<span class="nc" id="L221">                                checked = enableHttp,</span>
-<span class="nc" id="L222">                                onCheckedChange = { checked -&gt;</span>
-<span class="nc bnc" id="L223" title="All 4 branches missed.">                                    if (!checked &amp;&amp; !enableSse) {</span>
-<span class="nc" id="L224">                                        Toast.makeText(context, s.mcpModeKeepAtLeastOne, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L220">                            }</span>
+<span class="nc" id="L221">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L222">                            Switch(</span>
+<span class="nc" id="L223">                                checked = enableHttp,</span>
+<span class="nc" id="L224">                                onCheckedChange = { checked -&gt;</span>
+<span class="nc bnc" id="L225" title="All 4 branches missed.">                                    if (!checked &amp;&amp; !enableSse) {</span>
+<span class="nc" id="L226">                                        Toast.makeText(context, s.mcpModeKeepAtLeastOne, Toast.LENGTH_SHORT).show()</span>
                                     } else {
-<span class="nc" id="L226">                                        enableHttp = checked</span>
-<span class="nc" id="L227">                                        Prefs.mcpEnableHttp = checked</span>
+<span class="nc" id="L228">                                        enableHttp = checked</span>
+<span class="nc" id="L229">                                        Prefs.mcpEnableHttp = checked</span>
                                     }
-<span class="nc" id="L229">                                }</span>
+<span class="nc" id="L231">                                }</span>
                             )
-<span class="nc" id="L231">                        }</span>
+<span class="nc" id="L233">                        }</span>
 
-<span class="nc" id="L233">                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))</span>
+<span class="nc" id="L235">                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))</span>
 
                         // 模式 2：SSE 长连接模式 胶囊滑动开关
-<span class="nc" id="L236">                        Row(</span>
-<span class="nc" id="L237">                            modifier = Modifier</span>
-<span class="nc" id="L238">                                .fillMaxWidth()</span>
-<span class="nc" id="L239">                                .padding(vertical = 4.dp),</span>
-<span class="nc" id="L240">                            verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L238">                        Row(</span>
+<span class="nc" id="L239">                            modifier = Modifier</span>
+<span class="nc" id="L240">                                .fillMaxWidth()</span>
+<span class="nc" id="L241">                                .padding(vertical = 4.dp),</span>
+<span class="nc" id="L242">                            verticalAlignment = Alignment.CenterVertically</span>
                         ) {
-<span class="nc" id="L242">                            Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L243">                                Text(</span>
-<span class="nc" id="L244">                                    text = s.mcpSseModeTitle,</span>
-<span class="nc" id="L245">                                    style = MaterialTheme.typography.bodyMedium,</span>
-<span class="nc" id="L246">                                    fontWeight = FontWeight.Medium</span>
+<span class="nc" id="L244">                            Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L245">                                Text(</span>
+<span class="nc" id="L246">                                    text = s.mcpSseModeTitle,</span>
+<span class="nc" id="L247">                                    style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L248">                                    fontWeight = FontWeight.Medium</span>
                                 )
-<span class="nc" id="L248">                                Text(</span>
-<span class="nc" id="L249">                                    text = s.mcpSseModeDesc,</span>
-<span class="nc" id="L250">                                    style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L251">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L250">                                Text(</span>
+<span class="nc" id="L251">                                    text = s.mcpSseModeDesc,</span>
+<span class="nc" id="L252">                                    style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L253">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                                 )
-<span class="nc" id="L253">                            }</span>
-<span class="nc" id="L254">                            Spacer(Modifier.width(8.dp))</span>
-<span class="nc" id="L255">                            Switch(</span>
-<span class="nc" id="L256">                                checked = enableSse,</span>
-<span class="nc" id="L257">                                onCheckedChange = { checked -&gt;</span>
-<span class="nc bnc" id="L258" title="All 4 branches missed.">                                    if (!checked &amp;&amp; !enableHttp) {</span>
-<span class="nc" id="L259">                                        Toast.makeText(context, s.mcpModeKeepAtLeastOne, Toast.LENGTH_SHORT).show()</span>
+<span class="nc" id="L255">                            }</span>
+<span class="nc" id="L256">                            Spacer(Modifier.width(8.dp))</span>
+<span class="nc" id="L257">                            Switch(</span>
+<span class="nc" id="L258">                                checked = enableSse,</span>
+<span class="nc" id="L259">                                onCheckedChange = { checked -&gt;</span>
+<span class="nc bnc" id="L260" title="All 4 branches missed.">                                    if (!checked &amp;&amp; !enableHttp) {</span>
+<span class="nc" id="L261">                                        Toast.makeText(context, s.mcpModeKeepAtLeastOne, Toast.LENGTH_SHORT).show()</span>
                                     } else {
-<span class="nc" id="L261">                                        enableSse = checked</span>
-<span class="nc" id="L262">                                        Prefs.mcpEnableSse = checked</span>
+<span class="nc" id="L263">                                        enableSse = checked</span>
+<span class="nc" id="L264">                                        Prefs.mcpEnableSse = checked</span>
                                     }
-<span class="nc" id="L264">                                }</span>
+<span class="nc" id="L266">                                }</span>
                             )
-<span class="nc" id="L266">                        }</span>
+<span class="nc" id="L268">                        }</span>
 
                         // 若开启 SSE，显示最大长连接数调节行
-<span class="nc bnc" id="L269" title="All 2 branches missed.">                        if (enableSse) {</span>
-<span class="nc" id="L270">                            Spacer(Modifier.height(8.dp))</span>
-<span class="nc" id="L271">                            Row(</span>
-<span class="nc" id="L272">                                modifier = Modifier</span>
-<span class="nc" id="L273">                                    .fillMaxWidth()</span>
-<span class="nc" id="L274">                                    .padding(horizontal = 4.dp, vertical = 4.dp),</span>
-<span class="nc" id="L275">                                horizontalArrangement = Arrangement.SpaceBetween,</span>
-<span class="nc" id="L276">                                verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                        if (enableSse) {</span>
+<span class="nc" id="L272">                            Spacer(Modifier.height(8.dp))</span>
+<span class="nc" id="L273">                            Row(</span>
+<span class="nc" id="L274">                                modifier = Modifier</span>
+<span class="nc" id="L275">                                    .fillMaxWidth()</span>
+<span class="nc" id="L276">                                    .padding(horizontal = 4.dp, vertical = 4.dp),</span>
+<span class="nc" id="L277">                                horizontalArrangement = Arrangement.SpaceBetween,</span>
+<span class="nc" id="L278">                                verticalAlignment = Alignment.CenterVertically</span>
                             ) {
-<span class="nc" id="L278">                                Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L279">                                    Text(</span>
-<span class="nc" id="L280">                                        text = s.mcpMaxClientsTitle,</span>
-<span class="nc" id="L281">                                        style = MaterialTheme.typography.bodyMedium,</span>
-<span class="nc" id="L282">                                        fontWeight = FontWeight.Medium</span>
+<span class="nc" id="L280">                                Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L281">                                    Text(</span>
+<span class="nc" id="L282">                                        text = s.mcpMaxClientsTitle,</span>
+<span class="nc" id="L283">                                        style = MaterialTheme.typography.bodyMedium,</span>
+<span class="nc" id="L284">                                        fontWeight = FontWeight.Medium</span>
                                     )
-<span class="nc" id="L284">                                    Text(</span>
-<span class="nc" id="L285">                                        text = s.mcpMaxClientsDesc,</span>
-<span class="nc" id="L286">                                        style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L287">                                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L286">                                    Text(</span>
+<span class="nc" id="L287">                                        text = s.mcpMaxClientsDesc,</span>
+<span class="nc" id="L288">                                        style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L289">                                        color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                                     )
-<span class="nc" id="L289">                                }</span>
-<span class="nc" id="L290">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L291">                                    FilledTonalIconButton(</span>
-<span class="nc" id="L292">                                        onClick = {</span>
-<span class="nc bnc" id="L293" title="All 2 branches missed.">                                            if (maxClients &gt; 1) {</span>
-<span class="nc" id="L294">                                                maxClients--</span>
-<span class="nc" id="L295">                                                Prefs.mcpMaxSseClients = maxClients</span>
+<span class="nc" id="L291">                                }</span>
+<span class="nc" id="L292">                                Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc" id="L293">                                    FilledTonalIconButton(</span>
+<span class="nc" id="L294">                                        onClick = {</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">                                            if (maxClients &gt; 1) {</span>
+<span class="nc" id="L296">                                                maxClients--</span>
+<span class="nc" id="L297">                                                Prefs.mcpMaxSseClients = maxClients</span>
                                             }
-<span class="nc" id="L297">                                        },</span>
-<span class="nc bnc" id="L298" title="All 2 branches missed.">                                        enabled = maxClients &gt; 1,</span>
-<span class="nc" id="L299">                                        modifier = Modifier.size(32.dp)</span>
-<span class="nc" id="L300">                                    ) {</span>
-<span class="nc" id="L301">                                        Text(&quot;-&quot;, fontSize = 16.sp, fontWeight = FontWeight.Bold)</span>
+<span class="nc" id="L299">                                        },</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">                                        enabled = maxClients &gt; 1</span>
+<span class="nc" id="L301">                                    ) {</span>
+<span class="nc" id="L302">                                        Icon(Icons.Filled.Remove, contentDescription = &quot;−&quot;)</span>
                                     }
-<span class="nc" id="L303">                                    Text(</span>
-<span class="nc" id="L304">                                        text = &quot;$maxClients&quot;,</span>
-<span class="nc" id="L305">                                        style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L306">                                        modifier = Modifier.padding(horizontal = 10.dp)</span>
+<span class="nc" id="L304">                                    Text(</span>
+<span class="nc" id="L305">                                        text = &quot;$maxClients&quot;,</span>
+<span class="nc" id="L306">                                        style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L307">                                        modifier = Modifier.padding(horizontal = 10.dp)</span>
                                     )
-<span class="nc" id="L308">                                    FilledTonalIconButton(</span>
-<span class="nc" id="L309">                                        onClick = {</span>
-<span class="nc bnc" id="L310" title="All 2 branches missed.">                                            if (maxClients &lt; 10) {</span>
-<span class="nc" id="L311">                                                maxClients++</span>
-<span class="nc" id="L312">                                                Prefs.mcpMaxSseClients = maxClients</span>
+<span class="nc" id="L309">                                    FilledTonalIconButton(</span>
+<span class="nc" id="L310">                                        onClick = {</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">                                            if (maxClients &lt; 10) {</span>
+<span class="nc" id="L312">                                                maxClients++</span>
+<span class="nc" id="L313">                                                Prefs.mcpMaxSseClients = maxClients</span>
                                             }
-<span class="nc" id="L314">                                        },</span>
-<span class="nc bnc" id="L315" title="All 2 branches missed.">                                        enabled = maxClients &lt; 10,</span>
-<span class="nc" id="L316">                                        modifier = Modifier.size(32.dp)</span>
+<span class="nc" id="L315">                                        },</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">                                        enabled = maxClients &lt; 10</span>
 <span class="nc" id="L317">                                    ) {</span>
-<span class="nc" id="L318">                                        Text(&quot;+&quot;, fontSize = 16.sp, fontWeight = FontWeight.Bold)</span>
+<span class="nc" id="L318">                                        Icon(Icons.Filled.Add, contentDescription = &quot;+&quot;)</span>
                                     }
 <span class="nc" id="L320">                                }</span>
 <span class="nc" id="L321">                            }</span>
@@ -438,7 +438,7 @@ internal fun SettingsMcpPage(
 <span class="nc" id="L438">                                ) {</span>
 <span class="nc" id="L439">                                    Icon(</span>
 <span class="nc" id="L440">                                        Icons.Filled.ContentCopy,</span>
-<span class="nc" id="L441">                                        contentDescription = &quot;Copy JSON&quot;,</span>
+<span class="nc" id="L441">                                        contentDescription = s.copyJson,</span>
 <span class="nc" id="L442">                                        tint = MaterialTheme.colorScheme.primary,</span>
 <span class="nc" id="L443">                                        modifier = Modifier.size(18.dp)</span>
                                     )
@@ -455,12 +455,12 @@ internal fun SettingsMcpPage(
 <span class="nc" id="L455">                                FilterChip(</span>
 <span class="nc" id="L456">                                    selected = selectedConfigMode == &quot;SSE&quot;,</span>
 <span class="nc" id="L457">                                    onClick = { selectedConfigMode = &quot;SSE&quot; },</span>
-<span class="nc bnc" id="L458" title="All 2 branches missed.">                                    label = { Text(&quot;SSE&quot;, fontSize = 12.sp, fontWeight = if (selectedConfigMode == &quot;SSE&quot;) FontWeight.Bold else FontWeight.Normal) }</span>
+<span class="nc bnc" id="L458" title="All 2 branches missed.">                                    label = { Text(&quot;SSE&quot;, fontWeight = if (selectedConfigMode == &quot;SSE&quot;) FontWeight.Bold else FontWeight.Normal) }</span>
                                 )
 <span class="nc" id="L460">                                FilterChip(</span>
 <span class="nc" id="L461">                                    selected = selectedConfigMode == &quot;SHTTP&quot;,</span>
 <span class="nc" id="L462">                                    onClick = { selectedConfigMode = &quot;SHTTP&quot; },</span>
-<span class="nc bnc" id="L463" title="All 2 branches missed.">                                    label = { Text(&quot;SHTTP&quot;, fontSize = 12.sp, fontWeight = if (selectedConfigMode == &quot;SHTTP&quot;) FontWeight.Bold else FontWeight.Normal) }</span>
+<span class="nc bnc" id="L463" title="All 2 branches missed.">                                    label = { Text(&quot;SHTTP&quot;, fontWeight = if (selectedConfigMode == &quot;SHTTP&quot;) FontWeight.Bold else FontWeight.Normal) }</span>
                                 )
 <span class="nc" id="L465">                            }</span>
 
@@ -589,7 +589,7 @@ internal fun SettingsMcpPage(
                                 )
 <span class="nc" id="L590">                                Spacer(Modifier.height(2.dp))</span>
 <span class="nc" id="L591">                                Text(</span>
-<span class="nc" id="L592">                                    text = &quot;Port: $port · ${s.mcpSwitchAuth}: $authStatusText&quot;,</span>
+<span class="nc" id="L592">                                    text = &quot;${s.port}: $port · ${s.mcpSwitchAuth}: $authStatusText&quot;,</span>
 <span class="nc" id="L593">                                    style = MaterialTheme.typography.bodySmall,</span>
 <span class="nc" id="L594">                                    color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                                 )
@@ -610,7 +610,7 @@ internal fun SettingsMcpPage(
     // 开启局域网访问前的风险提示弹窗：由用户自行决定是否同时启用令牌鉴权
 <span class="nc bnc" id="L611" title="All 2 branches missed.">    if (showLanWarnDialog) {</span>
 <span class="nc" id="L612">        val authAlreadyOn = Prefs.mcpAuthEnabled</span>
-<span class="nc" id="L613">        AlertDialog(</span>
+<span class="nc" id="L613">        AdaptiveActionDialog(</span>
 <span class="nc" id="L614">            onDismissRequest = { showLanWarnDialog = false },</span>
 <span class="nc" id="L615">            icon = {</span>
 <span class="nc" id="L616">                Icon(</span>
@@ -626,7 +626,7 @@ internal fun SettingsMcpPage(
 <span class="nc" id="L626">                    fontWeight = FontWeight.Bold</span>
                 )
             },
-<span class="nc" id="L629">            text = { Text(s.mcpLanWarnMsg) },</span>
+<span class="nc" id="L629">            text = { ScrollableDialogText(s.mcpLanWarnMsg) },</span>
 <span class="nc" id="L630">            confirmButton = {</span>
 <span class="nc" id="L631">                Button(</span>
 <span class="nc" id="L632">                    onClick = {</span>
@@ -644,31 +644,35 @@ internal fun SettingsMcpPage(
 <span class="nc" id="L644">                    },</span>
 <span class="nc" id="L645">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)</span>
 <span class="nc" id="L646">                ) {</span>
-<span class="nc bnc" id="L647" title="All 2 branches missed.">                    Text(if (authAlreadyOn) s.mcpLanWarnConfirm else s.mcpLanWarnEnableAuth)</span>
+<span class="nc" id="L647">                    Text(</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">                        if (authAlreadyOn) s.mcpLanWarnConfirm else s.mcpLanWarnEnableAuth,</span>
+<span class="nc" id="L649">                        textAlign = TextAlign.Center</span>
+                    )
                 }
             },
-<span class="nc" id="L650">            dismissButton = {</span>
-<span class="nc bnc" id="L651" title="All 2 branches missed.">                if (authAlreadyOn) {</span>
-<span class="nc" id="L652">                    TextButton(onClick = { showLanWarnDialog = false }) {</span>
-<span class="nc" id="L653">                        Text(s.mcpLanWarnCancel)</span>
+<span class="nc" id="L653">            dismissButton = {</span>
+<span class="nc bnc" id="L654" title="All 2 branches missed.">                if (authAlreadyOn) {</span>
+<span class="nc" id="L655">                    TextButton(onClick = { showLanWarnDialog = false }) {</span>
+<span class="nc" id="L656">                        Text(s.mcpLanWarnCancel)</span>
                     }
-<span class="nc" id="L655">                } else {</span>
-<span class="nc" id="L656">                    TextButton(</span>
-<span class="nc" id="L657">                        onClick = {</span>
-<span class="nc" id="L658">                            AdbManager.log(I18n.current.logMcpLanNoAuthChosen)</span>
-<span class="nc" id="L659">                            AdbManager.debugLog(&quot;[MCP] 安全提示: allowLan=true 且 authEnabled=false，按用户选择继续&quot;)</span>
-<span class="nc" id="L660">                            showLanWarnDialog = false</span>
-<span class="nc" id="L661">                            Prefs.mcpAllowLan = true</span>
-<span class="nc" id="L662">                            allowLan = true</span>
-<span class="nc bnc" id="L663" title="All 2 branches missed.">                            if (isRunning) {</span>
-<span class="nc" id="L664">                                pendingLanState = true</span>
-<span class="nc" id="L665">                                showRestartDialog = true</span>
+<span class="nc" id="L658">                } else {</span>
+<span class="nc" id="L659">                    TextButton(</span>
+<span class="nc" id="L660">                        onClick = {</span>
+<span class="nc" id="L661">                            AdbManager.log(I18n.current.logMcpLanNoAuthChosen)</span>
+<span class="nc" id="L662">                            AdbManager.debugLog(&quot;[MCP] 安全提示: allowLan=true 且 authEnabled=false，按用户选择继续&quot;)</span>
+<span class="nc" id="L663">                            showLanWarnDialog = false</span>
+<span class="nc" id="L664">                            Prefs.mcpAllowLan = true</span>
+<span class="nc" id="L665">                            allowLan = true</span>
+<span class="nc bnc" id="L666" title="All 2 branches missed.">                            if (isRunning) {</span>
+<span class="nc" id="L667">                                pendingLanState = true</span>
+<span class="nc" id="L668">                                showRestartDialog = true</span>
                             }
-<span class="nc" id="L667">                        }</span>
-<span class="nc" id="L668">                    ) {</span>
-<span class="nc" id="L669">                        Text(</span>
-<span class="nc" id="L670">                            text = s.mcpLanWarnKeepOpen,</span>
-<span class="nc" id="L671">                            color = MaterialTheme.colorScheme.error</span>
+<span class="nc" id="L670">                        }</span>
+<span class="nc" id="L671">                    ) {</span>
+<span class="nc" id="L672">                        Text(</span>
+<span class="nc" id="L673">                            text = s.mcpLanWarnKeepOpen,</span>
+<span class="nc" id="L674">                            textAlign = TextAlign.Center,</span>
+<span class="nc" id="L675">                            color = MaterialTheme.colorScheme.error</span>
                         )
                     }
                 }
@@ -677,32 +681,32 @@ internal fun SettingsMcpPage(
     }
 
     // 重启服务确认弹窗
-<span class="nc bnc" id="L680" title="All 2 branches missed.">    if (showRestartDialog) {</span>
-<span class="nc" id="L681">        AlertDialog(</span>
-<span class="nc" id="L682">            onDismissRequest = { showRestartDialog = false },</span>
-<span class="nc" id="L683">            title = { Text(s.mcpRestartDialogTitle) },</span>
-<span class="nc" id="L684">            text = { Text(s.mcpRestartDialogMsg) },</span>
-<span class="nc" id="L685">            confirmButton = {</span>
-<span class="nc" id="L686">                TextButton(</span>
-<span class="nc" id="L687">                    onClick = {</span>
-<span class="nc" id="L688">                        allowLan = pendingLanState</span>
-<span class="nc" id="L689">                        Prefs.mcpAllowLan = pendingLanState</span>
-<span class="nc" id="L690">                        showRestartDialog = false</span>
-<span class="nc" id="L691">                        AdbMcpServer.restart(context)</span>
-<span class="nc" id="L692">                    }</span>
-<span class="nc" id="L693">                ) {</span>
-<span class="nc" id="L694">                    Text(s.mcpRestartConfirm)</span>
+<span class="nc bnc" id="L684" title="All 2 branches missed.">    if (showRestartDialog) {</span>
+<span class="nc" id="L685">        AlertDialog(</span>
+<span class="nc" id="L686">            onDismissRequest = { showRestartDialog = false },</span>
+<span class="nc" id="L687">            title = { Text(s.mcpRestartDialogTitle) },</span>
+<span class="nc" id="L688">            text = { Text(s.mcpRestartDialogMsg) },</span>
+<span class="nc" id="L689">            confirmButton = {</span>
+<span class="nc" id="L690">                TextButton(</span>
+<span class="nc" id="L691">                    onClick = {</span>
+<span class="nc" id="L692">                        allowLan = pendingLanState</span>
+<span class="nc" id="L693">                        Prefs.mcpAllowLan = pendingLanState</span>
+<span class="nc" id="L694">                        showRestartDialog = false</span>
+<span class="nc" id="L695">                        AdbMcpServer.restart(context)</span>
+<span class="nc" id="L696">                    }</span>
+<span class="nc" id="L697">                ) {</span>
+<span class="nc" id="L698">                    Text(s.mcpRestartConfirm)</span>
                 }
             },
-<span class="nc" id="L697">            dismissButton = {</span>
-<span class="nc" id="L698">                TextButton(</span>
-<span class="nc" id="L699">                    onClick = {</span>
-<span class="nc" id="L700">                        allowLan = pendingLanState</span>
-<span class="nc" id="L701">                        Prefs.mcpAllowLan = pendingLanState</span>
-<span class="nc" id="L702">                        showRestartDialog = false</span>
-<span class="nc" id="L703">                    }</span>
-<span class="nc" id="L704">                ) {</span>
-<span class="nc" id="L705">                    Text(s.mcpRestartCancel)</span>
+<span class="nc" id="L701">            dismissButton = {</span>
+<span class="nc" id="L702">                TextButton(</span>
+<span class="nc" id="L703">                    onClick = {</span>
+<span class="nc" id="L704">                        allowLan = pendingLanState</span>
+<span class="nc" id="L705">                        Prefs.mcpAllowLan = pendingLanState</span>
+<span class="nc" id="L706">                        showRestartDialog = false</span>
+<span class="nc" id="L707">                    }</span>
+<span class="nc" id="L708">                ) {</span>
+<span class="nc" id="L709">                    Text(s.mcpRestartCancel)</span>
                 }
             }
         )

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdaptiveTopBar.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui</a> &gt; <span class="el_source">AdaptiveTopBar.kt</span></div><h1>AdaptiveTopBar.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+// Let the title and status wrap without clipping them to a fixed app bar height.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AdaptiveTopBar(
+    navigationIcon: @Composable () -&gt; Unit,
+    title: @Composable () -&gt; Unit,
+<span class="nc" id="L17">    actions: @Composable RowScope.() -&gt; Unit = {}</span>
+<span class="pc bpc" id="L18" title="1 of 2 branches missed.">) {</span>
+<span class="fc" id="L19">    Row(</span>
+<span class="fc" id="L20">        Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets)</span>
+<span class="fc" id="L21">            .heightIn(min = 64.dp).padding(horizontal = 4.dp),</span>
+<span class="fc" id="L22">        verticalAlignment = Alignment.CenterVertically</span>
+    ) {
+<span class="fc" id="L24">        navigationIcon()</span>
+<span class="fc" id="L25">        Box(Modifier.weight(1f).padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {</span>
+<span class="fc" id="L26">            ProvideTextStyle(MaterialTheme.typography.titleLarge, title)</span>
+<span class="fc" id="L27">        }</span>
+<span class="fc" id="L28">        Row(verticalAlignment = Alignment.CenterVertically, content = actions)</span>
+<span class="fc" id="L29">    }</span>
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">internal fun StatusTitle(title: String, status: String, active: Boolean, hasActions: Boolean = false) {</span>
+<span class="fc" id="L35">    FlowRow(</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        Modifier.fillMaxWidth().padding(end = if (hasActions) 4.dp else 12.dp),</span>
+<span class="fc" id="L37">        horizontalArrangement = Arrangement.SpaceBetween</span>
+<span class="fc" id="L38">    ) {</span>
+<span class="fc" id="L39">        Text(title, modifier = Modifier.padding(end = 8.dp))</span>
+<span class="fc" id="L40">        Text(</span>
+<span class="fc" id="L41">            status,</span>
+<span class="fc" id="L42">            modifier = Modifier.align(Alignment.CenterVertically),</span>
+<span class="fc" id="L43">            style = MaterialTheme.typography.bodySmall,</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,</span>
+<span class="fc" id="L45">            maxLines = 1,</span>
+<span class="fc" id="L46">            overflow = TextOverflow.Ellipsis</span>
+        )
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

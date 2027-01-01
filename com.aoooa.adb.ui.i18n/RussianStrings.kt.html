@@ -1,0 +1,821 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RussianStrings.kt</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">JaCoCo Coverage Report</a> &gt; <a href="index.source.html" class="el_package">com.aoooa.adb.ui.i18n</a> &gt; <span class="el_source">RussianStrings.kt</span></div><h1>RussianStrings.kt</h1><pre class="source lang-java linenums">package com.aoooa.adb.ui.i18n
+
+<span class="fc" id="L3">internal fun russianStrings() = Strings().apply {</span>
+<span class="fc" id="L4">    appName = &quot;aoooa-adb&quot;</span>
+<span class="fc" id="L5">    tabHome = &quot;Главная&quot;</span>
+<span class="fc" id="L6">    tabTerminal = &quot;Консоль&quot;</span>
+<span class="fc" id="L7">    tabCommands = &quot;Команды&quot;</span>
+<span class="fc" id="L8">    tabTools = &quot;Утилиты&quot;</span>
+<span class="fc" id="L9">    searchCommands = &quot;Поиск команд&quot;</span>
+<span class="fc" id="L10">    tabSettings = &quot;Настройки&quot;</span>
+<span class="fc" id="L11">    menuTitle = &quot;Подключение&quot;</span>
+<span class="fc" id="L12">    wiredDebug = &quot;По USB&quot;</span>
+<span class="fc" id="L13">    wirelessDebug = &quot;По Wi-Fi&quot;</span>
+<span class="fc" id="L14">    fastbootDebug = &quot;Режим Fastboot&quot;</span>
+<span class="fc" id="L15">    fastbootTitle = &quot;Отладка и прошивка через Fastboot&quot;</span>
+<span class="fc" id="L16">    fastbootHint = &quot;Подключите устройство в режиме загрузчика или Fastboot кабелем USB OTG&quot;</span>
+<span class="fc" id="L17">    fastbootConnectBtn = &quot;Подключить по Fastboot&quot;</span>
+<span class="fc" id="L18">    fastbootConnected = &quot;Устройство Fastboot подключено&quot;</span>
+<span class="fc" id="L19">    wiredHint = &quot;Подключите другое устройство кабелем USB OTG&quot;</span>
+<span class="fc" id="L20">    connectUsb = &quot;Подключить по USB&quot;</span>
+<span class="fc" id="L21">    disconnect = &quot;Отключить&quot;</span>
+<span class="fc" id="L22">    model = &quot;Модель&quot;</span>
+<span class="fc" id="L23">    os = &quot;ОС&quot;</span>
+<span class="fc" id="L24">    bat = &quot;Батарея&quot;</span>
+<span class="fc" id="L25">    sel = &quot;SELinux&quot;</span>
+<span class="fc" id="L26">    wirelessIpLabel = &quot;Прямое подключение (IP:порт)&quot;</span>
+<span class="fc" id="L27">    wirelessIpHint = &quot;127.0.0.1:порт для этого устройства или IP:порт для другого&quot;</span>
+<span class="fc" id="L28">    connectTcp = &quot;Подключить&quot;</span>
+
+<span class="fc" id="L30">    pairingTitle = &quot;Сопряжение (Android 11 и новее)&quot;</span>
+<span class="fc" id="L31">    pairingSelf = &quot;Это устройство&quot;</span>
+<span class="fc" id="L32">    pairingOther = &quot;Другое устройство&quot;</span>
+<span class="fc" id="L33">    pairingSmartTab = &quot;Автопоиск&quot;</span>
+<span class="fc" id="L34">    pairingQrTab = &quot;По QR-коду&quot;</span>
+<span class="fc" id="L35">    pairingManualTab = &quot;Вручную&quot;</span>
+<span class="fc" id="L36">    pairingSmartDesc = &quot;Приложение само найдёт порт. Откройте «Настройки → Для разработчиков → Беспроводная отладка», выберите «Подключить устройство с помощью кода» и введите код вручную.&quot;</span>
+<span class="fc" id="L37">    pairingQrDesc = &quot;На другом устройстве откройте «Для разработчиков → Беспроводная отладка», выберите сопряжение по QR-коду и отсканируйте этот код.&quot;</span>
+<span class="fc" id="L38">    pairingManualDesc = &quot;В разделе «Настройки → Для разработчиков → Беспроводная отладка» выберите «Подключить устройство с помощью кода». Введите IP-адрес, порт и код из открывшегося окна.&quot;</span>
+<span class="fc" id="L39">    pairingIpLabel = &quot;IP-адрес устройства&quot;</span>
+<span class="fc" id="L40">    pairingPortLabel = &quot;Порт сопряжения&quot;</span>
+<span class="fc" id="L41">    pairingFoundDevice = &quot;Найдено устройство: %s&quot;</span>
+<span class="fc" id="L42">    pairingWaitingTarget = &quot;Ожидание открытия окна сопряжения на другом устройстве…&quot;</span>
+<span class="fc" id="L43">    pairingHint = &quot;Выберите устройство для сопряжения по коду.&quot;</span>
+<span class="fc" id="L44">    pairingCodeLabel = &quot;Код (6 цифр)&quot;</span>
+<span class="fc" id="L45">    pairingStart = &quot;Начать сопряжение&quot;</span>
+<span class="fc" id="L46">    pairingCancel = &quot;Отмена&quot;</span>
+<span class="fc" id="L47">    pairingWait = &quot;Сопряжение… Данные доступны в настройках беспроводной отладки.&quot;</span>
+<span class="fc" id="L48">    notifSearchingTitle = &quot;Ожидание сопряжения…&quot;</span>
+<span class="fc" id="L49">    notifSearchingText = &quot;В настройках беспроводной отладки выберите сопряжение по коду&quot;</span>
+<span class="fc" id="L50">    notifSearchingBig = &quot;Откройте «Беспроводная отладка → Подключить устройство с помощью кода» и введите код здесь.&quot;</span>
+<span class="fc" id="L51">    notifSearchingConnectTitle = &quot;Поиск сопряжённых устройств…&quot;</span>
+<span class="fc" id="L52">    notifSearchingConnectText = &quot;Проверьте, включена ли беспроводная отладка&quot;</span>
+<span class="fc" id="L53">    notifReadyTitle = &quot;Готово (порт %d)&quot;</span>
+<span class="fc" id="L54">    notifReadyText = &quot;Введите шестизначный код сопряжения&quot;</span>
+<span class="fc" id="L55">    notifReadyBig = &quot;Адрес для сопряжения: %s:%d\nВведите шестизначный код для подключения.&quot;</span>
+<span class="fc" id="L56">    notifSendCode = &quot;Отправить код&quot;</span>
+<span class="fc" id="L57">    notifStopSearch = &quot;Отмена&quot;</span>
+<span class="fc" id="L58">    notifCancel = &quot;Отмена&quot;</span>
+<span class="fc" id="L59">    notifSuccessTitle = &quot;aoooa-adb: сопряжение выполнено&quot;</span>
+<span class="fc" id="L60">    notifErrorTitle = &quot;aoooa-adb: проблема с сопряжением&quot;</span>
+
+<span class="fc" id="L62">    lanScanDialogTitle = &quot;Устройства ADB в локальной сети&quot;</span>
+<span class="fc" id="L63">    lanScanning = &quot;Поиск…&quot;</span>
+<span class="fc" id="L64">    lanScanEmpty = &quot;Устройства с открытым портом 5555 не найдены&quot;</span>
+<span class="fc" id="L65">    lanScanActionPrefTitle = &quot;При нажатии на устройство в сети&quot;</span>
+<span class="fc" id="L66">    lanScanActionFill = &quot;Вставить адрес&quot;</span>
+<span class="fc" id="L67">    lanScanActionConnect = &quot;Подключиться&quot;</span>
+
+<span class="fc" id="L69">    settingsPrefTitle = &quot;Параметры&quot;</span>
+<span class="fc" id="L70">    settingsPrefDesc = &quot;Оформление, цвет, язык и параметры отладки&quot;</span>
+<span class="fc" id="L71">    settingsStorageTitle = &quot;Хранилище&quot;</span>
+<span class="fc" id="L72">    settingsStorageDesc = &quot;Занятое место, очистка кеша и сброс данных&quot;</span>
+<span class="fc" id="L73">    settingsBackupTitle = &quot;Резервные копии&quot;</span>
+<span class="fc" id="L74">    settingsBackupDesc = &quot;Перенос настроек и ключа ADB&quot;</span>
+<span class="fc" id="L75">    settingsGeneralTitle = &quot;Общие&quot;</span>
+<span class="fc" id="L76">    settingsGeneralDesc = &quot;Уведомления об обновлениях и сброс настроек&quot;</span>
+<span class="fc" id="L77">    notifPermTitle = &quot;Разрешение на уведомления&quot;</span>
+<span class="fc" id="L78">    batteryOptTitle = &quot;Оптимизация батареи&quot;</span>
+<span class="fc" id="L79">    batteryOptDesc = &quot;Чтобы соединение не прерывалось в спящем режиме, исключите приложение из оптимизации батареи. На некоторых устройствах также нужно разрешить работу в фоне.&quot;</span>
+<span class="fc" id="L80">    batteryOptGranted = &quot;Оптимизация отключена&quot;</span>
+<span class="fc" id="L81">    batteryOptGoGrant = &quot;Открыть настройки&quot;</span>
+<span class="fc" id="L82">    notifPermDesc = &quot;Нужно для фонового сопряжения и показа состояния сервера MCP&quot;</span>
+<span class="fc" id="L83">    notifPermGranted = &quot;Разрешено&quot;</span>
+<span class="fc" id="L84">    notifPermGoGrant = &quot;Разрешить&quot;</span>
+
+<span class="fc" id="L86">    settingsMcpTitle = &quot;Настройки MCP&quot;</span>
+<span class="fc" id="L87">    settingsMcpDesc = &quot;Локальный сервер MCP для ИИ и правила безопасности&quot;</span>
+<span class="fc" id="L88">    mcpSwitchEnable = &quot;Включить сервер MCP&quot;</span>
+<span class="fc" id="L89">    mcpSwitchLan = &quot;Разрешить доступ по локальной сети&quot;</span>
+<span class="fc" id="L90">    mcpHttpModeTitle = &quot;Стандартный режим HTTP (SHTTP)&quot;</span>
+<span class="fc" id="L91">    mcpHttpModeDesc = &quot;Отдельный ответ на каждый запрос. Подходит для разовых вызовов из IDE.&quot;</span>
+<span class="fc" id="L92">    mcpSseModeTitle = &quot;Потоковый режим SSE&quot;</span>
+<span class="fc" id="L93">    mcpSseModeDesc = &quot;Постоянное соединение для получения событий с сервера&quot;</span>
+<span class="fc" id="L94">    mcpModeKeepAtLeastOne = &quot;Оставьте включённым хотя бы один режим связи&quot;</span>
+<span class="fc" id="L95">    mcpMaxClientsTitle = &quot;Лимит клиентов SSE&quot;</span>
+<span class="fc" id="L96">    mcpMaxClientsDesc = &quot;Число одновременных потоковых подключений (по умолчанию 2)&quot;</span>
+<span class="fc" id="L97">    mcpRestartDialogTitle = &quot;Перезапустить сервер MCP?&quot;</span>
+<span class="fc" id="L98">    mcpRestartDialogMsg = &quot;Параметры сети изменились. Перезапустить сервер MCP, чтобы применить их?&quot;</span>
+<span class="fc" id="L99">    mcpRestartConfirm = &quot;Перезапустить&quot;</span>
+<span class="fc" id="L100">    mcpRestartCancel = &quot;Позже&quot;</span>
+<span class="fc" id="L101">    mcpLanWarnTitle = &quot;Риски доступа по локальной сети&quot;</span>
+<span class="fc" id="L102">    mcpLanWarnMsg = &quot;После включения доступа любое устройство в той же сети сможет обратиться к серверу MCP и через ADB управлять подключённым устройством: читать файлы, устанавливать и удалять приложения, выполнять произвольные команды.\n\nНастоятельно рекомендуем включить проверку токена. Без неё используйте сервер только в доверенной сети.&quot;</span>
+<span class="fc" id="L103">    mcpLanWarnEnableAuth = &quot;Включить проверку токена&quot;</span>
+<span class="fc" id="L104">    mcpLanWarnKeepOpen = &quot;Включить без проверки&quot;</span>
+<span class="fc" id="L105">    mcpLanWarnConfirm = &quot;Включить&quot;</span>
+<span class="fc" id="L106">    mcpLanWarnCancel = &quot;Отмена&quot;</span>
+<span class="fc" id="L107">    mcpStatusRunning = &quot;Работает&quot;</span>
+<span class="fc" id="L108">    mcpStatusStopped = &quot;Остановлен&quot;</span>
+<span class="fc" id="L109">    mcpAddressTitle = &quot;Адрес сервера (нажмите, чтобы скопировать)&quot;</span>
+<span class="fc" id="L110">    mcpCopySuccess = &quot;Адрес MCP скопирован&quot;</span>
+<span class="fc" id="L111">    mcpClientConfigTitle = &quot;Конфигурация клиента (JSON)&quot;</span>
+<span class="fc" id="L112">    mcpClientConfigDesc = &quot;Вставьте в настройки Claude Desktop или Cursor&quot;</span>
+<span class="fc" id="L113">    mcpJsonCopiedNotice = &quot;Конфигурация MCP скопирована&quot;</span>
+<span class="fc" id="L114">    mcpRuleSectionTitle = &quot;Правила безопасности&quot;</span>
+<span class="fc" id="L115">    mcpRuleAdd = &quot;Добавить правило&quot;</span>
+<span class="fc" id="L116">    mcpRuleTypeExact = &quot;Точное совпадение&quot;</span>
+<span class="fc" id="L117">    mcpRuleTypeVerb = &quot;По имени команды&quot;</span>
+<span class="fc" id="L118">    mcpRulePatternHint = &quot;Команда для блокировки&quot;</span>
+<span class="fc" id="L119">    mcpRuleDescLabel = &quot;Пояснение (необязательно)&quot;</span>
+<span class="fc" id="L120">    mcpRuleDescHint = &quot;Что сообщить ИИ при блокировке&quot;</span>
+<span class="fc" id="L121">    mcpRuleDelete = &quot;Удалить&quot;</span>
+<span class="fc" id="L122">    mcpRuleEmpty = &quot;Правил безопасности пока нет&quot;</span>
+<span class="fc" id="L123">    mcpSwitchAuth = &quot;Проверка токена Bearer&quot;</span>
+<span class="fc" id="L124">    mcpAuthOn = &quot;Включена&quot;</span>
+<span class="fc" id="L125">    mcpAuthOff = &quot;Отключена&quot;</span>
+<span class="fc" id="L126">    mcpTokenLabel = &quot;Токен доступа&quot;</span>
+<span class="fc" id="L127">    mcpTokenGenerate = &quot;Создать заново&quot;</span>
+<span class="fc" id="L128">    mcpTokenCopied = &quot;Токен скопирован&quot;</span>
+<span class="fc" id="L129">    mcpMenuRulesTitle = &quot;Правила безопасности&quot;</span>
+<span class="fc" id="L130">    mcpMenuRulesSubtitle = &quot;Запрещённые команды и пояснения для ИИ&quot;</span>
+<span class="fc" id="L131">    mcpRulesPageTitle = &quot;Правила MCP&quot;</span>
+<span class="fc" id="L132">    mcpRuleBatchDelete = &quot;Удалить несколько&quot;</span>
+<span class="fc" id="L133">    mcpRuleSelectAll = &quot;Выбрать всё&quot;</span>
+<span class="fc" id="L134">    mcpRuleDeselectAll = &quot;Снять выделение&quot;</span>
+<span class="fc" id="L135">    mcpRuleEditTitle = &quot;Изменить правило&quot;</span>
+<span class="fc" id="L136">    mcpRuleDeleteConfirmTitle = &quot;Удаление правил&quot;</span>
+<span class="fc" id="L137">    mcpRuleDeleteConfirmMsg = &quot;Удалить выбранные правила безопасности (%d)?&quot;</span>
+<span class="fc" id="L138">    mcpNotifTitle = &quot;Сервер MCP запущен&quot;</span>
+<span class="fc" id="L139">    mcpNotifChannelName = &quot;Служба MCP&quot;</span>
+<span class="fc" id="L140">    mcpNotifChannelDesc = &quot;Состояние и сетевой адрес сервера MCP&quot;</span>
+<span class="fc" id="L141">    mcpMenuConfigTitle = &quot;Параметры сервера&quot;</span>
+<span class="fc" id="L142">    mcpMenuConfigSubtitle = &quot;Порт и токен доступа&quot;</span>
+<span class="fc" id="L143">    mcpConfigPageTitle = &quot;Конфигурация MCP&quot;</span>
+<span class="fc" id="L144">    mcpPortLabel = &quot;Порт сервера (1024–65535)&quot;</span>
+<span class="fc" id="L145">    mcpPortInvalid = &quot;Укажите порт от 1024 до 65535&quot;</span>
+<span class="fc" id="L146">    mcpSecretKeyCustomHint = &quot;Введите свой токен доступа&quot;</span>
+<span class="fc" id="L147">    mcpConfigSavedNotice = &quot;Настройки сохранены&quot;</span>
+<span class="fc" id="L148">    settingsAboutTitle = &quot;О приложении&quot;</span>
+<span class="fc" id="L149">    settingsAboutDesc = &quot;Версия, открытый исходный код и обновления&quot;</span>
+
+<span class="fc" id="L151">    storageOverviewTitle = &quot;Занятое место&quot;</span>
+<span class="fc" id="L152">    storageAppSize = &quot;Приложение&quot;</span>
+<span class="fc" id="L153">    storageDataSize = &quot;Данные пользователя&quot;</span>
+<span class="fc" id="L154">    storageCacheSize = &quot;Кеш&quot;</span>
+<span class="fc" id="L155">    storageLogSize = &quot;Журналы&quot;</span>
+<span class="fc" id="L156">    storageCleanCacheBtn = &quot;Очистить кеш&quot;</span>
+<span class="fc" id="L157">    storageCleanCacheSuccess = &quot;Кеш очищен&quot;</span>
+<span class="fc" id="L158">    storageCleanLogBtn = &quot;Очистить журналы&quot;</span>
+<span class="fc" id="L159">    storageClearAllDataBtn = &quot;Удалить все данные приложения&quot;</span>
+<span class="fc" id="L160">    storageClearAllDataWarning = &quot;Все локальные настройки, пользовательские команды, ключи ADB и журналы будут безвозвратно удалены. Приложение вернётся в исходное состояние. Продолжить?&quot;</span>
+<span class="fc" id="L161">    storageClearAllDataConfirmBtn = &quot;Удалить данные и сбросить настройки&quot;</span>
+
+<span class="fc" id="L163">    backupAppConfigTitle = &quot;Резервная копия настроек&quot;</span>
+<span class="fc" id="L164">    backupAppConfigDesc = &quot;Экспорт всех настроек и пользовательских команд&quot;</span>
+<span class="fc" id="L165">    backupExportConfigBtn = &quot;Экспорт настроек&quot;</span>
+<span class="fc" id="L166">    backupImportConfigBtn = &quot;Импорт настроек&quot;</span>
+<span class="fc" id="L167">    backupKeyTitle = &quot;Перенос ключа ADB&quot;</span>
+<span class="fc" id="L168">    backupKeyDesc = &quot;Подключайтесь к доверенным устройствам без повторного подтверждения&quot;</span>
+<span class="fc" id="L169">    backupExportKeyBtn = &quot;Экспорт ключа ADB&quot;</span>
+<span class="fc" id="L170">    backupImportKeyBtn = &quot;Импорт ключа ADB&quot;</span>
+<span class="fc" id="L171">    backupExportKeyConfirmTitle = &quot;Безопасность при экспорте ключа ADB&quot;</span>
+<span class="fc" id="L172">    backupExportKeyConfirmMsg = &quot;Ключ ADB даёт доступ ко всем устройствам, которые его авторизовали. При утечке ключа посторонние в локальной сети смогут отлаживать ваши устройства. Храните файл в надёжном месте. Экспортировать ключ?&quot;</span>
+<span class="fc" id="L173">    backupImportKeyConfirmTitle = &quot;Импортировать ключ ADB?&quot;</span>
+<span class="fc" id="L174">    backupImportKeyConfirmMsg = &quot;Новый ключ заменит текущий ключ ADB. На ранее подключённых устройствах может потребоваться повторная авторизация. Продолжить?&quot;</span>
+<span class="fc" id="L175">    backupImportKeySuccess = &quot;Ключ ADB импортирован и уже используется&quot;</span>
+<span class="fc" id="L176">    backupImportKeyFailed = &quot;Ошибка импорта: неверный формат ключа&quot;</span>
+<span class="fc" id="L177">    backupImportConfigConfirmMsg = &quot;При импорте текущие настройки и команды будут дополнены или заменены. Продолжить?&quot;</span>
+
+<span class="fc" id="L179">    permissionGranted = &quot;Разрешено&quot;</span>
+<span class="fc" id="L180">    permissionDenied = &quot;Запрещено&quot;</span>
+<span class="fc" id="L181">    permissionGrantBtn = &quot;Разрешить&quot;</span>
+<span class="fc" id="L182">    disclaimerTitle = &quot;Условия использования и ответственность&quot;</span>
+<span class="fc" id="L183">    disclaimerContent = &quot;aoooa-adb — инструмент для разработчиков, использующий встроенный протокол отладки Android.\n\n1. Используйте приложение только на устройствах, которые вы вправе отлаживать.\n2. ADB даёт широкие полномочия. Будьте осторожны с незнакомыми командами оболочки.\n3. Разработчик не отвечает за потерю данных или поломку оборудования из-за ошибок пользователя.\n\nНажимая «Принять и продолжить», вы подтверждаете, что прочитали и принимаете условия.&quot;</span>
+<span class="fc" id="L184">    disclaimerAgree = &quot;Принять и продолжить&quot;</span>
+<span class="fc" id="L185">    disclaimerExit = &quot;Выйти&quot;</span>
+<span class="fc" id="L186">    themeLabel = &quot;Тема&quot;</span>
+<span class="fc" id="L187">    langLabel = &quot;Язык&quot;</span>
+<span class="fc" id="L188">    langZh = &quot;中文&quot;</span>
+<span class="fc" id="L189">    langEn = &quot;English&quot;</span>
+<span class="fc" id="L190">    langSystem = &quot;Как в системе&quot;</span>
+<span class="fc" id="L191">    statusDisconnected = &quot;Нет подключения&quot;</span>
+<span class="fc" id="L192">    statusConnected = &quot;Подключено&quot;</span>
+
+<span class="fc" id="L194">    logTitle = &quot;Журнал&quot;</span>
+<span class="fc" id="L195">    clear = &quot;Очистить&quot;</span>
+<span class="fc" id="L196">    copyLog = &quot;Копировать&quot;</span>
+<span class="fc" id="L197">    cmdPlaceholder = &quot;Введите команду оболочки ADB&quot;</span>
+<span class="fc" id="L198">    exec = &quot;Выполнить&quot;</span>
+<span class="fc" id="L199">    tcpip5555StatusLabel = &quot;Отладка по сети (порт 5555)&quot;</span>
+<span class="fc" id="L200">    statusOn = &quot;Вкл.&quot;</span>
+<span class="fc" id="L201">    statusOff = &quot;Выкл.&quot;</span>
+<span class="fc" id="L202">    turnOn = &quot;Включить&quot;</span>
+<span class="fc" id="L203">    turnOff = &quot;Выключить&quot;</span>
+
+<span class="fc" id="L205">    logConnectingUsb = &quot;Подключение по USB…&quot;</span>
+<span class="fc" id="L206">    logUsbConnected = &quot;Устройство USB готово&quot;</span>
+<span class="fc" id="L207">    logUsbFailed = &quot;Не удалось подключиться по USB. Проверьте кабель и разрешения.&quot;</span>
+<span class="fc" id="L208">    logConnectingTcp = &quot;Подключение к %s:%d…&quot;</span>
+<span class="fc" id="L209">    logTcpFailed = &quot;Не удалось подключиться по TCP. Проверьте сеть и порт.&quot;</span>
+<span class="fc" id="L210">    logAuthStart = &quot;Авторизация сеанса ADB…&quot;</span>
+<span class="fc" id="L211">    logAuthWaitScreen = &quot;Разрешите отладку по USB на подключаемом устройстве…&quot;</span>
+<span class="fc" id="L212">    logAuthTimeout = &quot;Время ожидания авторизации ADB истекло&quot;</span>
+<span class="fc" id="L213">    logAuthFailed = &quot;Не удалось пройти авторизацию ADB&quot;</span>
+<span class="fc" id="L214">    logConnected = &quot;Устройство подключено&quot;</span>
+<span class="fc" id="L215">    logDisconnected = &quot;Устройство отключено&quot;</span>
+<span class="fc" id="L216">    logUsbPermGranted = &quot;Доступ к USB разрешён. Подключение…&quot;</span>
+<span class="fc" id="L217">    logUsbPermDenied = &quot;Доступ к USB запрещён&quot;</span>
+<span class="fc" id="L218">    logNoAdbDevice = &quot;Устройство ADB не найдено. Проверьте, включена ли отладка по USB.&quot;</span>
+<span class="fc" id="L219">    logRequestingUsbPerm = &quot;Запрос доступа к USB…&quot;</span>
+<span class="fc" id="L220">    logDetectedUsbDevice = &quot;Обнаружено устройство ADB. Подключение по USB…&quot;</span>
+<span class="fc" id="L221">    logPairingStart = &quot;Начато сопряжение: %s:%d&quot;</span>
+<span class="fc" id="L222">    logPairingSuccess = &quot;Сопряжение выполнено. Устройство авторизовано.&quot;</span>
+<span class="fc" id="L223">    logPairingFailed = &quot;Не удалось выполнить сопряжение. Проверьте код.&quot;</span>
+<span class="fc" id="L224">    logTcpip5555Enabling = &quot;Включение отладки по сети на порту 5555…&quot;</span>
+<span class="fc" id="L225">    logTcpip5555Disabling = &quot;Отключение отладки по сети на порту 5555…&quot;</span>
+<span class="fc" id="L226">    logTcpipRestarting = &quot;Команда отправлена. Перезапуск adbd…&quot;</span>
+<span class="fc" id="L227">    logNoOutput = &quot;(Нет вывода)&quot;</span>
+<span class="fc" id="L228">    logDiscoveredPort = &quot;Найден адрес беспроводной отладки: %s:%d&quot;</span>
+<span class="fc" id="L229">    logSearchingMdns = &quot;Поиск служб беспроводной отладки…&quot;</span>
+<span class="fc" id="L230">    logNotifSearching = &quot;Уведомление о сопряжении отправлено. Открываем настройки разработчика…&quot;</span>
+<span class="fc" id="L231">    logNotifDenied = &quot;Уведомления запрещены. Быстрый ввод кода недоступен.&quot;</span>
+<span class="fc" id="L232">    logNoDeviceFor5555 = &quot;Чтобы управлять отладкой по сети (порт 5555), подключите устройство&quot;</span>
+<span class="fc" id="L233">    logConnectNoContext = &quot;Ошибка подключения: контекст приложения недоступен&quot;</span>
+<span class="fc" id="L234">    logFastbootFailed = &quot;Не удалось подключиться по Fastboot&quot;</span>
+<span class="fc" id="L235">    logFastbootError = &quot;Ошибка подключения по Fastboot: %1\$s&quot;</span>
+<span class="fc" id="L236">    logTcpip5555Error = &quot;Не удалось изменить состояние порта 5555: %1\$s&quot;</span>
+<span class="fc" id="L237">    logNeedAdbDevice = &quot;Сначала подключите устройство по ADB&quot;</span>
+<span class="fc" id="L238">    logPushPreparing = &quot;Подготовка к передаче файла: %1\$s → %2\$s…&quot;</span>
+<span class="fc" id="L239">    logPushProgress = &quot;[Передача %1\$d%%] %2\$d КБ из %3\$d КБ&quot;</span>
+<span class="fc" id="L240">    logPushSuccess = &quot;[OK] Файл отправлен: %1\$s&quot;</span>
+<span class="fc" id="L241">    logPushFailed = &quot;[Ошибка] Не удалось передать файл&quot;</span>
+<span class="fc" id="L242">    logInstallStreaming = &quot;Потоковая установка APK: %1\$s…&quot;</span>
+<span class="fc" id="L243">    logInstallWriteProgress = &quot;[Запись %1\$d%%]&quot;</span>
+<span class="fc" id="L244">    logNeedFastbootDevice = &quot;Сначала подключите устройство по Fastboot&quot;</span>
+<span class="fc" id="L245">    logFlashPreparing = &quot;Подготовка к записи образа [%1\$s] в раздел [%2\$s]…&quot;</span>
+<span class="fc" id="L246">    logFlashProgress = &quot;[Передача образа %1\$d%%]&quot;</span>
+<span class="fc" id="L247">    logFastbootPreparing = &quot;Подготовка подключения по Fastboot: VID=0x%1\$s PID=0x%2\$s (интерфейсов: %3\$d)&quot;</span>
+<span class="fc" id="L248">    logFastbootPermGranted = &quot;Доступ разрешён. Установка соединения Fastboot…&quot;</span>
+<span class="fc" id="L249">    logNoUsbDeviceFound = &quot;Устройство USB не найдено&quot;</span>
+<span class="fc" id="L250">    logNoFastbootDeviceFound = &quot;Устройство Fastboot не найдено&quot;</span>
+<span class="fc" id="L251">    logUpdateDownloadStarted = &quot;Системная служба загрузки запущена (ID: %1\$d). Следите за ходом загрузки в уведомлениях.&quot;</span>
+<span class="fc" id="L252">    logUpdateDownloadCallFailed = &quot;Не удалось запустить службу загрузки: %1\$s&quot;</span>
+<span class="fc" id="L253">    logUpdateTaskAborted = &quot;Предыдущая загрузка обновления не завершилась. Запись удалена.&quot;</span>
+<span class="fc" id="L254">    logUpdateDownloadIncomplete = &quot;Загрузка обновления не завершена: %1\$s&quot;</span>
+<span class="fc" id="L255">    logUpdateFileMissing = &quot;Пакет обновления отсутствует или пуст: %1\$s&quot;</span>
+<span class="fc" id="L256">    logUpdateNoHash = &quot;Сервер не предоставил SHA-256. Проверка целостности пропущена.&quot;</span>
+<span class="fc" id="L257">    logUpdateHashMismatch = &quot;Хеш пакета обновления не совпадает. Установка заблокирована.&quot;</span>
+<span class="fc" id="L258">    logUpdateVerifySlow = &quot;Проверка заняла %1\$d мс. Срок для фонового запуска мог истечь. Если установщик не откроется, откройте пакет вручную.&quot;</span>
+<span class="fc" id="L259">    logUpdateApkMissing = &quot;Не удалось запустить установщик. APK не найден: %1\$s&quot;</span>
+<span class="fc" id="L260">    logUpdateInstallProviderFailed = &quot;Ошибка установки через FileProvider: %1\$s. Повтор через file://&quot;</span>
+<span class="fc" id="L261">    logUpdateInstallFailed = &quot;Не удалось установить автоматически. Откройте папку и установите пакет вручную.&quot;</span>
+<span class="fc" id="L262">    logCtrlStartServer = &quot;Трансляция: запуск scrcpy-server…&quot;</span>
+<span class="fc" id="L263">    logCtrlServerLog = &quot;scrcpy-server: %1\$s&quot;</span>
+<span class="fc" id="L264">    logCtrlConnectVideo = &quot;Трансляция: подключение видеоканала %1\$s…&quot;</span>
+<span class="fc" id="L265">    logCtrlConnectAudio = &quot;Трансляция: подключение аудиоканала…&quot;</span>
+<span class="fc" id="L266">    logCtrlAudioDegraded = &quot;Трансляция: аудиоканал недоступен, продолжаем без звука&quot;</span>
+<span class="fc" id="L267">    logCtrlConnectControl = &quot;Трансляция: подключение канала управления…&quot;</span>
+<span class="fc" id="L268">    logCtrlSessionEnded = &quot;Сеанс управления завершён (%1\$s)&quot;</span>
+<span class="fc" id="L269">    logCtrlPushServer = &quot;Передача scrcpy-server (%1\$d Б)…&quot;</span>
+<span class="fc" id="L270">    logMcpLanNoAuth = &quot;[MCP] Внимание: доступ по сети открыт без проверки токена. Устройства в той же сети могут обращаться к серверу напрямую.&quot;</span>
+<span class="fc" id="L271">    logMcpStarted = &quot;[MCP] Сервер запущен (%1\$s)&quot;</span>
+<span class="fc" id="L272">    logMcpStartFailed = &quot;[MCP] Не удалось запустить сервер. Возможно, порт %1\$d занят (%2\$s)&quot;</span>
+<span class="fc" id="L273">    logMcpStopped = &quot;[MCP] Сервер остановлен&quot;</span>
+<span class="fc" id="L274">    logMcpCmdBlocked = &quot;[MCP] Опасная команда заблокирована: %1\$s&quot;</span>
+<span class="fc" id="L275">    logMcpCmdExec = &quot;[MCP] Выполнение команды: %1\$s&quot;</span>
+<span class="fc" id="L276">    logMcpLanAuthOn = &quot;[MCP] Вместе с доступом по сети включена проверка токена&quot;</span>
+<span class="fc" id="L277">    logMcpLanNoAuthChosen = &quot;[MCP] Пользователь разрешил доступ по сети без проверки токена&quot;</span>
+<span class="fc" id="L278">    logPairCodeInvalid = &quot;Неверный код сопряжения из уведомления (нужно 6 цифр): %1\$s&quot;</span>
+<span class="fc" id="L279">    logPairPortNotCaptured = &quot;Порт сопряжения ещё не найден. Сначала выберите «Подключить устройство с помощью кода» в настройках системы.&quot;</span>
+<span class="fc" id="L280">    logPairCodeSubmitted = &quot;Код сопряжения отправлен из уведомления: узел=%1\$s порт=%2\$d код=%3\$s&quot;</span>
+<span class="fc" id="L281">    logPairServiceStopped = &quot;Служба беспроводного сопряжения остановлена&quot;</span>
+<span class="fc" id="L282">    logBackupExportFailed = &quot;Не удалось экспортировать резервную копию: %1\$s&quot;</span>
+<span class="fc" id="L283">    logKeyExported = &quot;Ключ ADB экспортирован ✓&quot;</span>
+<span class="fc" id="L284">    logOpenLinkFailed = &quot;Не удалось открыть ссылку: %1\$s&quot;</span>
+<span class="fc" id="L285">    logCopiedLine = &quot;Строка журнала скопирована ✓&quot;</span>
+<span class="fc" id="L286">    toastBackupExportFailed = &quot;Не удалось экспортировать резервную копию: %1\$s&quot;</span>
+<span class="fc" id="L287">    toastBackupParseFailed = &quot;Не удалось прочитать резервную копию: %1\$s&quot;</span>
+<span class="fc" id="L288">    toastKeyFileNotFound = &quot;Подходящий файл ключа ADB не найден&quot;</span>
+<span class="fc" id="L289">    toastKeyExported = &quot;Ключ ADB экспортирован&quot;</span>
+<span class="fc" id="L290">    toastKeyExportFailed = &quot;Не удалось экспортировать ключ ADB: %1\$s&quot;</span>
+<span class="fc" id="L291">    toastKeyParseFailed = &quot;Не удалось разобрать ключ: %1\$s&quot;</span>
+<span class="fc" id="L292">    toastClearFailed = &quot;Не удалось очистить: %1\$s&quot;</span>
+<span class="fc" id="L293">    toastImportConfigFailed = &quot;Не удалось импортировать настройки: %1\$s&quot;</span>
+<span class="fc" id="L294">    notifPairCodeInvalid = &quot;Код сопряжения должен содержать 6 цифр&quot;</span>
+<span class="fc" id="L295">    notifPairPortNotFound = &quot;Порт сопряжения не найден. Нажмите, чтобы ввести код.&quot;</span>
+<span class="fc" id="L296">    notifPairingInProgress = &quot;Беспроводное сопряжение (%1\$s)…&quot;</span>
+<span class="fc" id="L297">    installNotConnected = &quot;Устройство не подключено&quot;</span>
+<span class="fc" id="L298">    installApkSizeUnreadable = &quot;Не удалось определить размер APK&quot;</span>
+<span class="fc" id="L299">    installApkStreamUnavailable = &quot;Не удалось открыть APK для чтения&quot;</span>
+<span class="fc" id="L300">    installReadError = &quot;Ошибка чтения: %1\$s&quot;</span>
+<span class="fc" id="L301">    installSessionCreateFailed = &quot;Не удалось создать сеанс установки: %1\$s&quot;</span>
+<span class="fc" id="L302">    installWriteChannelFailed = &quot;Не удалось открыть канал записи&quot;</span>
+<span class="fc" id="L303">    installRemoteClosedEarly = &quot;Устройство преждевременно закрыло канал записи&quot;</span>
+<span class="fc" id="L304">    installStreamError = &quot;Ошибка потоковой установки: %1\$s&quot;</span>
+<span class="fc" id="L305">    installLocalApkMissing = &quot;Локальный файл APK не найден&quot;</span>
+<span class="fc" id="L306">    installSuccessTag = &quot;Success [установлено]&quot;</span>
+<span class="fc" id="L307">    exportNotConnected = &quot;Устройство не подключено&quot;</span>
+<span class="fc" id="L308">    exportDirNotConfigured = &quot;Не выбрана папка для экспорта APK&quot;</span>
+<span class="fc" id="L309">    exportApkPathNotFound = &quot;Путь к APK этого приложения не найден&quot;</span>
+<span class="fc" id="L310">    exportDirNotAccessible = &quot;Выбранная папка для экспорта недоступна&quot;</span>
+<span class="fc" id="L311">    exportCreateFileFailed = &quot;Не удалось создать файл в папке назначения&quot;</span>
+<span class="fc" id="L312">    exportOpenStreamFailed = &quot;Не удалось открыть поток для записи&quot;</span>
+<span class="fc" id="L313">    exportCompleted = &quot;Экспорт завершён&quot;</span>
+<span class="fc" id="L314">    exportTransferFailed = &quot;Не удалось получить APK с подключённого устройства&quot;</span>
+<span class="fc" id="L315">    exportApkError = &quot;Ошибка экспорта APK: %1\$s&quot;</span>
+<span class="fc" id="L316">    exportRestoreError = &quot;Ошибка восстановления: %1\$s&quot;</span>
+<span class="fc" id="L317">    fbNoEndpoint = &quot;Конечная точка Fastboot не найдена. Дескриптор устройства несовместим.&quot;</span>
+<span class="fc" id="L318">    fbOpenFailed = &quot;Не удалось открыть устройство USB. Возможно, оно занято системой или другим приложением.&quot;</span>
+<span class="fc" id="L319">    fbClaimFailed = &quot;Не удалось занять интерфейс Fastboot&quot;</span>
+<span class="fc" id="L320">    fbNoBulkEndpoint = &quot;Не найдена конечная точка массовой передачи Fastboot&quot;</span>
+<span class="fc" id="L321">    fbConnectError = &quot;Ошибка подключения по Fastboot: %1\$s&quot;</span>
+<span class="fc" id="L322">    fbUploadPreparing = &quot;Подготовка загрузки образа в память (%1\$s, %2\$d МБ)…&quot;</span>
+<span class="fc" id="L323">    fbUploadDone = &quot;Образ загружен. Запись в физический раздел [%1\$s]…&quot;</span>
+<span class="fc" id="L324">    fbNotConnected = &quot;Устройство Fastboot не подключено&quot;</span>
+<span class="fc" id="L325">    fbDisconnected = &quot;Связь с устройством Fastboot потеряна&quot;</span>
+<span class="fc" id="L326">    fbOutEndpointUnavailable = &quot;Конечная точка вывода недоступна&quot;</span>
+<span class="fc" id="L327">    fbInEndpointUnavailable = &quot;Конечная точка ввода недоступна&quot;</span>
+<span class="fc" id="L328">    fbCommandTooLong = &quot;Длина команды превышает лимит протокола в 4096 байт (%1\$d)&quot;</span>
+<span class="fc" id="L329">    fbSendCommandFailed = &quot;Не удалось отправить команду (код %1\$d)&quot;</span>
+<span class="fc" id="L330">    fbImageSizeUnreadable = &quot;Не удалось определить размер образа&quot;</span>
+<span class="fc" id="L331">    fbImageStreamUnavailable = &quot;Не удалось открыть образ для чтения&quot;</span>
+<span class="fc" id="L332">    fbReadError = &quot;Ошибка чтения: %1\$s&quot;</span>
+<span class="fc" id="L333">    fbImageTooLarge = &quot;Размер образа (%1\$d МБ) превышает ограничение max-download-size (%2\$d МБ). Используйте разреженный образ или запись по частям.&quot;</span>
+<span class="fc" id="L334">    fbDownloadCmdFailed = &quot;Не удалось отправить команду download (код %1\$d)&quot;</span>
+<span class="fc" id="L335">    fbNoResponse = &quot;Устройство не ответило на команду download&quot;</span>
+<span class="fc" id="L336">    fbDownloadRejected = &quot;Устройство отклонило данные для загрузки: %1\$s&quot;</span>
+<span class="fc" id="L337">    fbSendInterrupted = &quot;Передача образа прервана (код %1\$d, отправлено %2\$d/%3\$d)&quot;</span>
+<span class="fc" id="L338">    fbReadIncomplete = &quot;Образ прочитан не полностью (%1\$d из %2\$d байт). Прошивка прервана.&quot;</span>
+<span class="fc" id="L339">    fbVerifyFailed = &quot;Ошибка проверки переданного образа: %1\$s&quot;</span>
+<span class="fc" id="L340">    fbDeviceUnconfirmed = &quot;устройство не подтвердило операцию&quot;</span>
+<span class="fc" id="L341">    fbFlashError = &quot;Ошибка прошивки: %1\$s&quot;</span>
+<span class="fc" id="L342">    fbResultOkay = &quot;OKAY [готово]&quot;</span>
+<span class="fc" id="L343">    fbResultFail = &quot;FAIL [ошибка]: %1\$s&quot;</span>
+<span class="fc" id="L344">    fbResultDataReady = &quot;DATA %1\$s (готово к передаче данных)&quot;</span>
+<span class="fc" id="L345">    fbResultTimeout = &quot;[Тайм-аут] Устройство не дало окончательного ответа за %1\$d мс&quot;</span>
+<span class="fc" id="L346">    termNotConnected = &quot;[Нет связи] Устройство не подключено или не авторизовано&quot;</span>
+<span class="fc" id="L347">    termFastbootNotReady = &quot;[Ошибка] Fastboot не готов&quot;</span>
+<span class="fc" id="L348">    termExecError = &quot;[Ошибка] Не удалось выполнить команду: %1\$s&quot;</span>
+<span class="fc" id="L349">    installPushProgress = &quot;Отправка APK на устройство…&quot;</span>
+<span class="fc" id="L350">    installPushFailed = &quot;Не удалось отправить APK&quot;</span>
+<span class="fc" id="L351">    installCommitProgress = &quot;Установка на устройстве. Дождитесь завершения…&quot;</span>
+<span class="fc" id="L352">    installResultOk = &quot;Приложение установлено&quot;</span>
+<span class="fc" id="L353">    installResultFail = &quot;Не удалось установить приложение&quot;</span>
+<span class="fc" id="L354">    installResultError = &quot;Ошибка установки: %1\$s&quot;</span>
+<span class="fc" id="L355">    updateRateLimited = &quot;Исчерпан лимит запросов к GitHub API (HTTP %1\$d)&quot;</span>
+<span class="fc" id="L356">    updateRequestFailed = &quot;Ошибка запроса (HTTP %1\$d)&quot;</span>
+<span class="fc" id="L357">    updateNetworkError = &quot;Ошибка сетевого подключения&quot;</span>
+<span class="fc" id="L358">    updateChangelogFallback = &quot;Исправления и улучшения&quot;</span>
+<span class="fc" id="L359">    logFileWriteFailed = &quot;Не удалось записать журнал в файл: %1\$s&quot;</span>
+<span class="fc" id="L360">    appNoMatchingApp = &quot;Подходящих приложений нет&quot;</span>
+<span class="fc" id="L361">    appNoLocalApps = &quot;Локальные приложения не найдены&quot;</span>
+<span class="fc" id="L362">    appSwitchMode = &quot;Сменить режим&quot;</span>
+<span class="fc" id="L363">    labelYes = &quot;Да&quot;</span>
+<span class="fc" id="L364">    installTargetLabel = &quot;Установить: %1\$s&quot;</span>
+<span class="fc" id="L365">    fileSizeLabel = &quot;Размер: %1\$s (%2\$s байт)&quot;</span>
+<span class="fc" id="L366">    colorRedLabel = &quot;Красный (R): %1\$d&quot;</span>
+<span class="fc" id="L367">    colorGreenLabel = &quot;Зелёный (G): %1\$d&quot;</span>
+<span class="fc" id="L368">    colorBlueLabel = &quot;Синий (B): %1\$d&quot;</span>
+<span class="fc" id="L369">    statusCheckError = &quot;Не удалось проверить&quot;</span>
+<span class="fc" id="L370">    ruleTypeExact = &quot;Точно&quot;</span>
+<span class="fc" id="L371">    ruleTypeVerb = &quot;По имени&quot;</span>
+<span class="fc" id="L372">    pairServiceTitle = &quot;Служба беспроводного сопряжения&quot;</span>
+<span class="fc" id="L373">    pairServiceDesc = &quot;Быстрый ввод кода сопряжения из уведомления (Android 11 и новее)&quot;</span>
+<span class="fc" id="L374">    pairEkmExportFailed = &quot;Ошибка экспорта EKM: для сопряжения нужен ключ привязки канала TLS 1.3&quot;</span>
+<span class="fc" id="L375">    pairUnexpectedMessage = &quot;Вместо сообщения SPAKE2 получен неожиданный тип: %1\$d&quot;</span>
+<span class="fc" id="L376">    pairCodeOrSpakeFailed = &quot;Неверный код сопряжения или ошибка согласования SPAKE2&quot;</span>
+<span class="fc" id="L377">    pairUnsupportedVersion = &quot;Неподдерживаемая версия пакета сопряжения: %1\$d&quot;</span>
+<span class="fc" id="L378">    pairInvalidLength = &quot;Неожиданная длина пакета: %1\$d&quot;</span>
+<span class="fc" id="L379">    ctrlStartServerFailed = &quot;start_server_failed (нет авторизации или соединение закрыто)&quot;</span>
+<span class="fc" id="L380">    ctrlOpenVideoFailed = &quot;open_video_failed (ADB отключён)&quot;</span>
+<span class="fc" id="L381">    ctrlAdbDisconnected = &quot;Связь по ADB прервана&quot;</span>
+<span class="fc" id="L382">    ctrlSocketNotReady = &quot;Абстрактный сокет не готов или отклонил подключение&quot;</span>
+<span class="fc" id="L383">    ctrlConnectedSummary = &quot;Сеанс управления: %1\$dp / %2\$s / %3\$s / %4\$s&quot;</span>
+<span class="fc" id="L384">    ctrlModeControllable = &quot;с управлением&quot;</span>
+<span class="fc" id="L385">    ctrlModeReadOnly = &quot;только просмотр&quot;</span>
+<span class="fc" id="L386">    ctrlAudioOn = &quot;звук включён&quot;</span>
+<span class="fc" id="L387">    ctrlAudioDegraded = &quot;сбой звука&quot;</span>
+<span class="fc" id="L388">    ctrlAudioOff = &quot;без звука&quot;</span>
+<span class="fc" id="L389">    cmdExecuting = &quot;Выполнение команды…&quot;</span>
+<span class="fc" id="L390">    mcpExecError = &quot;[Ошибка выполнения] %1\$s&quot;</span>
+<span class="fc" id="L391">    valueUnknown = &quot;Неизвестно&quot;</span>
+<span class="fc" id="L392">    pushSelectedFile = &quot;Выбрано: %1\$s&quot;</span>
+<span class="fc" id="L393">    starting = &quot;Запуск&quot;</span>
+<span class="fc" id="L394">    deviceInfoTitle = &quot;Сведения об устройстве&quot;</span>
+
+<span class="fc" id="L396">    cmdAddTitle = &quot;Новая команда&quot;</span>
+<span class="fc" id="L397">    cmdEditTitle = &quot;Изменить команду&quot;</span>
+<span class="fc" id="L398">    cmdNameLabel = &quot;Название команды&quot;</span>
+<span class="fc" id="L399">    cmdContentLabel = &quot;Команда оболочки&quot;</span>
+<span class="fc" id="L400">    cmdAddBtn = &quot;Добавить команду&quot;</span>
+<span class="fc" id="L401">    cmdSaveBtn = &quot;Сохранить изменения&quot;</span>
+<span class="fc" id="L402">    cmdDeleteSingle = &quot;Удалить&quot;</span>
+<span class="fc" id="L403">    cmdDeleteBatch = &quot;Удалить&quot;</span>
+<span class="fc" id="L404">    cmdManage = &quot;Управление&quot;</span>
+<span class="fc" id="L405">    cmdDone = &quot;Готово&quot;</span>
+<span class="fc" id="L406">    cmdSelectAll = &quot;Выбрать всё&quot;</span>
+<span class="fc" id="L407">    cmdDeselectAll = &quot;Снять выделение&quot;</span>
+<span class="fc" id="L408">    cmdRestoreDefault = &quot;Восстановить стандартные команды&quot;</span>
+<span class="fc" id="L409">    cmdRestoreDefaultConfirm = &quot;Вернуть исходный набор команд?&quot;</span>
+<span class="fc" id="L410">    cmdNoCommands = &quot;Здесь пока нет команд. Нажмите ⋮ → «Новая команда».&quot;</span>
+<span class="fc" id="L411">    cmdNoMatches = &quot;Подходящих команд нет&quot;</span>
+<span class="fc" id="L412">    confirm = &quot;Подтвердить&quot;</span>
+<span class="fc" id="L413">    cancel = &quot;Отмена&quot;</span>
+<span class="fc" id="L414">    delete = &quot;Удалить&quot;</span>
+<span class="fc" id="L415">    close = &quot;Закрыть&quot;</span>
+<span class="fc" id="L416">    save = &quot;Сохранить&quot;</span>
+<span class="fc" id="L417">    edit = &quot;Изменить&quot;</span>
+<span class="fc" id="L418">    copy = &quot;Копировать&quot;</span>
+<span class="fc" id="L419">    rename = &quot;Переименовать&quot;</span>
+<span class="fc" id="L420">    refresh = &quot;Обновить&quot;</span>
+<span class="fc" id="L421">    search = &quot;Поиск&quot;</span>
+<span class="fc" id="L422">    details = &quot;Подробнее&quot;</span>
+<span class="fc" id="L423">    share = &quot;Поделиться&quot;</span>
+<span class="fc" id="L424">    retry = &quot;Повторить&quot;</span>
+<span class="fc" id="L425">    reset = &quot;Сбросить&quot;</span>
+<span class="fc" id="L426">    selectAll = &quot;Выбрать всё&quot;</span>
+<span class="fc" id="L427">    deselectAll = &quot;Снять выделение&quot;</span>
+<span class="fc" id="L428">    add = &quot;Добавить&quot;</span>
+<span class="fc" id="L429">    catAll = &quot;Все&quot;</span>
+<span class="fc" id="L430">    catFramework = &quot;Фреймворки&quot;</span>
+<span class="fc" id="L431">    catSystem = &quot;Система&quot;</span>
+<span class="fc" id="L432">    catPower = &quot;Питание&quot;</span>
+<span class="fc" id="L433">    catFastboot = &quot;Fastboot&quot;</span>
+<span class="fc" id="L434">    catCustom = &quot;Свои&quot;</span>
+<span class="fc" id="L435">    searchPlaceholder = &quot;Поиск команд…&quot;</span>
+<span class="fc" id="L436">    cmdAddCategory = &quot;Новая категория&quot;</span>
+<span class="fc" id="L437">    cmdMoveToCategory = &quot;Переместить&quot;</span>
+<span class="fc" id="L438">    cmdDeleteSingleConfirm = &quot;Удалить команду?&quot;</span>
+<span class="fc" id="L439">    cmdDeleteBatchConfirm = &quot;Удалить выбранные команды (%d)?&quot;</span>
+<span class="fc" id="L440">    cmdCategoryNameLabel = &quot;Название категории&quot;</span>
+<span class="fc" id="L441">    pushTitle = &quot;Отправить файл на устройство&quot;</span>
+<span class="fc" id="L442">    pushTargetDirLabel = &quot;Папка назначения&quot;</span>
+<span class="fc" id="L443">    pushChooseFileBtn = &quot;Выбрать локальный файл&quot;</span>
+<span class="fc" id="L444">    pushStartBtn = &quot;Начать передачу&quot;</span>
+<span class="fc" id="L445">    installTitle = &quot;Потоковая установка APK&quot;</span>
+<span class="fc" id="L446">    installChooseApkBtn = &quot;Выбрать APK&quot;</span>
+<span class="fc" id="L447">    installStartBtn = &quot;Установить&quot;</span>
+<span class="fc" id="L448">    flashTitle = &quot;Прошивка раздела&quot;</span>
+<span class="fc" id="L449">    flashPartitionLabel = &quot;Раздел для записи&quot;</span>
+<span class="fc" id="L450">    flashChooseImgBtn = &quot;Выбрать файл .img&quot;</span>
+<span class="fc" id="L451">    flashStartBtn = &quot;Прошить&quot;</span>
+<span class="fc" id="L452">    installModeLabel = &quot;Режим установки&quot;</span>
+<span class="fc" id="L453">    installModeNormal = &quot;Обычный (быстрый поток)&quot;</span>
+<span class="fc" id="L454">    installModeCompatible = &quot;Совместимый (контроль потока)&quot;</span>
+<span class="fc" id="L455">    terminalTitle = &quot;Интерактивная консоль&quot;</span>
+<span class="fc" id="L456">    terminalHint = &quot;Оболочка устройства подключена. Доступны Ctrl, Tab и другие клавиши.&quot;</span>
+<span class="fc" id="L457">    terminalClear = &quot;Очистить&quot;</span>
+<span class="fc" id="L458">    terminalCopy = &quot;Копировать вывод&quot;</span>
+<span class="fc" id="L459">    terminalSend = &quot;Отправить&quot;</span>
+<span class="fc" id="L460">    terminalPlaceholder = &quot;Введите команду оболочки…&quot;</span>
+<span class="fc" id="L461">    terminalNotConnected = &quot;Сначала подключите устройство на вкладке «Главная».&quot;</span>
+<span class="fc" id="L462">    terminalSwitchTitle = &quot;Сменить режим&quot;</span>
+<span class="fc" id="L463">    terminalMoreOptions = &quot;Другие действия&quot;</span>
+<span class="fc" id="L464">    terminalModeShell = &quot;Терминал&quot;</span>
+<span class="fc" id="L465">    terminalModeAdb = &quot;Журналы&quot;</span>
+
+<span class="fc" id="L467">    terminalModeControl = &quot;Управление экраном&quot;</span>
+<span class="fc" id="L468">    terminalModeShellDesc = &quot;Интерактивная оболочка подключённого устройства&quot;</span>
+<span class="fc" id="L469">    terminalModeAdbDesc = &quot;Просмотр и фильтрация журналов в реальном времени&quot;</span>
+<span class="fc" id="L470">    terminalModeControlDesc = &quot;Трансляция экрана и управление касаниями&quot;</span>
+<span class="fc" id="L471">    terminalModeAppManager = &quot;Приложения&quot;</span>
+<span class="fc" id="L472">    terminalModeAppManagerDesc = &quot;Установка, управление приложениями и извлечение APK&quot;</span>
+<span class="fc" id="L473">    terminalModeFileManager = &quot;Файлы&quot;</span>
+<span class="fc" id="L474">    terminalModeFileManagerDesc = &quot;Просмотр, передача и управление файлами устройства&quot;</span>
+<span class="fc" id="L475">    terminalKeyEnter = &quot;Ввод&quot;</span>
+<span class="fc" id="L476">    appActionForceStopTitle = &quot;Остановить&quot;</span>
+<span class="fc" id="L477">    appActionUninstallTitle = &quot;Удалить&quot;</span>
+<span class="fc" id="L478">    appActionTrimCacheTitle = &quot;Очистить кеш на всём устройстве&quot;</span>
+<span class="fc" id="L479">    appActionForceStopMsg = &quot;Принудительно остановить приложение? Фоновые задачи будут прерваны.&quot;</span>
+<span class="fc" id="L480">    appActionUninstallMsg = &quot;Удалить приложение? Все его данные будут безвозвратно удалены.&quot;</span>
+<span class="fc" id="L481">    appActionUninstallSystemMsg = &quot;Удалить системное приложение для пользователя 0? Данные сохранятся. Приложение можно восстановить из списка удалённых.&quot;</span>
+<span class="fc" id="L482">    appActionDisableMsg = &quot;Отключить приложение? Связанные с ним функции системы и другие приложения могут перестать работать.&quot;</span>
+<span class="fc" id="L483">    appActionEnableMsg = &quot;Приложение снова сможет запускаться.&quot;</span>
+<span class="fc" id="L484">    appActionTrimCacheMsg = &quot;Очистка кеша затронет все приложения на устройстве.&quot;</span>
+<span class="fc" id="L485">    fileDevicePath = &quot;Путь на устройстве&quot;</span>
+<span class="fc" id="L486">    fileGo = &quot;Перейти&quot;</span>
+<span class="fc" id="L487">    fileParentDir = &quot;Вверх&quot;</span>
+<span class="fc" id="L488">    fileItemCount = &quot;Элементов: %d&quot;</span>
+<span class="fc" id="L489">    fileStorage = &quot;Хранилище&quot;</span>
+<span class="fc" id="L490">    fileSearchHint = &quot;Поиск в текущей папке&quot;</span>
+<span class="fc" id="L491">    fileMovePrefix = &quot;Переместить: &quot;</span>
+<span class="fc" id="L492">    fileCopyPrefix = &quot;Копировать: &quot;</span>
+<span class="fc" id="L493">    filePasteHere = &quot;Вставить сюда&quot;</span>
+<span class="fc" id="L494">    fileEmpty = &quot;Папка пуста или совпадений нет&quot;</span>
+<span class="fc" id="L495">    fileFolder = &quot;Папка&quot;</span>
+<span class="fc" id="L496">    fileActionInstall = &quot;Установить APK&quot;</span>
+<span class="fc" id="L497">    fileInstallRiskTitle = &quot;Приложение из неизвестного источника&quot;</span>
+<span class="fc" id="L498">    fileInstallRiskMsg = &quot;Приложение из неизвестного источника может содержать вредоносный код или нарушить работу системы.\n\nПосле подтверждения на подключённом устройстве начнётся установка. Если установщик или служба безопасности запросит подтверждение, ответьте на экране этого устройства.&quot;</span>
+<span class="fc" id="L499">    fileInstallConfirmBtn = &quot;Продолжить установку&quot;</span>
+<span class="fc" id="L500">    fileInstallLaunched = &quot;Установка началась. Подтвердите её на подключённом устройстве.&quot;</span>
+<span class="fc" id="L501">    fileActionRunScript = &quot;Запустить скрипт&quot;</span>
+<span class="fc" id="L502">    fileRunScriptRiskTitle = &quot;Риски запуска скрипта&quot;</span>
+<span class="fc" id="L503">    fileRunScriptRiskMsg = &quot;Скрипт с правами ADB может изменить свойства системы и файлы.\n\nПосле подтверждения системная оболочка выполнит скрипт и покажет результат.&quot;</span>
+<span class="fc" id="L504">    fileRunScriptConfirmBtn = &quot;Запустить скрипт&quot;</span>
+<span class="fc" id="L505">    fileScriptResultTitle = &quot;Результат выполнения скрипта&quot;</span>
+<span class="fc" id="L506">    fileTextPreviewTitle = &quot;Просмотр текста&quot;</span>
+<span class="fc" id="L507">    fileImagePreviewTitle = &quot;Просмотр изображения&quot;</span>
+<span class="fc" id="L508">    fileCopyContent = &quot;Копировать содержимое&quot;</span>
+<span class="fc" id="L509">    fileContentCopied = &quot;Содержимое скопировано&quot;</span>
+<span class="fc" id="L510">    fileActionDownload = &quot;Скачать&quot;</span>
+<span class="fc" id="L511">    fileActionRename = &quot;Переименовать&quot;</span>
+<span class="fc" id="L512">    fileActionCopy = &quot;Копировать&quot;</span>
+<span class="fc" id="L513">    fileActionMove = &quot;Переместить&quot;</span>
+<span class="fc" id="L514">    fileActionProperties = &quot;Свойства&quot;</span>
+<span class="fc" id="L515">    fileActionDelete = &quot;Удалить&quot;</span>
+<span class="fc" id="L516">    fileNewFolder = &quot;Новая папка&quot;</span>
+<span class="fc" id="L517">    fileUpload = &quot;Отправить файл&quot;</span>
+<span class="fc" id="L518">    fileNameLabel = &quot;Имя&quot;</span>
+<span class="fc" id="L519">    fileInvalidName = &quot;Недопустимое имя. Нельзя использовать «.» и «..» или включать в имя символы / и NUL.&quot;</span>
+<span class="fc" id="L520">    fileDeleteConfirmTitle = &quot;Удалить безвозвратно?&quot;</span>
+<span class="fc" id="L521">    fileDeleteDirMsg = &quot;Папка и всё её содержимое будут удалены. Отменить это действие нельзя.&quot;</span>
+<span class="fc" id="L522">    fileDeleteFileMsg = &quot;Файл будет удалён. Отменить это действие нельзя.&quot;</span>
+<span class="fc" id="L523">    filePasteConfirmTitle = &quot;Подтвердить вставку&quot;</span>
+<span class="fc" id="L524">    filePasteConfirmMsg = &quot;Существующие файлы не будут заменены. Передача больших папок может занять время.&quot;</span>
+<span class="fc" id="L525">    fileTransferKeepConnected = &quot;Идёт передача. Не разрывайте соединение. Существующие файлы не будут заменены.&quot;</span>
+<span class="fc" id="L526">    fileDownloadedSuccess = &quot;Скачано: %s&quot;</span>
+<span class="fc" id="L527">    fileUploadSuccess = &quot;Файл отправлен&quot;</span>
+<span class="fc" id="L528">    fileOpCompleted = &quot;Операция завершена&quot;</span>
+<span class="fc" id="L529">    fileOpFailed = &quot;Не удалось выполнить операцию&quot;</span>
+<span class="fc" id="L530">    fileWaitingOp = &quot;Дождитесь завершения текущей операции&quot;</span>
+<span class="fc" id="L531">    fileDeviceUnavailable = &quot;Устройство недоступно. Повторите попытку.&quot;</span>
+<span class="fc" id="L532">    fileConnectDeviceHint = &quot;Подключите устройство по ADB. В режиме Fastboot просмотр файлов недоступен.&quot;</span>
+<span class="fc" id="L533">    fileRefresh = &quot;Обновить&quot;</span>
+<span class="fc" id="L534">    fileMore = &quot;Действия&quot;</span>
+<span class="fc" id="L535">    fileAdd = &quot;Добавить&quot;</span>
+<span class="fc" id="L536">    fileSaving = &quot;Сохранение&quot;</span>
+<span class="fc" id="L537">    appFilterAll = &quot;Все приложения&quot;</span>
+<span class="fc" id="L538">    appFilterUninstalled = &quot;Удалённые системные&quot;</span>
+<span class="fc" id="L539">    appFilterRunning = &quot;Запущенные&quot;</span>
+<span class="fc" id="L540">    appFilterDisabled = &quot;Отключённые&quot;</span>
+<span class="fc" id="L541">    appFilterUser = &quot;Пользовательские&quot;</span>
+<span class="fc" id="L542">    appFilterSystem = &quot;Системные&quot;</span>
+<span class="fc" id="L543">    appRamUsed = &quot;Занято: %s&quot;</span>
+<span class="fc" id="L544">    appRamTotal = &quot;Всего: %s&quot;</span>
+<span class="fc" id="L545">    appSearchHint = &quot;Название или пакет&quot;</span>
+<span class="fc" id="L546">    appEmptyList = &quot;Подходящих приложений нет&quot;</span>
+<span class="fc" id="L547">    appActionLaunch = &quot;Запустить&quot;</span>
+<span class="fc" id="L548">    appActionStop = &quot;Остановить&quot;</span>
+<span class="fc" id="L549">    appActionDisable = &quot;Отключить&quot;</span>
+<span class="fc" id="L550">    appActionEnable = &quot;Включить&quot;</span>
+<span class="fc" id="L551">    appActionUninstall = &quot;Удалить&quot;</span>
+<span class="fc" id="L552">    appActionClearCache = &quot;Очистить кеш&quot;</span>
+<span class="fc" id="L553">    appActionClearData = &quot;Удалить данные&quot;</span>
+<span class="fc" id="L554">    appActionClearDataConfirmTitle = &quot;Удалить данные приложения?&quot;</span>
+<span class="fc" id="L555">    appActionClearDataConfirmMsg = &quot;Все файлы, базы данных, настройки и учётные записи приложения будут безвозвратно удалены.&quot;</span>
+<span class="fc" id="L556">    appActionDownload = &quot;Извлечь APK&quot;</span>
+<span class="fc" id="L557">    appActionRestore = &quot;Восстановить&quot;</span>
+<span class="fc" id="L558">    appActionInfo = &quot;О приложении&quot;</span>
+<span class="fc" id="L559">    appDownloadDirGuideTitle = &quot;Папка для экспорта APK&quot;</span>
+<span class="fc" id="L560">    appDownloadDirGuideMsg = &quot;Выберите на этом устройстве папку для извлечённых APK в системном окне выбора файлов (SAF).&quot;</span>
+<span class="fc" id="L561">    appDownloadDirSelectBtn = &quot;Выбрать папку&quot;</span>
+<span class="fc" id="L562">    appDownloadDirReselectHint = &quot;Нажмите, чтобы изменить папку экспорта&quot;</span>
+<span class="fc" id="L563">    appDownloadComplete = &quot;APK сохранён: %s&quot;</span>
+<span class="fc" id="L564">    appInstallChooseMethod = &quot;Способ установки&quot;</span>
+<span class="fc" id="L565">    appInstallModeStream = &quot;Потоковая установка ADB&quot;</span>
+<span class="fc" id="L566">    appInstallModeStreamDesc = &quot;ADB передаёт APK прямо в сеанс PackageInstaller без временного файла на устройстве&quot;</span>
+<span class="fc" id="L567">    appInstallModeDefault = &quot;Установка через ADB Push&quot;</span>
+<span class="fc" id="L568">    appInstallModeDefaultDesc = &quot;Перед установкой ADB копирует APK в /data/local/tmp (INSTALL_PUSH)&quot;</span>
+<span class="fc" id="L569">    appInstallAutoDelete = &quot;Удалять временный APK после установки&quot;</span>
+<span class="fc" id="L570">    appInstallPickLocalAppTitle = &quot;Выберите установленное приложение для переноса&quot;</span>
+<span class="fc" id="L571">    appInstallSwitchToFileHint = &quot;Перейти к выбору файла APK?&quot;</span>
+<span class="fc" id="L572">    appProgressInstalling = &quot;Установка приложения…&quot;</span>
+<span class="fc" id="L573">    appProgressDownloading = &quot;Извлечение APK…&quot;</span>
+<span class="fc" id="L574">    appUninstalledRestoreHint = &quot;Это системное приложение удалено для текущего пользователя. Его можно восстановить:&quot;</span>
+<span class="fc" id="L575">    appActionRestoreSuccess = &quot;Системное приложение восстановлено&quot;</span>
+<span class="fc" id="L576">    appActionRestoreFail = &quot;Ошибка восстановления: %s&quot;</span>
+<span class="fc" id="L577">    appActionForceStopped = &quot;Процесс принудительно остановлен&quot;</span>
+<span class="fc" id="L578">    appActionEnabledToast = &quot;Приложение включено&quot;</span>
+<span class="fc" id="L579">    appActionDisabledToast = &quot;Приложение отключено&quot;</span>
+<span class="fc" id="L580">    appActionUninstalledToast = &quot;Приложение удалено&quot;</span>
+<span class="fc" id="L581">    appActionCacheTrimmed = &quot;Команда сокращения кеша отправлена&quot;</span>
+<span class="fc" id="L582">    appActionDataCleared = &quot;Данные приложения удалены&quot;</span>
+<span class="fc" id="L583">    appConfirmClear = &quot;Удалить данные&quot;</span>
+<span class="fc" id="L584">    appStatusDisabled = &quot;Отключено&quot;</span>
+<span class="fc" id="L585">    appStatusUninstalled = &quot;Удалено&quot;</span>
+<span class="fc" id="L586">    appInstallSuccessCleaned = &quot;Приложение установлено. Временные файлы удалены.&quot;</span>
+<span class="fc" id="L587">    appInstallSuccessRetained = &quot;Приложение установлено. APK сохранён в /data/local/tmp.&quot;</span>
+<span class="fc" id="L588">    appInstallFailed = &quot;Ошибка установки: %s&quot;</span>
+<span class="fc" id="L589">    appExtractFailed = &quot;Ошибка извлечения APK: %s&quot;</span>
+<span class="fc" id="L590">    appPermissionDirFailed = &quot;Не удалось получить доступ к папке: %s&quot;</span>
+<span class="fc" id="L591">    terminalAdbPlaceholder = &quot;Logcat: ожидание запуска&quot;</span>
+<span class="fc" id="L592">    terminalAdbHint = &quot;Logcat готов. Нажмите кнопку запуска для начала записи.&quot;</span>
+<span class="fc" id="L593">    terminalAdbReady = &quot;Журналы готовы&quot;</span>
+<span class="fc" id="L594">    logNotReadyHint = &quot;[Подсказка] Нет подключения по ADB и разрешения Shizuku на этом устройстве.&quot;</span>
+<span class="fc" id="L595">    logNotReadyMsg = &quot;Подключите устройство на вкладке «Главная» или запустите Shizuku и запросите доступ в настройках журналов.&quot;</span>
+<span class="fc" id="L596">    logStatusCapturing = &quot;Запись (строк: %d)&quot;</span>
+<span class="fc" id="L597">    logStatusShizukuReady = &quot;Shizuku готов&quot;</span>
+<span class="fc" id="L598">    logStatusAdbReady = &quot;ADB готов&quot;</span>
+<span class="fc" id="L599">    logStatusReady = &quot;Готово&quot;</span>
+<span class="fc" id="L600">    logSettingsCd = &quot;Настройки журналов&quot;</span>
+<span class="fc" id="L601">    logRegexOn = &quot;Регулярные выражения включены&quot;</span>
+<span class="fc" id="L602">    logRegex = &quot;Рег. выражение&quot;</span>
+<span class="fc" id="L603">    logPresetCrash = &quot;Сбои&quot;</span>
+<span class="fc" id="L604">    logPresetError = &quot;Ошибки&quot;</span>
+<span class="fc" id="L605">    logResetFilter = &quot;Сбросить фильтры&quot;</span>
+<span class="fc" id="L606">    logSearchHintRegex = &quot;Рег. выражение (текст, тег, пакет)…&quot;</span>
+<span class="fc" id="L607">    logSearchHint = &quot;Поиск в журнале (пакет, тег, слово)…&quot;</span>
+<span class="fc" id="L608">    logClearSearchCd = &quot;Очистить поиск&quot;</span>
+<span class="fc" id="L609">    logEmptyCapturing = &quot;Ожидание записей журнала…&quot;</span>
+<span class="fc" id="L610">    logEmptyIdle = &quot;Для записи нажмите ▶&quot;</span>
+<span class="fc" id="L611">    logStatsLine = &quot;Получено: %d · Отфильтровано: %d · Вытеснено: %d&quot;</span>
+<span class="fc" id="L612">    logPauseCd = &quot;Приостановить запись&quot;</span>
+<span class="fc" id="L613">    logStartCd = &quot;Начать запись&quot;</span>
+<span class="fc" id="L614">    logSettingsTitle = &quot;Настройки записи журнала&quot;</span>
+<span class="fc" id="L615">    logCloseCd = &quot;Закрыть&quot;</span>
+<span class="fc" id="L616">    logShizukuTitle = &quot;Просмотр журналов через Shizuku&quot;</span>
+<span class="fc" id="L617">    logShizukuDesc = &quot;Чтобы читать журналы системы и приложений без компьютера, запустите службу Shizuku и разрешите доступ.&quot;</span>
+<span class="fc" id="L618">    logConnectedDebugDisconnect = &quot;Отключить устройство&quot;</span>
+<span class="fc" id="L619">    logShizukuAuthorized = &quot;Доступ разрешён&quot;</span>
+<span class="fc" id="L620">    logShizukuConnectAuth = &quot;Запросить доступ&quot;</span>
+<span class="fc" id="L621">    logShizukuConnectNeedService = &quot;Сначала запустите Shizuku&quot;</span>
+
+<span class="fc" id="L623">    logSourceTitle = &quot;Источник журналов&quot;</span>
+<span class="fc" id="L624">    logSourceFullDevice = &quot;Всё устройство&quot;</span>
+<span class="fc" id="L625">    logSourceTargetApps = &quot;Выбранные приложения&quot;</span>
+<span class="fc" id="L626">    logSourceTargetAppsHint = &quot;Для записи журналов выбранных приложений добавьте ниже хотя бы один пакет.&quot;</span>
+<span class="fc" id="L627">    logCaptureParamsTitle = &quot;Параметры записи&quot;</span>
+<span class="fc" id="L628">    logBufferPrefix = &quot;Буфер: &quot;</span>
+<span class="fc" id="L629">    logBufferDefault = &quot;Стандартные + events + radio&quot;</span>
+<span class="fc" id="L630">    logBufferAll = &quot;Все&quot;</span>
+<span class="fc" id="L631">    logBufferMain = &quot;main&quot;</span>
+<span class="fc" id="L632">    logBufferSystem = &quot;system&quot;</span>
+<span class="fc" id="L633">    logBufferCrash = &quot;crash&quot;</span>
+<span class="fc" id="L634">    logBufferEvents = &quot;events&quot;</span>
+<span class="fc" id="L635">    logIncludeHistoryLabel = &quot;Загружать историю при запуске (-T)&quot;</span>
+<span class="fc" id="L636">    logIncludeHistoryHint = &quot;Сначала прочитать буфер, затем показывать новые записи&quot;</span>
+<span class="fc" id="L637">    logHistoryLines = &quot;Строк истории: %d&quot;</span>
+<span class="fc" id="L638">    logMinLevelLabel = &quot;Минимальный уровень для записи&quot;</span>
+<span class="fc" id="L639">    logRingBufferLimit = &quot;Строк в кольцевом буфере экрана: %d&quot;</span>
+<span class="fc" id="L640">    logStatsDetailed = &quot;Статистика: получено %d · отфильтровано %d · вытеснено %d&quot;</span>
+<span class="fc" id="L641">    logStatsNeedRestart = &quot; (изменения буфера и истории вступят в силу после перезапуска записи)&quot;</span>
+<span class="fc" id="L642">    logDisplayFilterTitle = &quot;Фильтры отображения&quot;</span>
+<span class="fc" id="L643">    logLevelMultiSelect = &quot;Уровни для показа (можно выбрать несколько)&quot;</span>
+<span class="fc" id="L644">    logTypeFilterTitle = &quot;Быстрый фильтр по типу&quot;</span>
+<span class="fc" id="L645">    logTypeAll = &quot;Все&quot;</span>
+<span class="fc" id="L646">    logTypeErrors = &quot;Только ошибки&quot;</span>
+<span class="fc" id="L647">    logTypeCrashStack = &quot;Сбои и стек&quot;</span>
+<span class="fc" id="L648">    logTypeAnr = &quot;ANR&quot;</span>
+<span class="fc" id="L649">    logTypeSystem = &quot;Система&quot;</span>
+<span class="fc" id="L650">    logQuickPresets = &quot;Быстрые фильтры&quot;</span>
+<span class="fc" id="L651">    logPresetAll = &quot;Все&quot;</span>
+<span class="fc" id="L652">    logPresetErrorsOnly = &quot;Только ошибки&quot;</span>
+<span class="fc" id="L653">    logPresetCrashStack = &quot;Стек сбоя&quot;</span>
+<span class="fc" id="L654">    logPresetAnr = &quot;ANR&quot;</span>
+<span class="fc" id="L655">    logPresetSystem = &quot;Система&quot;</span>
+<span class="fc" id="L656">    logTagInclude = &quot;Включить теги (через запятую или |)&quot;</span>
+<span class="fc" id="L657">    logTagExclude = &quot;Исключить теги&quot;</span>
+<span class="fc" id="L658">    logKeywordInclude = &quot;Включить ключевые слова&quot;</span>
+<span class="fc" id="L659">    logKeywordExclude = &quot;Исключить ключевые слова&quot;</span>
+<span class="fc" id="L660">    logUseRegexLabel = &quot;Использовать регулярные выражения&quot;</span>
+<span class="fc" id="L661">    logHighlightLabel = &quot;Выделять ошибки и стек&quot;</span>
+<span class="fc" id="L662">    logHighlightHint = &quot;Выделять цветом строки со сбоями, стеком и ANR&quot;</span>
+<span class="fc" id="L663">    logSaveFilterRules = &quot;Сохранить фильтры&quot;</span>
+<span class="fc" id="L664">    logAppFilterTitle = &quot;Фильтр приложений (выберите один список)&quot;</span>
+<span class="fc" id="L665">    logFilterNone = &quot;Без фильтра&quot;</span>
+<span class="fc" id="L666">    logFilterWhitelist = &quot;Включить приложения&quot;</span>
+<span class="fc" id="L667">    logFilterBlacklist = &quot;Исключить приложения&quot;</span>
+<span class="fc" id="L668">    logWhitelistDesc = &quot;Записывать и показывать журналы только этих приложений&quot;</span>
+<span class="fc" id="L669">    logBlacklistDesc = &quot;Исключить журналы этих приложений&quot;</span>
+<span class="fc" id="L670">    logAddWhitelistApp = &quot;Добавить в список включённых&quot;</span>
+<span class="fc" id="L671">    logAddBlacklistApp = &quot;Добавить в список исключённых&quot;</span>
+<span class="fc" id="L672">    logDeleteCd = &quot;Удалить&quot;</span>
+<span class="fc" id="L673">    logDisconnectConfirmTitle = &quot;Отключить устройство?&quot;</span>
+<span class="fc" id="L674">    logDisconnectConfirmMsg = &quot;Сейчас устройство подключено по USB или по сети. Для просмотра локальных журналов через Shizuku нужно разорвать это соединение. Продолжить?&quot;</span>
+<span class="fc" id="L675">    logDisconnectAndSwitch = &quot;Отключить и переключиться&quot;</span>
+<span class="fc" id="L676">    logAddRuleHint = &quot;Введите имя пакета или выберите установленное приложение кнопкой ниже:&quot;</span>
+<span class="fc" id="L677">    logPkgPlaceholder = &quot;Например, com.example.app&quot;</span>
+<span class="fc" id="L678">    logPickApp = &quot;Выбрать приложение&quot;</span>
+<span class="fc" id="L679">    logPickAppTitle = &quot;Приложение на устройстве&quot;</span>
+<span class="fc" id="L680">    logSearchAppHint = &quot;Поиск по названию или пакету…&quot;</span>
+<span class="fc" id="L681">    logNoMatchingApp = &quot;Подходящих приложений нет&quot;</span>
+<span class="fc" id="L682">    logCtrlDDisconnected = &quot;[Отключено] Пользователь завершил сеанс сочетанием Ctrl+D&quot;</span>
+
+<span class="fc" id="L684">    controlTitle = &quot;Управление экраном&quot;</span>
+<span class="fc" id="L685">    controlStatusConnected = &quot;Подключено: %s&quot;</span>
+<span class="fc" id="L686">    controlStatusDisconnected = &quot;Нет подключения. Подключите устройство по ADB на вкладке «Главная».&quot;</span>
+<span class="fc" id="L687">    controlStatusFastboot = &quot;В режиме Fastboot управление экраном недоступно.&quot;</span>
+<span class="fc" id="L688">    controlGoHomeConnect = &quot;Сначала подключите устройство на вкладке «Главная»&quot;</span>
+<span class="fc" id="L689">    controlQualityLabel = &quot;Качество видео&quot;</span>
+<span class="fc" id="L690">    controlQualityHint = &quot;Снизьте качество, если телефон нагревается или Wi-Fi работает нестабильно&quot;</span>
+<span class="fc" id="L691">    controlHalfScreenLabel = &quot;На половине экрана&quot;</span>
+<span class="fc" id="L692">    controlHalfScreenHint = &quot;Если выключить, трансляция займёт весь экран&quot;</span>
+<span class="fc" id="L693">    controlAllowControlLabel = &quot;Разрешить управление&quot;</span>
+<span class="fc" id="L694">    controlAllowControlHint = &quot;Если выключить, касания и нажатия клавиш не передаются&quot;</span>
+<span class="fc" id="L695">    controlConnectBtn = &quot;Подключить&quot;</span>
+<span class="fc" id="L696">    controlConnecting = &quot;Подключение…&quot;</span>
+<span class="fc" id="L697">    controlDisconnectBtn = &quot;Отключить&quot;</span>
+<span class="fc" id="L698">    controlPlaceholderReady = &quot;Выберите качество и нажмите «Подключить»&quot;</span>
+<span class="fc" id="L699">    controlPlaceholderRunning = &quot;Получение видео с устройства…&quot;</span>
+<span class="fc" id="L700">    controlNavBack = &quot;Назад&quot;</span>
+<span class="fc" id="L701">    controlNavHome = &quot;Домой&quot;</span>
+<span class="fc" id="L702">    controlNavRecents = &quot;Недавние&quot;</span>
+<span class="fc" id="L703">    controlSessionStubHint = &quot;Только просмотр: касания и нажатия кнопок навигации не передаются&quot;</span>
+<span class="fc" id="L704">    controlPressAgainToExit = &quot;Нажмите ещё раз для выхода&quot;</span>
+<span class="fc" id="L705">    controlReadonlyBadge = &quot;Только просмотр&quot;</span>
+<span class="fc" id="L706">    controlAudioLabel = &quot;Звук&quot;</span>
+<span class="fc" id="L707">    controlAudioHint = &quot;Принимать звук в формате AAC независимо от разрешения на управление&quot;</span>
+<span class="fc" id="L708">    controlAudioUnsupported = &quot;Звук не поддерживается или не запустился. Видео продолжится без звука.&quot;</span>
+<span class="fc" id="L709">    fastbootExperimentalTitle = &quot;Экспериментальная функция&quot;</span>
+<span class="fc" id="L710">    fastbootExperimentalMessage = &quot;Прошивка разделов через Fastboot — экспериментальная функция. Убедитесь, что образ подходит для выбранного раздела. Если записать неверный образ, устройство может перестать загружаться.&quot;</span>
+<span class="fc" id="L711">    fastbootExperimentalConfirm = &quot;Продолжить&quot;</span>
+<span class="fc" id="L712">    fastbootExperimentalCancel = &quot;Отмена&quot;</span>
+<span class="fc" id="L713">    fastbootExperimentalDontShowAgain = &quot;Больше не показывать&quot;</span>
+<span class="fc" id="L714">    backupSectionTitle = &quot;Резервная копия настроек и команд&quot;</span>
+<span class="fc" id="L715">    backupSectionDesc = &quot;Экспорт и импорт темы, языка и пользовательских команд в формате JSON&quot;</span>
+<span class="fc" id="L716">    exportBackupBtn = &quot;Экспорт копии (JSON)&quot;</span>
+<span class="fc" id="L717">    importBackupBtn = &quot;Импорт копии (JSON)&quot;</span>
+<span class="fc" id="L718">    backupExportSuccess = &quot;Резервная копия экспортирована&quot;</span>
+<span class="fc" id="L719">    backupImportSuccess = &quot;Данные восстановлены из копии&quot;</span>
+<span class="fc" id="L720">    backupFormatError = &quot;Не удалось прочитать файл резервной копии JSON&quot;</span>
+<span class="fc" id="L721">    settingsGeneral = &quot;Общие настройки&quot;</span>
+<span class="fc" id="L722">    settingsMcp = &quot;Настройки MCP&quot;</span>
+<span class="fc" id="L723">    settingsAbout = &quot;О приложении&quot;</span>
+
+<span class="fc" id="L725">    themeColorLabel = &quot;Цвет темы&quot;</span>
+<span class="fc" id="L726">    colorDefaultBlue = &quot;Синий&quot;</span>
+<span class="fc" id="L727">    colorPurple = &quot;Фиолетовый&quot;</span>
+<span class="fc" id="L728">    colorGreen = &quot;Зелёный&quot;</span>
+<span class="fc" id="L729">    colorOrange = &quot;Оранжевый&quot;</span>
+<span class="fc" id="L730">    colorPink = &quot;Розовый&quot;</span>
+<span class="fc" id="L731">    colorRed = &quot;Красный&quot;</span>
+<span class="fc" id="L732">    colorCyan = &quot;Бирюзовый&quot;</span>
+<span class="fc" id="L733">    colorCustom = &quot;Свой&quot;</span>
+<span class="fc" id="L734">    colorCustomDialogTitle = &quot;Свой цвет темы&quot;</span>
+<span class="fc" id="L735">    aboutCurrentVersion = &quot;Текущая версия&quot;</span>
+<span class="fc" id="L736">    aboutRemoteVersion = &quot;Последняя версия&quot;</span>
+<span class="fc" id="L737">    aboutStatusChecking = &quot;Проверка…&quot;</span>
+<span class="fc" id="L738">    aboutStatusNotChecked = &quot;Не проверено&quot;</span>
+<span class="fc" id="L739">    aboutStatusLatest = &quot;Версия актуальна&quot;</span>
+<span class="fc" id="L740">    aboutStatusNewVersion = &quot;Доступна новая версия&quot;</span>
+<span class="fc" id="L741">    aboutGoToRepo = &quot;Репозиторий на GitHub&quot;</span>
+<span class="fc" id="L742">    aboutHelpDocs = &quot;Руководство пользователя&quot;</span>
+<span class="fc" id="L743">    logCleanSectionTitle = &quot;Хранение журналов&quot;</span>
+<span class="fc" id="L744">    logCleanSectionDesc = &quot;Удалите локальные журналы отладки из памяти приложения&quot;</span>
+<span class="fc" id="L745">    logCleanBtn = &quot;Очистить локальные журналы&quot;</span>
+<span class="fc" id="L746">    logCleanSuccess = &quot;Локальные журналы очищены&quot;</span>
+<span class="fc" id="L747">    logCurrentSize = &quot;Размер журналов: %s&quot;</span>
+<span class="fc" id="L748">    checkUpdate = &quot;Проверить обновления&quot;</span>
+<span class="fc" id="L749">    checkingUpdate = &quot;Поиск обновлений…&quot;</span>
+<span class="fc" id="L750">    isLatestVersion = &quot;Установлена последняя версия&quot;</span>
+<span class="fc" id="L751">    updateDialogTitle = &quot;Доступна новая версия&quot;</span>
+<span class="fc" id="L752">    ignoreThisVersion = &quot;Не напоминать об этой версии&quot;</span>
+<span class="fc" id="L753">    updateSkip = &quot;Пропустить&quot;</span>
+<span class="fc" id="L754">    updateConfirm = &quot;Обновить&quot;</span>
+<span class="fc" id="L755">    updateFailed = &quot;Не удалось проверить обновления. Проверьте сеть и лимит запросов.&quot;</span>
+<span class="fc" id="L756">    updateDownloading = &quot;Загрузка идёт в фоне. Следите за ходом в уведомлениях.&quot;</span>
+<span class="fc" id="L757">    updateDownloadTitle = &quot;Загрузка обновления&quot;</span>
+<span class="fc" id="L758">    updateDownloadVerifying = &quot;Проверка целостности пакета…&quot;</span>
+<span class="fc" id="L759">    updateDownloadHide = &quot;Скрыть&quot;</span>
+<span class="fc" id="L760">    updateDownloadHideNoPermission = &quot;Уведомления отключены. Ход загрузки виден только в приложении.&quot;</span>
+<span class="fc" id="L761">    updateVerifyFailedTitle = &quot;Пакет не прошёл проверку&quot;</span>
+<span class="fc" id="L762">    updateVerifyFailedMessage = &quot;Пакет мог быть повреждён или изменён. Установка заблокирована. Скачайте его заново.&quot;</span>
+<span class="fc" id="L763">    updateDownloadFailedTitle = &quot;Ошибка загрузки&quot;</span>
+<span class="fc" id="L764">    updateDownloadFailedMessage = &quot;Не удалось скачать обновление. Проверьте подключение к сети и свободное место, затем повторите попытку.&quot;</span>
+<span class="fc" id="L765">    updateDownloadRetry = &quot;Повторить&quot;</span>
+<span class="fc" id="L766">    updateDownloadClose = &quot;Закрыть&quot;</span>
+<span class="fc" id="L767">    updateDownloadSizeUnknown = &quot;Размер неизвестен&quot;</span>
+<span class="fc" id="L768">    updateCachedFoundTitle = &quot;В кеше найдено обновление&quot;</span>
+<span class="fc" id="L769">    updateCachedFoundMessage = &quot;В кеше есть более новая версия (установлена %s, в кеше %s). Установить её?&quot;</span>
+<span class="fc" id="L770">    updateCachedInstall = &quot;Установить&quot;</span>
+<span class="fc" id="L771">    updateCachedClean = &quot;Очистить&quot;</span>
+<span class="fc" id="L772">    pauseUpdateSectionTitle = &quot;Уведомления об обновлениях&quot;</span>
+<span class="fc" id="L773">    pauseUpdateSectionDesc = &quot;Отключите сообщения об обновлениях при запуске на время или навсегда&quot;</span>
+<span class="fc" id="L774">    pauseUpdateNormal = &quot;Обычно&quot;</span>
+<span class="fc" id="L775">    pauseUpdate7Days = &quot;7 дней&quot;</span>
+<span class="fc" id="L776">    pauseUpdate14Days = &quot;14 дней&quot;</span>
+<span class="fc" id="L777">    pauseUpdatePermanent = &quot;Никогда&quot;</span>
+<span class="fc" id="L778">    pauseUpdateStatus = &quot;Сейчас: %s&quot;</span>
+<span class="fc" id="L779">    pauseUpdateUntilDate = &quot;Приостановлено до %s&quot;</span>
+<span class="fc" id="L780">    pauseUpdatePermanentStatus = &quot;Сообщения отключены бессрочно&quot;</span>
+<span class="fc" id="L781">    pauseUpdateNormalStatus = &quot;Обычно (сообщать о новых версиях)&quot;</span>
+<span class="fc" id="L782">    adbAuthBtn = &quot;Права ADB&quot;</span>
+
+<span class="fc" id="L784">    adbAuthTitle = &quot;Выдача прав через ADB&quot;</span>
+<span class="fc" id="L785">    adbAuthDesc = &quot;Найдите приложения и фреймворки, выберите нужные и выдайте права или запустите службы&quot;</span>
+<span class="fc" id="L786">    adbAuthScanning = &quot;Поиск приложений на устройстве…&quot;</span>
+<span class="fc" id="L787">    adbAuthNoApps = &quot;Нет приложений, которым нужны права ADB&quot;</span>
+<span class="fc" id="L788">    adbAuthGrantBtn = &quot;Выдать права / активировать (%d)&quot;</span>
+<span class="fc" id="L789">    adbAuthSelectAll = &quot;Выбрать всё&quot;</span>
+<span class="fc" id="L790">    adbAuthDeselectAll = &quot;Снять выделение&quot;</span>
+<span class="fc" id="L791">    adbAuthResultTitle = &quot;Результат выдачи прав через ADB&quot;</span>
+<span class="fc" id="L792">    adbAuthSearchHint = &quot;Название или пакет&quot;</span>
+<span class="fc" id="L793">    toolFreezerTitle = &quot;Заморозка кешированных приложений&quot;</span>
+<span class="fc" id="L794">    toolFreezerDesc = &quot;Состояние: %s&quot;</span>
+<span class="fc" id="L795">    toolDpiTitle = &quot;Плотность экрана (DPI)&quot;</span>
+<span class="fc" id="L796">    toolDpiDesc = &quot;Физическая: %s | Текущая: %s&quot;</span>
+<span class="fc" id="L797">    toolDpiDialogTitle = &quot;Изменение плотности экрана&quot;</span>
+<span class="fc" id="L798">    toolDpiPhysicalLabel = &quot;Физическая плотность: %s&quot;</span>
+<span class="fc" id="L799">    toolDpiCurrentLabel = &quot;Текущая плотность: %s&quot;</span>
+<span class="fc" id="L800">    toolDpiInputLabel = &quot;Новое значение DPI&quot;</span>
+<span class="fc" id="L801">    toolDpiInputHint = &quot;Введите число (например, 360, 420, 480)&quot;</span>
+<span class="fc" id="L802">    toolDpiResetBtn = &quot;Восстановить исходную&quot;</span>
+<span class="fc" id="L803">    toolDpiInvalidToast = &quot;Введите целое число от 72 до 1000&quot;</span>
+
+<span class="fc" id="L805">    toolScreenshotTitle = &quot;Снимок экрана&quot;</span>
+<span class="fc" id="L806">    toolScreenshotDesc = &quot;Сделайте снимок, просмотрите и сохраните его&quot;</span>
+<span class="fc" id="L807">    toolScreenshotCapturing = &quot;Создание снимка…&quot;</span>
+<span class="fc" id="L808">    toolScreenshotRemotePath = &quot;Путь на устройстве: %s&quot;</span>
+<span class="fc" id="L809">    toolScreenshotSaveLocal = &quot;Сохранить в галерею&quot;</span>
+<span class="fc" id="L810">    toolScreenshotDeleteRemote = &quot;Удалить с устройства&quot;</span>
+<span class="fc" id="L811">    toolScreenshotRetake = &quot;Переснять&quot;</span>
+<span class="fc" id="L812">    toolScreenshotSavedSuccess = &quot;Снимок сохранён в галерею&quot;</span>
+<span class="fc" id="L813">    toolScreenshotDeleteSuccess = &quot;Снимок удалён с устройства&quot;</span>
+<span class="fc" id="L814">    toolScreenshotPullFailed = &quot;Не удалось получить снимок. Проверьте подключение.&quot;</span>
+<span class="fc" id="L815">    pushHint = &quot;Выберите локальный файл и укажите путь на подключённом устройстве&quot;</span>
+
+<span class="fc" id="L817">    adbAuthFoundCount = &quot;Найдено приложений с особыми правами: %d. Выбрано: %d&quot;</span>
+<span class="fc" id="L818">    adbAuthDynamicTag = &quot;По запросу прав&quot;</span>
+<span class="fc" id="L819">    adbAuthNotInstalledTag = &quot;Не установлено&quot;</span>
+<span class="fc" id="L820">}</span>
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

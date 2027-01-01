@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,16 +36,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.files.FilePermissions
+import com.aoooa.adb.files.InvalidFileNameException
 import com.aoooa.adb.files.RemoteEntry
 import com.aoooa.adb.files.RemoteFiles
 import com.aoooa.adb.adb.shell
+import com.aoooa.adb.ui.AdaptiveActionDialog
 import com.aoooa.adb.ui.CommandResultDialog
+import com.aoooa.adb.ui.ScrollableDialogText
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
 import com.aoooa.adb.ui.i18n.emptyFilePreview
@@ -61,730 +66,762 @@ import java.util.Locale
 
 /** 文件大小人类可读格式化 */
 fun formatFileSize(bytes: Long): String {
-<span class="nc bnc" id="L64" title="All 2 branches missed.">    if (bytes &lt; 0) return &quot;--&quot;</span>
-<span class="nc bnc" id="L65" title="All 2 branches missed.">    if (bytes &lt; 1024) return &quot;$bytes B&quot;</span>
-<span class="nc" id="L66">    val kb = bytes / 1024.0</span>
-<span class="nc bnc" id="L67" title="All 2 branches missed.">    if (kb &lt; 1024) return String.format(Locale.US, &quot;%.1f KB&quot;, kb)</span>
-<span class="nc" id="L68">    val mb = kb / 1024.0</span>
-<span class="nc bnc" id="L69" title="All 2 branches missed.">    if (mb &lt; 1024) return String.format(Locale.US, &quot;%.1f MB&quot;, mb)</span>
-<span class="nc" id="L70">    val gb = mb / 1024.0</span>
-<span class="nc" id="L71">    return String.format(Locale.US, &quot;%.2f GB&quot;, gb)</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">    if (bytes &lt; 0) return &quot;--&quot;</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">    if (bytes &lt; 1024) return &quot;$bytes B&quot;</span>
+<span class="nc" id="L71">    val kb = bytes / 1024.0</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">    if (kb &lt; 1024) return String.format(Locale.US, &quot;%.1f KB&quot;, kb)</span>
+<span class="nc" id="L73">    val mb = kb / 1024.0</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">    if (mb &lt; 1024) return String.format(Locale.US, &quot;%.1f MB&quot;, mb)</span>
+<span class="nc" id="L75">    val gb = mb / 1024.0</span>
+<span class="nc" id="L76">    return String.format(Locale.US, &quot;%.2f GB&quot;, gb)</span>
 }
 
 /** 扩展名识别集合 */
-<span class="nc" id="L75">private val textExtensions = com.aoooa.adb.ui.preview.PreviewFormats.text</span>
-<span class="nc" id="L76">private val imageExtensions = com.aoooa.adb.ui.preview.PreviewFormats.image</span>
-<span class="nc" id="L77">private val videoExtensions = setOf(&quot;mp4&quot;, &quot;mkv&quot;, &quot;avi&quot;, &quot;mov&quot;, &quot;3gp&quot;, &quot;webm&quot;)</span>
-<span class="nc" id="L78">private val audioExtensions = setOf(&quot;mp3&quot;, &quot;flac&quot;, &quot;wav&quot;, &quot;m4a&quot;, &quot;ogg&quot;, &quot;aac&quot;)</span>
-<span class="nc" id="L79">private val archiveExtensions = setOf(&quot;zip&quot;, &quot;rar&quot;, &quot;7z&quot;, &quot;tar&quot;, &quot;gz&quot;, &quot;bz2&quot;, &quot;xz&quot;)</span>
+<span class="fc" id="L80">private val textExtensions = com.aoooa.adb.ui.preview.PreviewFormats.text</span>
+<span class="fc" id="L81">private val imageExtensions = com.aoooa.adb.ui.preview.PreviewFormats.image</span>
+<span class="fc" id="L82">private val videoExtensions = setOf(&quot;mp4&quot;, &quot;mkv&quot;, &quot;avi&quot;, &quot;mov&quot;, &quot;3gp&quot;, &quot;webm&quot;)</span>
+<span class="fc" id="L83">private val audioExtensions = setOf(&quot;mp3&quot;, &quot;flac&quot;, &quot;wav&quot;, &quot;m4a&quot;, &quot;ogg&quot;, &quot;aac&quot;)</span>
+<span class="fc" id="L84">private val archiveExtensions = setOf(&quot;zip&quot;, &quot;rar&quot;, &quot;7z&quot;, &quot;tar&quot;, &quot;gz&quot;, &quot;bz2&quot;, &quot;xz&quot;)</span>
 
 /** 原生 Material 矢量图标与分类语义色彩映射 */
 private fun getFileVisuals(entry: RemoteEntry): Pair&lt;ImageVector, Color&gt; {
-<span class="nc bnc" id="L83" title="All 2 branches missed.">    if (entry.isDirectory) {</span>
-<span class="nc" id="L84">        return Icons.Filled.Folder to Color(0xFF60A5FA)</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">    if (entry.isDirectory) {</span>
+<span class="nc" id="L89">        return Icons.Filled.Folder to Color(0xFF60A5FA)</span>
     }
-<span class="nc" id="L86">    val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
-<span class="nc" id="L87">    return when {</span>
-<span class="nc bnc" id="L88" title="All 2 branches missed.">        ext == &quot;apk&quot; -&gt; Icons.Filled.Android to Color(0xFF4ADE80)</span>
-<span class="nc bnc" id="L89" title="All 2 branches missed.">        ext == &quot;sh&quot; -&gt; Icons.Filled.Terminal to Color(0xFFC084FC)</span>
-<span class="nc bnc" id="L90" title="All 2 branches missed.">        ext in imageExtensions -&gt; Icons.Filled.Image to Color(0xFF38BDF8)</span>
-<span class="nc bnc" id="L91" title="All 2 branches missed.">        ext in videoExtensions -&gt; Icons.Filled.Movie to Color(0xFF818CF8)</span>
-<span class="nc bnc" id="L92" title="All 2 branches missed.">        ext in audioExtensions -&gt; Icons.Filled.MusicNote to Color(0xFFFBBF24)</span>
-<span class="nc bnc" id="L93" title="All 2 branches missed.">        ext in archiveExtensions -&gt; Icons.Filled.Archive to Color(0xFFFB923C)</span>
-<span class="nc bnc" id="L94" title="All 2 branches missed.">        ext in textExtensions -&gt; Icons.Filled.Description to Color(0xFF94A3B8)</span>
-<span class="nc" id="L95">        else -&gt; Icons.Filled.InsertDriveFile to Color(0xFF94A3B8)</span>
+<span class="fc" id="L91">    val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
+<span class="fc" id="L92">    return when {</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        ext == &quot;apk&quot; -&gt; Icons.Filled.Android to Color(0xFF4ADE80)</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        ext == &quot;sh&quot; -&gt; Icons.Filled.Terminal to Color(0xFFC084FC)</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        ext in imageExtensions -&gt; Icons.Filled.Image to Color(0xFF38BDF8)</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        ext in videoExtensions -&gt; Icons.Filled.Movie to Color(0xFF818CF8)</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        ext in audioExtensions -&gt; Icons.Filled.MusicNote to Color(0xFFFBBF24)</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        ext in archiveExtensions -&gt; Icons.Filled.Archive to Color(0xFFFB923C)</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        ext in textExtensions -&gt; Icons.Filled.Description to Color(0xFF94A3B8)</span>
+<span class="fc" id="L100">        else -&gt; Icons.Filled.InsertDriveFile to Color(0xFF94A3B8)</span>
     }
 }
 
-<span class="nc" id="L99">private data class FilePropertyDetails(val entry: RemoteEntry, val raw: String, val permissions: FilePermissions?)</span>
+<span class="nc" id="L104">private data class FilePropertyDetails(val entry: RemoteEntry, val raw: String, val permissions: FilePermissions?)</span>
+
+// Short screens need the controls to scroll out of the way with the entries.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DirectoryList(
+    s: Strings,
+    entries: List&lt;RemoteEntry&gt;,
+    state: LazyListState,
+    busy: Boolean,
+    onOpen: (RemoteEntry) -&gt; Unit,
+    onMore: (RemoteEntry) -&gt; Unit,
+<span class="pc" id="L116">    modifier: Modifier = Modifier,</span>
+    controls: @Composable () -&gt; Unit
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">) {</span>
+<span class="pc bpc" id="L119" title="1 of 8 branches missed.">    LazyColumn(modifier.fillMaxSize(), state = state) {</span>
+<span class="fc" id="L120">        item { controls() }</span>
+<span class="fc" id="L121">        items(entries, key = { it.path }) { entry -&gt;</span>
+<span class="fc" id="L122">            val (icon, tint) = getFileVisuals(entry)</span>
+<span class="fc" id="L123">            ListItem(</span>
+<span class="fc" id="L124">                headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },</span>
+<span class="fc" id="L125">                supportingContent = {</span>
+<span class="fc" id="L126">                    Text(</span>
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">                        if (entry.isDirectory) s.fileFolder</span>
+<span class="fc" id="L128">                        else &quot;${formatFileSize(entry.size)}  ·  ${DateFormat.getDateTimeInstance().format(Date(entry.modified * 1000))}&quot;</span>
+                    )
+                },
+<span class="fc" id="L131">                leadingContent = { Icon(icon, contentDescription = null, tint = tint) },</span>
+<span class="fc" id="L132">                trailingContent = {</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">                    IconButton(onClick = { onMore(entry) }, enabled = !busy) {</span>
+<span class="fc" id="L134">                        Icon(Icons.Filled.MoreVert, s.fileMore)</span>
+                    }
+                },
+<span class="fc" id="L137">                modifier = Modifier.combinedClickable(</span>
+<span class="fc" id="L138">                    enabled = !busy,</span>
+<span class="pc" id="L139">                    onClick = { onOpen(entry) },</span>
+<span class="pc" id="L140">                    onLongClick = { onMore(entry) }</span>
+                )
+            )
+<span class="fc" id="L143">            HorizontalDivider()</span>
+<span class="fc" id="L144">        }</span>
+<span class="fc" id="L145">    }</span>
+}
 
 /** 文件管理界面：支持目录浏览、搜索、文本与图片预览、脚本执行、属性与传输。 */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileManagerScreen(
     s: Strings,
-<span class="nc" id="L106">    modifier: Modifier = Modifier</span>
-<span class="nc bnc" id="L107" title="All 2 branches missed.">) {</span>
-<span class="nc" id="L108">    val context = LocalContext.current</span>
-<span class="nc" id="L109">    val scope = rememberCoroutineScope()</span>
-<span class="nc" id="L110">    val connected by AdbManager.connected</span>
-<span class="nc" id="L111">    val fastboot by AdbManager.isFastbootMode</span>
-<span class="nc" id="L112">    val connection = AdbManager.connection</span>
-<span class="nc bnc" id="L113" title="All 2 branches missed.">    val files = remember(connection) { connection?.let { RemoteFiles(it) } }</span>
-<span class="nc" id="L114">    val permissionLabels = s.filePermissions</span>
-<span class="nc" id="L115">    var permissionEntry by remember(files, connected, fastboot) { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L116">    var propertyDetails by remember(files, connected, fastboot) { mutableStateOf&lt;FilePropertyDetails?&gt;(null) }</span>
+<span class="fc" id="L153">    modifier: Modifier = Modifier</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">) {</span>
+<span class="fc" id="L155">    val context = LocalContext.current</span>
+<span class="fc" id="L156">    val scope = rememberCoroutineScope()</span>
+<span class="fc" id="L157">    val connected by AdbManager.connected</span>
+<span class="fc" id="L158">    val fastboot by AdbManager.isFastbootMode</span>
+<span class="fc" id="L159">    val connection = AdbManager.connection</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">    val files = remember(connection) { connection?.let { RemoteFiles(it) } }</span>
+<span class="fc" id="L161">    val permissionLabels = s.filePermissions</span>
+<span class="pc" id="L162">    var permissionEntry by remember(files, connected, fastboot) { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="pc" id="L163">    var propertyDetails by remember(files, connected, fastboot) { mutableStateOf&lt;FilePropertyDetails?&gt;(null) }</span>
 
-<span class="nc bnc" id="L118" title="All 10 branches missed.">    val cache = connection?.managerCache?.takeIf { connected &amp;&amp; !fastboot }</span>
-<span class="nc bnc" id="L119" title="All 6 branches missed.">    val cachedDirectory = cache?.directory?.state?.value</span>
-<span class="nc bnc" id="L120" title="All 8 branches missed.">    var path by remember(cache) { mutableStateOf(cachedDirectory?.path ?: cache?.directoryPath?.value ?: &quot;/sdcard&quot;) }</span>
-<span class="nc" id="L121">    var pathInput by remember(cache) { mutableStateOf(path) }</span>
-<span class="nc bnc" id="L122" title="All 4 branches missed.">    var entries by remember(cache) { mutableStateOf(cachedDirectory?.entries.orEmpty()) }</span>
-<span class="nc bnc" id="L123" title="All 4 branches missed.">    val queryState: MutableState&lt;String&gt; = cache?.directoryQuery ?: remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L124">    val query = queryState.value</span>
-<span class="nc bnc" id="L125" title="All 6 branches missed.">    val position = cache?.directoryScroll?.value ?: (0 to 0)</span>
-<span class="nc" id="L126">    val directoryListState = key(cache) { androidx.compose.foundation.lazy.rememberLazyListState(position.first, position.second) }</span>
-<span class="nc" id="L127">    var busy by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L128">    var status by remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L129">    var progress by remember { mutableFloatStateOf(0f) }</span>
-<span class="nc" id="L130">    var transferActive by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L131">    var error by remember { mutableStateOf&lt;String?&gt;(null) }</span>
-<span class="nc" id="L132">    var addMenu by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L133">    var selected by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L134">    var editEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L135">    var editing by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L136">    var name by remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L137">    var deleteEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L138">    var pendingDownload by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L139">    var installApkEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
-<span class="nc" id="L140">    var runScriptEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="pc bpc" id="L165" title="5 of 10 branches missed.">    val cache = connection?.managerCache?.takeIf { connected &amp;&amp; !fastboot }</span>
+<span class="pc bpc" id="L166" title="3 of 6 branches missed.">    val cachedDirectory = cache?.directory?.state?.value</span>
+<span class="pc bpc" id="L167" title="6 of 8 branches missed.">    var path by remember(cache) { mutableStateOf(cachedDirectory?.path ?: cache?.directoryPath?.value ?: &quot;/sdcard&quot;) }</span>
+<span class="pc" id="L168">    var pathInput by remember(cache) { mutableStateOf(path) }</span>
+<span class="pc bpc" id="L169" title="2 of 4 branches missed.">    var entries by remember(cache) { mutableStateOf(cachedDirectory?.entries.orEmpty()) }</span>
+<span class="pc bpc" id="L170" title="2 of 4 branches missed.">    val queryState: MutableState&lt;String&gt; = cache?.directoryQuery ?: remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="fc" id="L171">    val query = queryState.value</span>
+<span class="pc bpc" id="L172" title="3 of 6 branches missed.">    val position = cache?.directoryScroll?.value ?: (0 to 0)</span>
+<span class="fc" id="L173">    val directoryListState = key(cache) { androidx.compose.foundation.lazy.rememberLazyListState(position.first, position.second) }</span>
+<span class="fc" id="L174">    var busy by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L175">    var status by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="pc" id="L176">    var progress by remember { mutableFloatStateOf(0f) }</span>
+<span class="fc" id="L177">    var transferActive by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L178">    var error by remember(cache) { mutableStateOf&lt;String?&gt;(null) }</span>
+<span class="pc" id="L179">    var addMenu by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L180">    var selected by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="fc" id="L181">    var editEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="fc" id="L182">    var editing by remember { mutableStateOf(false) }</span>
+<span class="fc" id="L183">    var name by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="pc" id="L184">    var deleteEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="pc" id="L185">    var pendingDownload by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="pc" id="L186">    var installApkEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
+<span class="pc" id="L187">    var runScriptEntry by remember { mutableStateOf&lt;RemoteEntry?&gt;(null) }</span>
 
     // 复用快捷指令的标准命令执行结果弹窗状态
-<span class="nc" id="L143">    var scriptResultTitle by remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L144">    var scriptResultCommand by remember { mutableStateOf(&quot;&quot;) }</span>
-<span class="nc" id="L145">    var scriptResultOutput by remember { mutableStateOf&lt;String?&gt;(null) }</span>
-<span class="nc" id="L146">    var isRunningScript by remember { mutableStateOf(false) }</span>
-<span class="nc" id="L147">    var showScriptResultDialog by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L190">    var scriptResultTitle by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="pc" id="L191">    var scriptResultCommand by remember { mutableStateOf(&quot;&quot;) }</span>
+<span class="pc" id="L192">    var scriptResultOutput by remember { mutableStateOf&lt;String?&gt;(null) }</span>
+<span class="pc" id="L193">    var isRunningScript by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L194">    var showScriptResultDialog by remember { mutableStateOf(false) }</span>
 
     // 预览弹窗状态
-<span class="nc" id="L150">    var previewTextData by remember { mutableStateOf&lt;Pair&lt;String, String&gt;?&gt;(null) } // fileName to content</span>
-<span class="nc" id="L151">    var previewImageData by remember { mutableStateOf&lt;Pair&lt;String, Bitmap&gt;?&gt;(null) } // fileName to bitmap</span>
-<span class="nc" id="L152">    var isPreviewLoading by remember { mutableStateOf(false) }</span>
+<span class="pc" id="L197">    var previewTextData by remember { mutableStateOf&lt;Pair&lt;String, String&gt;?&gt;(null) } // fileName to content</span>
+<span class="pc" id="L198">    var previewImageData by remember { mutableStateOf&lt;Pair&lt;String, Bitmap&gt;?&gt;(null) } // fileName to bitmap</span>
+<span class="pc" id="L199">    var isPreviewLoading by remember { mutableStateOf(false) }</span>
 
-<span class="nc" id="L154">    var uploadDirectory by rememberSaveable { mutableStateOf(&quot;/sdcard&quot;) }</span>
-<span class="nc" id="L155">    var clipboard by remember { mutableStateOf&lt;Pair&lt;RemoteEntry, Boolean&gt;?&gt;(null) }</span>
-<span class="nc" id="L156">    var pasteConfirm by remember { mutableStateOf(false) }</span>
-<span class="nc bnc" id="L157" title="All 6 branches missed.">    val available = connected &amp;&amp; !fastboot &amp;&amp; files != null</span>
+<span class="pc" id="L201">    var uploadDirectory by rememberSaveable { mutableStateOf(&quot;/sdcard&quot;) }</span>
+<span class="fc" id="L202">    var clipboard by remember { mutableStateOf&lt;Pair&lt;RemoteEntry, Boolean&gt;?&gt;(null) }</span>
+<span class="pc" id="L203">    var pasteConfirm by remember { mutableStateOf(false) }</span>
+<span class="pc bpc" id="L204" title="3 of 6 branches missed.">    val available = connected &amp;&amp; !fastboot &amp;&amp; files != null</span>
 
     fun report(message: String) {
-<span class="nc" id="L160">        Toast.makeText(context, message, Toast.LENGTH_LONG).show()</span>
-<span class="nc" id="L161">    }</span>
+<span class="nc" id="L207">        Toast.makeText(context, message, Toast.LENGTH_LONG).show()</span>
+<span class="nc" id="L208">    }</span>
 
-<span class="nc" id="L163">    fun copyToClipboard(text: String, hint: String = s.fileContentCopied) {</span>
-<span class="nc" id="L164">        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
-<span class="nc" id="L165">        cm.setPrimaryClip(ClipData.newPlainText(&quot;aoooa-adb&quot;, text))</span>
-<span class="nc" id="L166">        report(hint)</span>
-<span class="nc" id="L167">    }</span>
+<span class="nc" id="L210">    fun copyToClipboard(text: String, hint: String = s.fileContentCopied) {</span>
+<span class="nc" id="L211">        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager</span>
+<span class="nc" id="L212">        cm.setPrimaryClip(ClipData.newPlainText(&quot;aoooa-adb&quot;, text))</span>
+<span class="nc" id="L213">        report(hint)</span>
+<span class="nc" id="L214">    }</span>
 
-<span class="nc" id="L169">    fun runOperation(label: String, transfer: Boolean = false, block: suspend () -&gt; Unit) {</span>
-<span class="nc bnc" id="L170" title="All 4 branches missed.">        if (busy || !available) return</span>
-<span class="nc" id="L171">        busy = true</span>
-<span class="nc" id="L172">        status = label</span>
-<span class="nc" id="L173">        progress = 0f</span>
-<span class="nc" id="L174">        transferActive = transfer</span>
-<span class="nc" id="L175">        error = null</span>
-<span class="nc" id="L176">        scope.launch {</span>
-<span class="nc" id="L177">            try {</span>
-<span class="nc" id="L178">                block()</span>
-<span class="nc" id="L179">            } catch (e: CancellationException) {</span>
-<span class="nc" id="L180">                throw e</span>
-<span class="nc" id="L181">            } catch (e: Exception) {</span>
-<span class="nc bnc" id="L182" title="All 2 branches missed.">                error = e.message ?: s.fileOpFailed</span>
+<span class="fc" id="L216">    fun runOperation(label: String, transfer: Boolean = false, block: suspend () -&gt; Unit) {</span>
+<span class="pc bpc" id="L217" title="2 of 4 branches missed.">        if (busy || !available) return</span>
+<span class="fc" id="L218">        busy = true</span>
+<span class="fc" id="L219">        status = label</span>
+<span class="fc" id="L220">        progress = 0f</span>
+<span class="fc" id="L221">        transferActive = transfer</span>
+<span class="fc" id="L222">        error = null</span>
+<span class="fc" id="L223">        scope.launch {</span>
+<span class="fc" id="L224">            try {</span>
+<span class="fc" id="L225">                block()</span>
+<span class="nc" id="L226">            } catch (e: CancellationException) {</span>
+<span class="nc" id="L227">                throw e</span>
+<span class="fc" id="L228">            } catch (e: InvalidFileNameException) {</span>
+<span class="fc" id="L229">                error = s.fileInvalidName</span>
+<span class="nc" id="L230">            } catch (e: Exception) {</span>
+<span class="nc bnc" id="L231" title="All 8 branches missed.">                error = e.message?.takeIf { it.isNotBlank() } ?: s.fileOpFailed</span>
             } finally {
-<span class="nc" id="L184">                busy = false</span>
-<span class="nc" id="L185">                transferActive = false</span>
+<span class="pc" id="L233">                busy = false</span>
+<span class="fc" id="L234">                transferActive = false</span>
             }
-<span class="nc" id="L187">        }</span>
-<span class="nc" id="L188">    }</span>
+<span class="fc" id="L236">        }</span>
+<span class="fc" id="L237">    }</span>
 
-<span class="nc" id="L190">    suspend fun reload(target: String) {</span>
-<span class="nc" id="L191">        val normalized = RemoteFiles.normalize(target)</span>
-<span class="nc bnc" id="L192" title="All 4 branches missed.">        val directory = cache?.directory ?: return</span>
-<span class="nc bnc" id="L193" title="All 4 branches missed.">        if (AdbManager.connection !== connection || !directory.start(force = true)) return</span>
-<span class="nc" id="L194">        var result: DirectoryListing? = null</span>
-<span class="nc" id="L195">        try {</span>
-<span class="nc bnc" id="L196" title="All 2 branches missed.">            val listing = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { requireNotNull(files).list(normalized) }</span>
-<span class="nc bnc" id="L197" title="All 2 branches missed.">            if (AdbManager.connection !== connection) return</span>
-<span class="nc" id="L198">            result = DirectoryListing(normalized, listing)</span>
-<span class="nc bnc" id="L199" title="All 2 branches missed.">            if (path != normalized) directoryListState.scrollToItem(0)</span>
-<span class="nc" id="L200">            path = normalized</span>
-<span class="nc" id="L201">            pathInput = normalized</span>
-<span class="nc" id="L202">            cache.directoryPath.value = normalized</span>
-<span class="nc" id="L203">            entries = listing</span>
+<span class="nc" id="L239">    suspend fun reload(target: String) {</span>
+<span class="nc" id="L240">        val normalized = RemoteFiles.normalize(target)</span>
+<span class="nc bnc" id="L241" title="All 4 branches missed.">        val directory = cache?.directory ?: return</span>
+<span class="nc bnc" id="L242" title="All 4 branches missed.">        if (AdbManager.connection !== connection || !directory.start(force = true)) return</span>
+<span class="nc" id="L243">        var result: DirectoryListing? = null</span>
+<span class="nc" id="L244">        try {</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            val listing = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { requireNotNull(files).list(normalized) }</span>
+<span class="nc bnc" id="L246" title="All 2 branches missed.">            if (AdbManager.connection !== connection) return</span>
+<span class="nc" id="L247">            result = DirectoryListing(normalized, listing)</span>
+<span class="nc bnc" id="L248" title="All 2 branches missed.">            if (path != normalized) directoryListState.scrollToItem(0)</span>
+<span class="nc" id="L249">            path = normalized</span>
+<span class="nc" id="L250">            pathInput = normalized</span>
+<span class="nc" id="L251">            cache.directoryPath.value = normalized</span>
+<span class="nc" id="L252">            entries = listing</span>
         } finally {
-<span class="nc" id="L205">            directory.finish(result)</span>
+<span class="nc" id="L254">            directory.finish(result)</span>
         }
-<span class="nc" id="L207">    }</span>
+<span class="nc" id="L256">    }</span>
 
-<span class="nc" id="L209">    fun navigate(target: String) = runOperation(s.fileParentDir) { reload(target) }</span>
+<span class="nc" id="L258">    fun navigate(target: String) = runOperation(s.fileParentDir) { reload(target) }</span>
 
     // 点击项时的逻辑：文件夹直接进入，文本/图片就地预览，其他弹长按菜单
     fun onItemClick(entry: RemoteEntry) {
-<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (entry.isDirectory) {</span>
-<span class="nc" id="L214">            navigate(entry.path)</span>
-<span class="nc" id="L215">            return</span>
+<span class="nc bnc" id="L262" title="All 2 branches missed.">        if (entry.isDirectory) {</span>
+<span class="nc" id="L263">            navigate(entry.path)</span>
+<span class="nc" id="L264">            return</span>
         }
-<span class="nc" id="L217">        val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
-<span class="nc" id="L218">        when {</span>
-<span class="nc bnc" id="L219" title="All 2 branches missed.">            ext in textExtensions -&gt; {</span>
-<span class="nc" id="L220">                isPreviewLoading = true</span>
-<span class="nc" id="L221">                scope.launch {</span>
-<span class="nc" id="L222">                    try {</span>
-<span class="nc" id="L223">                        val content = withContext(Dispatchers.IO) {</span>
-<span class="nc bnc" id="L224" title="All 2 branches missed.">                            requireNotNull(files).readText(entry.path)</span>
+<span class="nc" id="L266">        val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
+<span class="nc" id="L267">        when {</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">            ext in textExtensions -&gt; {</span>
+<span class="nc" id="L269">                isPreviewLoading = true</span>
+<span class="nc" id="L270">                scope.launch {</span>
+<span class="nc" id="L271">                    try {</span>
+<span class="nc" id="L272">                        val content = withContext(Dispatchers.IO) {</span>
+<span class="nc bnc" id="L273" title="All 2 branches missed.">                            requireNotNull(files).readText(entry.path)</span>
                         }
-<span class="nc" id="L226">                        previewTextData = entry.name to content</span>
-<span class="nc" id="L227">                    } catch (e: Exception) {</span>
-<span class="nc bnc" id="L228" title="All 2 branches missed.">                        report(e.message ?: s.fileOpFailed)</span>
+<span class="nc" id="L275">                        previewTextData = entry.name to content</span>
+<span class="nc" id="L276">                    } catch (e: Exception) {</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">                        report(e.message ?: s.fileOpFailed)</span>
                     } finally {
-<span class="nc" id="L230">                        isPreviewLoading = false</span>
+<span class="nc" id="L279">                        isPreviewLoading = false</span>
                     }
-<span class="nc" id="L232">                }</span>
+<span class="nc" id="L281">                }</span>
             }
-<span class="nc bnc" id="L234" title="All 2 branches missed.">            ext in imageExtensions -&gt; {</span>
-<span class="nc" id="L235">                isPreviewLoading = true</span>
-<span class="nc" id="L236">                scope.launch {</span>
-<span class="nc" id="L237">                    try {</span>
-<span class="nc" id="L238">                        val bmp = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {</span>
-<span class="nc bnc" id="L239" title="All 2 branches missed.">                            decodePreviewBitmap(requireNotNull(files).readBytes(entry.path))</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">            ext in imageExtensions -&gt; {</span>
+<span class="nc" id="L284">                isPreviewLoading = true</span>
+<span class="nc" id="L285">                scope.launch {</span>
+<span class="nc" id="L286">                    try {</span>
+<span class="nc" id="L287">                        val bmp = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">                            decodePreviewBitmap(requireNotNull(files).readBytes(entry.path))</span>
                         }
-<span class="nc bnc" id="L241" title="All 2 branches missed.">                        if (bmp != null) {</span>
-<span class="nc" id="L242">                            previewImageData = entry.name to bmp</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                        if (bmp != null) {</span>
+<span class="nc" id="L291">                            previewImageData = entry.name to bmp</span>
                         } else {
-<span class="nc" id="L244">                            report(s.fileOpFailed)</span>
+<span class="nc" id="L293">                            report(s.fileOpFailed)</span>
                         }
-<span class="nc" id="L246">                    } catch (e: Exception) {</span>
-<span class="nc bnc" id="L247" title="All 2 branches missed.">                        report(e.message ?: s.fileOpFailed)</span>
+<span class="nc" id="L295">                    } catch (e: Exception) {</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                        report(e.message ?: s.fileOpFailed)</span>
                     } finally {
-<span class="nc" id="L249">                        isPreviewLoading = false</span>
+<span class="nc" id="L298">                        isPreviewLoading = false</span>
                     }
-<span class="nc" id="L251">                }</span>
+<span class="nc" id="L300">                }</span>
             }
             else -&gt; {
-<span class="nc" id="L254">                selected = entry</span>
+<span class="nc" id="L303">                selected = entry</span>
             }
         }
-<span class="nc" id="L257">    }</span>
+<span class="nc" id="L306">    }</span>
 
-<span class="nc" id="L259">    LaunchedEffect(connected, fastboot, connection) {</span>
-<span class="nc" id="L260">        clipboard = null</span>
-<span class="nc bnc" id="L261" title="All 4 branches missed.">        if (available &amp;&amp; cachedDirectory == null) navigate(path)</span>
-<span class="nc" id="L262">    }</span>
-<span class="nc" id="L263">    LaunchedEffect(cache, directoryListState) {</span>
-<span class="nc" id="L264">        snapshotFlow { directoryListState.firstVisibleItemIndex to directoryListState.firstVisibleItemScrollOffset }</span>
-<span class="nc bnc" id="L265" title="All 4 branches missed.">            .collect { cache?.directoryScroll?.value = it }</span>
-<span class="nc" id="L266">    }</span>
-<span class="nc" id="L267">    BackHandler(enabled = busy) { report(s.fileWaitingOp) }</span>
-<span class="nc bnc" id="L268" title="All 6 branches missed.">    BackHandler(enabled = available &amp;&amp; !busy &amp;&amp; path != &quot;/&quot;) { navigate(RemoteFiles.parent(path)) }</span>
+<span class="fc" id="L308">    LaunchedEffect(connected, fastboot, connection) {</span>
+<span class="fc" id="L309">        clipboard = null</span>
+<span class="pc bpc" id="L310" title="2 of 4 branches missed.">        if (available &amp;&amp; cachedDirectory == null) navigate(path)</span>
+<span class="fc" id="L311">    }</span>
+<span class="fc" id="L312">    LaunchedEffect(cache, directoryListState) {</span>
+<span class="fc" id="L313">        snapshotFlow { directoryListState.firstVisibleItemIndex to directoryListState.firstVisibleItemScrollOffset }</span>
+<span class="pc bpc" id="L314" title="2 of 4 branches missed.">            .collect { cache?.directoryScroll?.value = it }</span>
+<span class="nc" id="L315">    }</span>
+<span class="pc" id="L316">    BackHandler(enabled = busy) { report(s.fileWaitingOp) }</span>
+<span class="pc bpc" id="L317" title="2 of 6 branches missed.">    BackHandler(enabled = available &amp;&amp; !busy &amp;&amp; path != &quot;/&quot;) { navigate(RemoteFiles.parent(path)) }</span>
 
-<span class="nc" id="L270">    val onProgress: (Float) -&gt; Unit = { value -&gt; scope.launch { progress = value } }</span>
-<span class="nc" id="L271">    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(&quot;application/octet-stream&quot;)) { uri -&gt;</span>
-<span class="nc" id="L272">        val entry = pendingDownload</span>
-<span class="nc" id="L273">        pendingDownload = null</span>
-<span class="nc bnc" id="L274" title="All 4 branches missed.">        if (uri != null &amp;&amp; entry != null) {</span>
-<span class="nc bnc" id="L275" title="All 4 branches missed.">            if (!available || busy) {</span>
-<span class="nc bnc" id="L276" title="All 2 branches missed.">                scope.launch(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }</span>
-<span class="nc" id="L277">                report(s.fileDeviceUnavailable)</span>
-<span class="nc" id="L278">            } else runOperation(s.fileActionDownload, true) {</span>
-<span class="nc bnc" id="L279" title="All 2 branches missed.">                withContext(Dispatchers.IO) {</span>
-<span class="nc" id="L280">                    try {</span>
-<span class="nc bnc" id="L281" title="All 2 branches missed.">                        val output = context.contentResolver.openOutputStream(uri, &quot;w&quot;) ?: error(&quot;Cannot open destination&quot;)</span>
-<span class="nc bnc" id="L282" title="All 2 branches missed.">                        output.use { requireNotNull(files).client.download(entry.path, it, entry.size, onProgress) }</span>
-<span class="nc" id="L283">                    } catch (e: Exception) {</span>
-<span class="nc" id="L284">                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }</span>
-<span class="nc" id="L285">                        throw e</span>
+<span class="pc" id="L319">    val onProgress: (Float) -&gt; Unit = { value -&gt; scope.launch { progress = value } }</span>
+<span class="fc" id="L320">    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(&quot;application/octet-stream&quot;)) { uri -&gt;</span>
+<span class="nc" id="L321">        val entry = pendingDownload</span>
+<span class="nc" id="L322">        pendingDownload = null</span>
+<span class="nc bnc" id="L323" title="All 4 branches missed.">        if (uri != null &amp;&amp; entry != null) {</span>
+<span class="nc bnc" id="L324" title="All 4 branches missed.">            if (!available || busy) {</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">                scope.launch(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }</span>
+<span class="nc" id="L326">                report(s.fileDeviceUnavailable)</span>
+<span class="nc" id="L327">            } else runOperation(s.fileActionDownload, true) {</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L329">                    try {</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">                        val output = context.contentResolver.openOutputStream(uri, &quot;w&quot;) ?: error(s.cannotOpenDestination)</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">                        output.use { requireNotNull(files).client.download(entry.path, it, entry.size, onProgress) }</span>
+<span class="nc" id="L332">                    } catch (e: Exception) {</span>
+<span class="nc" id="L333">                        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }</span>
+<span class="nc" id="L334">                        throw e</span>
                     }
-<span class="nc" id="L287">                }</span>
-<span class="nc" id="L288">                report(String.format(s.fileDownloadedSuccess, entry.name))</span>
-<span class="nc" id="L289">            }</span>
+<span class="nc" id="L336">                }</span>
+<span class="nc" id="L337">                report(String.format(s.fileDownloadedSuccess, entry.name))</span>
+<span class="nc" id="L338">            }</span>
         }
-<span class="nc" id="L291">    }</span>
-<span class="nc" id="L292">    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -&gt;</span>
-<span class="nc bnc" id="L293" title="All 6 branches missed.">        if (uri != null &amp;&amp; available &amp;&amp; !busy) runOperation(s.fileUpload, true) {</span>
-<span class="nc" id="L294">            withContext(Dispatchers.IO) {</span>
-<span class="nc" id="L295">                var fileName: String? = null</span>
-<span class="nc" id="L296">                var size = -1L</span>
-<span class="nc bnc" id="L297" title="All 2 branches missed.">                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor -&gt;</span>
-<span class="nc bnc" id="L298" title="All 2 branches missed.">                    if (cursor.moveToFirst()) {</span>
-<span class="nc" id="L299">                        val n = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)</span>
-<span class="nc" id="L300">                        val z = cursor.getColumnIndex(OpenableColumns.SIZE)</span>
-<span class="nc bnc" id="L301" title="All 4 branches missed.">                        if (n &gt;= 0 &amp;&amp; !cursor.isNull(n)) fileName = cursor.getString(n)</span>
-<span class="nc bnc" id="L302" title="All 4 branches missed.">                        if (z &gt;= 0 &amp;&amp; !cursor.isNull(z)) size = cursor.getLong(z)</span>
+<span class="nc" id="L340">    }</span>
+<span class="fc" id="L341">    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? -&gt;</span>
+<span class="nc bnc" id="L342" title="All 6 branches missed.">        if (uri != null &amp;&amp; available &amp;&amp; !busy) runOperation(s.fileUpload, true) {</span>
+<span class="nc" id="L343">            withContext(Dispatchers.IO) {</span>
+<span class="nc" id="L344">                var fileName: String? = null</span>
+<span class="nc" id="L345">                var size = -1L</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor -&gt;</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">                    if (cursor.moveToFirst()) {</span>
+<span class="nc" id="L348">                        val n = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)</span>
+<span class="nc" id="L349">                        val z = cursor.getColumnIndex(OpenableColumns.SIZE)</span>
+<span class="nc bnc" id="L350" title="All 4 branches missed.">                        if (n &gt;= 0 &amp;&amp; !cursor.isNull(n)) fileName = cursor.getString(n)</span>
+<span class="nc bnc" id="L351" title="All 4 branches missed.">                        if (z &gt;= 0 &amp;&amp; !cursor.isNull(z)) size = cursor.getLong(z)</span>
                     }
-<span class="nc" id="L304">                }</span>
-<span class="nc bnc" id="L305" title="All 2 branches missed.">                val chosenName = fileName ?: error(&quot;无法读取文件名 / Missing file name&quot;)</span>
-<span class="nc bnc" id="L306" title="All 2 branches missed.">                val input = context.contentResolver.openInputStream(uri) ?: error(&quot;Cannot open source&quot;)</span>
-<span class="nc bnc" id="L307" title="All 2 branches missed.">                input.use { requireNotNull(files).upload(uploadDirectory, chosenName, it, size, onProgress) }</span>
-<span class="nc" id="L308">            }</span>
-<span class="nc" id="L309">            reload(path)</span>
-<span class="nc" id="L310">            report(s.fileUploadSuccess)</span>
-<span class="nc" id="L311">        }</span>
-<span class="nc" id="L312">    }</span>
+<span class="nc" id="L353">                }</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">                val chosenName = fileName ?: error(s.missingFileName)</span>
+<span class="nc bnc" id="L355" title="All 2 branches missed.">                val input = context.contentResolver.openInputStream(uri) ?: error(s.cannotOpenSource)</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">                input.use { requireNotNull(files).upload(uploadDirectory, chosenName, it, size, onProgress) }</span>
+<span class="nc" id="L357">            }</span>
+<span class="nc" id="L358">            reload(path)</span>
+<span class="nc" id="L359">            report(s.fileUploadSuccess)</span>
+<span class="nc" id="L360">        }</span>
+<span class="nc" id="L361">    }</span>
 
-<span class="nc" id="L314">    Box(modifier.fillMaxSize()) {</span>
-<span class="nc" id="L315">        Column(Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L316">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc" id="L317">                OutlinedTextField(</span>
-<span class="nc" id="L318">                    value = pathInput,</span>
-<span class="nc bnc" id="L319" title="All 4 branches missed.">                    onValueChange = { pathInput = it.filterNot { c -&gt; c == '\n' || c == '\r' } },</span>
-<span class="nc" id="L320">                    label = { Text(s.fileDevicePath) },</span>
-<span class="nc" id="L321">                    singleLine = true,</span>
-<span class="nc" id="L322">                    modifier = Modifier.weight(1f),</span>
-<span class="nc bnc" id="L323" title="All 2 branches missed.">                    enabled = !busy</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">    val visible = if (available) entries.filter { it.name.contains(query, ignoreCase = true) } else emptyList()</span>
+<span class="fc" id="L364">    DirectoryList(</span>
+<span class="fc" id="L365">        s = s,</span>
+<span class="fc" id="L366">        entries = visible,</span>
+<span class="fc" id="L367">        state = directoryListState,</span>
+<span class="fc" id="L368">        busy = busy,</span>
+<span class="fc" id="L369">        onOpen = ::onItemClick,</span>
+<span class="fc" id="L370">        onMore = { selected = it },</span>
+<span class="fc" id="L371">        modifier = modifier</span>
+<span class="fc" id="L372">    ) {</span>
+<span class="fc" id="L373">        Column {</span>
+<span class="fc" id="L374">            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {</span>
+<span class="fc" id="L375">                OutlinedTextField(</span>
+<span class="fc" id="L376">                    value = pathInput,</span>
+<span class="pc bnc" id="L377" title="All 4 branches missed.">                    onValueChange = { pathInput = it.filterNot { c -&gt; c == '\n' || c == '\r' } },</span>
+<span class="fc" id="L378">                    label = { Text(s.fileDevicePath) },</span>
+<span class="fc" id="L379">                    singleLine = true,</span>
+<span class="fc" id="L380">                    modifier = Modifier.weight(1f),</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">                    enabled = !busy</span>
                 )
-<span class="nc bnc" id="L325" title="All 4 branches missed.">                IconButton(onClick = { navigate(pathInput) }, enabled = available &amp;&amp; !busy) {</span>
-<span class="nc" id="L326">                    Icon(Icons.Filled.ArrowForward, s.fileGo)</span>
+<span class="pc bpc" id="L383" title="2 of 4 branches missed.">                IconButton(onClick = { navigate(pathInput) }, enabled = available &amp;&amp; !busy) {</span>
+<span class="fc" id="L384">                    Icon(Icons.Filled.ArrowForward, s.fileGo)</span>
                 }
-<span class="nc bnc" id="L328" title="All 4 branches missed.">                IconButton(onClick = { navigate(path) }, enabled = available &amp;&amp; !busy) {</span>
-<span class="nc" id="L329">                    Icon(Icons.Filled.Refresh, s.refresh)</span>
+<span class="pc bpc" id="L386" title="2 of 4 branches missed.">                IconButton(onClick = { navigate(path) }, enabled = available &amp;&amp; !busy) {</span>
+<span class="fc" id="L387">                    Icon(Icons.Filled.Refresh, s.refresh)</span>
                 }
-<span class="nc" id="L331">            }</span>
-<span class="nc" id="L332">            Row(verticalAlignment = Alignment.CenterVertically) {</span>
-<span class="nc bnc" id="L333" title="All 6 branches missed.">                TextButton(onClick = { navigate(RemoteFiles.parent(path)) }, enabled = available &amp;&amp; !busy &amp;&amp; path != &quot;/&quot;) {</span>
-<span class="nc" id="L334">                    Icon(Icons.Filled.ArrowUpward, null)</span>
-<span class="nc" id="L335">                    Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L336">                    Text(s.fileParentDir)</span>
-                }
-<span class="nc" id="L338">                Text(String.format(s.fileItemCount, entries.size), style = MaterialTheme.typography.bodySmall)</span>
-<span class="nc" id="L339">                Spacer(Modifier.weight(1f))</span>
-<span class="nc bnc" id="L340" title="All 4 branches missed.">                TextButton(onClick = { navigate(&quot;/sdcard&quot;) }, enabled = available &amp;&amp; !busy) {</span>
-<span class="nc" id="L341">                    Text(s.fileStorage)</span>
-                }
-<span class="nc" id="L343">            }</span>
-<span class="nc" id="L344">            OutlinedTextField(</span>
-<span class="nc" id="L345">                value = query,</span>
-<span class="nc" id="L346">                onValueChange = { queryState.value = it },</span>
-<span class="nc" id="L347">                singleLine = true,</span>
-<span class="nc" id="L348">                label = { Text(s.fileSearchHint) },</span>
-<span class="nc" id="L349">                leadingIcon = { Icon(Icons.Filled.Search, null) },</span>
-<span class="nc" id="L350">                modifier = Modifier.fillMaxWidth()</span>
-            )
-<span class="nc bnc" id="L352" title="All 2 branches missed.">            clipboard?.let { (entry, move) -&gt;</span>
-<span class="nc" id="L353">                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L354">                    Text(</span>
-<span class="nc bnc" id="L355" title="All 2 branches missed.">                        text = (if (move) s.fileMovePrefix else s.fileCopyPrefix) + entry.name,</span>
-<span class="nc" id="L356">                        maxLines = 1,</span>
-<span class="nc" id="L357">                        overflow = TextOverflow.Ellipsis,</span>
-<span class="nc" id="L358">                        modifier = Modifier.weight(1f)</span>
-                    )
-<span class="nc bnc" id="L360" title="All 4 branches missed.">                    TextButton(onClick = { pasteConfirm = true }, enabled = available &amp;&amp; !busy) {</span>
-<span class="nc" id="L361">                        Text(s.filePasteHere)</span>
+<span class="fc" id="L389">                Box {</span>
+<span class="pc bpc" id="L390" title="2 of 4 branches missed.">                    IconButton(onClick = { addMenu = true }, enabled = available &amp;&amp; !busy) {</span>
+<span class="fc" id="L391">                        Icon(Icons.Filled.Add, s.fileAdd)</span>
                     }
-<span class="nc bnc" id="L363" title="All 2 branches missed.">                    IconButton(onClick = { clipboard = null }, enabled = !busy) {</span>
-<span class="nc" id="L364">                        Icon(Icons.Filled.Close, s.cancel)</span>
-                    }
-<span class="nc" id="L366">                }</span>
-<span class="nc" id="L367">            }</span>
-<span class="nc bnc" id="L368" title="All 4 branches missed.">            if (busy || isPreviewLoading) {</span>
-<span class="nc" id="L369">                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())</span>
-<span class="nc bnc" id="L370" title="All 4 branches missed.">                if (status.isNotBlank()) {</span>
-<span class="nc" id="L371">                    Text(status, style = MaterialTheme.typography.bodySmall)</span>
-                }
-            }
-<span class="nc bnc" id="L374" title="All 2 branches missed.">            error?.let { message -&gt;</span>
-<span class="nc" id="L375">                Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))</span>
-<span class="nc" id="L376">            }</span>
-<span class="nc bnc" id="L377" title="All 2 branches missed.">            if (!available) {</span>
-<span class="nc" id="L378">                Text(s.fileConnectDeviceHint, modifier = Modifier.padding(16.dp))</span>
-<span class="nc" id="L379">            } else {</span>
-<span class="nc" id="L380">                val visible = entries.filter { it.name.contains(query, ignoreCase = true) }</span>
-<span class="nc bnc" id="L381" title="All 6 branches missed.">                if (!busy &amp;&amp; visible.isEmpty() &amp;&amp; error == null) {</span>
-<span class="nc" id="L382">                    Text(s.fileEmpty, modifier = Modifier.padding(16.dp))</span>
-                }
-<span class="nc" id="L384">                LazyColumn(Modifier.weight(1f), state = directoryListState, contentPadding = PaddingValues(bottom = 90.dp)) {</span>
-<span class="nc" id="L385">                    items(visible, key = { it.path }) { entry -&gt;</span>
-<span class="nc" id="L386">                        val (icon, tint) = getFileVisuals(entry)</span>
-<span class="nc" id="L387">                        ListItem(</span>
-<span class="nc" id="L388">                            headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },</span>
-<span class="nc" id="L389">                            supportingContent = {</span>
-<span class="nc" id="L390">                                Text(</span>
-<span class="nc bnc" id="L391" title="All 2 branches missed.">                                    if (entry.isDirectory) s.fileFolder</span>
-<span class="nc" id="L392">                                    else &quot;${formatFileSize(entry.size)}  ·  ${DateFormat.getDateTimeInstance().format(Date(entry.modified * 1000))}&quot;</span>
-                                )
-                            },
-<span class="nc" id="L395">                            leadingContent = {</span>
-<span class="nc" id="L396">                                Icon(icon, contentDescription = null, tint = tint)</span>
-                            },
-<span class="nc" id="L398">                            trailingContent = {</span>
-<span class="nc bnc" id="L399" title="All 2 branches missed.">                                IconButton(onClick = { selected = entry }, enabled = !busy) {</span>
-<span class="nc" id="L400">                                    Icon(Icons.Filled.MoreVert, s.fileMore)</span>
-                                }
-                            },
-<span class="nc" id="L403">                            modifier = Modifier.combinedClickable(</span>
-<span class="nc" id="L404">                                enabled = !busy,</span>
-<span class="nc" id="L405">                                onClick = { onItemClick(entry) },</span>
-<span class="nc" id="L406">                                onLongClick = { selected = entry }</span>
-                            )
+<span class="pc" id="L393">                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {</span>
+<span class="nc" id="L394">                        DropdownMenuItem(</span>
+<span class="nc" id="L395">                            text = { Text(s.fileUpload) },</span>
+<span class="nc" id="L396">                            onClick = {</span>
+<span class="nc" id="L397">                                addMenu = false</span>
+<span class="nc" id="L398">                                uploadDirectory = path</span>
+<span class="nc" id="L399">                                uploadLauncher.launch(arrayOf(&quot;*/*&quot;))</span>
+<span class="nc" id="L400">                            }</span>
                         )
-<span class="nc" id="L409">                        HorizontalDivider()</span>
-<span class="nc" id="L410">                    }</span>
-<span class="nc" id="L411">                }</span>
+<span class="nc" id="L402">                        DropdownMenuItem(</span>
+<span class="nc" id="L403">                            text = { Text(s.fileNewFolder) },</span>
+<span class="nc" id="L404">                            onClick = {</span>
+<span class="nc" id="L405">                                addMenu = false</span>
+<span class="nc" id="L406">                                editEntry = null</span>
+<span class="nc" id="L407">                                name = &quot;&quot;</span>
+<span class="nc" id="L408">                                editing = true</span>
+<span class="nc" id="L409">                            }</span>
+                        )
+                    }
+<span class="fc" id="L412">                }</span>
+<span class="fc" id="L413">            }</span>
+<span class="fc" id="L414">            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="pc bpc" id="L415" title="3 of 6 branches missed.">                TextButton(onClick = { navigate(RemoteFiles.parent(path)) }, enabled = available &amp;&amp; !busy &amp;&amp; path != &quot;/&quot;) {</span>
+<span class="fc" id="L416">                    Icon(Icons.Filled.ArrowUpward, null)</span>
+<span class="fc" id="L417">                    Spacer(Modifier.width(4.dp))</span>
+<span class="fc" id="L418">                    Text(s.fileParentDir)</span>
+                }
+<span class="fc" id="L420">                Text(String.format(s.fileItemCount, entries.size), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall)</span>
+<span class="pc bpc" id="L421" title="2 of 4 branches missed.">                TextButton(onClick = { navigate(&quot;/sdcard&quot;) }, enabled = available &amp;&amp; !busy) {</span>
+<span class="fc" id="L422">                    Text(s.fileStorage)</span>
+                }
             }
-<span class="nc" id="L413">        }</span>
-<span class="nc" id="L414">        Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {</span>
-<span class="nc bnc" id="L415" title="All 4 branches missed.">            FloatingActionButton(onClick = { if (available &amp;&amp; !busy) addMenu = true }) {</span>
-<span class="nc" id="L416">                Icon(Icons.Filled.Add, s.fileAdd)</span>
+<span class="fc" id="L425">            OutlinedTextField(</span>
+<span class="fc" id="L426">                value = query,</span>
+<span class="pc" id="L427">                onValueChange = { queryState.value = it },</span>
+<span class="fc" id="L428">                singleLine = true,</span>
+<span class="fc" id="L429">                label = { Text(s.fileSearchHint) },</span>
+<span class="fc" id="L430">                leadingIcon = { Icon(Icons.Filled.Search, null) },</span>
+<span class="fc" id="L431">                modifier = Modifier.fillMaxWidth()</span>
+            )
+<span class="pc bpc" id="L433" title="1 of 2 branches missed.">            clipboard?.let { (entry, move) -&gt;</span>
+<span class="nc" id="L434">                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {</span>
+<span class="nc" id="L435">                    Text(</span>
+<span class="nc bnc" id="L436" title="All 2 branches missed.">                        text = (if (move) s.fileMovePrefix else s.fileCopyPrefix) + entry.name,</span>
+<span class="nc" id="L437">                        maxLines = 2,</span>
+<span class="nc" id="L438">                        overflow = TextOverflow.Ellipsis,</span>
+<span class="nc" id="L439">                        modifier = Modifier.align(Alignment.CenterVertically)</span>
+                    )
+<span class="nc" id="L441">                    Row(verticalAlignment = Alignment.CenterVertically) {</span>
+<span class="nc bnc" id="L442" title="All 4 branches missed.">                        TextButton(onClick = { pasteConfirm = true }, enabled = available &amp;&amp; !busy) {</span>
+<span class="nc" id="L443">                            Text(s.filePasteHere, textAlign = TextAlign.Center)</span>
+                        }
+<span class="nc bnc" id="L445" title="All 2 branches missed.">                        IconButton(onClick = { clipboard = null }, enabled = !busy) {</span>
+<span class="nc" id="L446">                            Icon(Icons.Filled.Close, s.cancel)</span>
+                        }
+<span class="nc" id="L448">                    }</span>
+                }
+<span class="nc" id="L450">            }</span>
+<span class="pc bpc" id="L451" title="2 of 4 branches missed.">            if (busy || isPreviewLoading) {</span>
+<span class="nc" id="L452">                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())</span>
+<span class="nc bnc" id="L453" title="All 4 branches missed.">                if (status.isNotBlank()) {</span>
+<span class="nc" id="L454">                    Text(status, style = MaterialTheme.typography.bodySmall)</span>
+                }
             }
-<span class="nc" id="L418">            DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {</span>
-<span class="nc" id="L419">                DropdownMenuItem(</span>
-<span class="nc" id="L420">                    text = { Text(s.fileUpload) },</span>
-<span class="nc" id="L421">                    onClick = {</span>
-<span class="nc" id="L422">                        addMenu = false</span>
-<span class="nc" id="L423">                        uploadDirectory = path</span>
-<span class="nc" id="L424">                        uploadLauncher.launch(arrayOf(&quot;*/*&quot;))</span>
-<span class="nc" id="L425">                    }</span>
-                )
-<span class="nc" id="L427">                DropdownMenuItem(</span>
-<span class="nc" id="L428">                    text = { Text(s.fileNewFolder) },</span>
-<span class="nc" id="L429">                    onClick = {</span>
-<span class="nc" id="L430">                        addMenu = false</span>
-<span class="nc" id="L431">                        editEntry = null</span>
-<span class="nc" id="L432">                        name = &quot;&quot;</span>
-<span class="nc" id="L433">                        editing = true</span>
-<span class="nc" id="L434">                    }</span>
-                )
+<span class="pc bpc" id="L457" title="1 of 2 branches missed.">            if (!available) {</span>
+<span class="nc" id="L458">                Text(s.fileConnectDeviceHint, modifier = Modifier.padding(16.dp))</span>
+<span class="pc bpc" id="L459" title="4 of 6 branches missed.">            } else if (!busy &amp;&amp; visible.isEmpty() &amp;&amp; error == null) {</span>
+<span class="nc" id="L460">                Text(s.fileEmpty, modifier = Modifier.padding(16.dp))</span>
             }
-<span class="nc" id="L437">        }</span>
-<span class="nc" id="L438">    }</span>
+<span class="fc" id="L462">        }</span>
+    }
 
-<span class="nc bnc" id="L440" title="All 2 branches missed.">    selected?.let { entry -&gt;</span>
-<span class="nc" id="L441">        val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
-<span class="nc" id="L442">        AlertDialog(</span>
-<span class="nc" id="L443">            onDismissRequest = { selected = null },</span>
-<span class="nc" id="L444">            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },</span>
-<span class="nc" id="L445">            text = {</span>
-<span class="nc" id="L446">                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
-<span class="nc bnc" id="L447" title="All 2 branches missed.">                    if (entry.isFile) {</span>
-<span class="nc bnc" id="L448" title="All 4 branches missed.">                        TextButton(enabled = available &amp;&amp; !busy, onClick = {</span>
-<span class="nc" id="L449">                            selected = null</span>
-<span class="nc" id="L450">                            permissionEntry = entry</span>
-<span class="nc" id="L451">                        }) { Text(permissionLabels.permissions) }</span>
+    // The controls may be far above the viewport when a file action fails.
+<span class="fc bfc" id="L466" title="All 2 branches covered.">    error?.let { message -&gt;</span>
+<span class="fc" id="L467">        AdaptiveActionDialog(</span>
+<span class="pc" id="L468">            onDismissRequest = { error = null },</span>
+<span class="fc" id="L469">            title = { Text(s.fileOpFailed) },</span>
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">            text = { if (message != s.fileOpFailed) ScrollableDialogText(message) },</span>
+<span class="fc" id="L471">            confirmButton = { TextButton(onClick = { error = null }) { Text(s.close) } }</span>
+        )
+<span class="fc" id="L473">    }</span>
+
+<span class="fc bfc" id="L475" title="All 2 branches covered.">    selected?.let { entry -&gt;</span>
+<span class="fc" id="L476">        val ext = entry.name.substringAfterLast('.', &quot;&quot;).lowercase()</span>
+<span class="fc" id="L477">        AdaptiveActionDialog(</span>
+<span class="pc" id="L478">            onDismissRequest = { selected = null },</span>
+<span class="fc" id="L479">            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },</span>
+<span class="fc" id="L480">            text = {</span>
+<span class="fc" id="L481">                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">                    if (entry.isFile) {</span>
+<span class="pc bpc" id="L483" title="2 of 4 branches missed.">                        TextButton(enabled = available &amp;&amp; !busy, onClick = {</span>
+<span class="nc" id="L484">                            selected = null</span>
+<span class="nc" id="L485">                            permissionEntry = entry</span>
+<span class="pc" id="L486">                        }) { Text(permissionLabels.permissions) }</span>
                     }
                     // APK 快捷安装入口
-<span class="nc bnc" id="L454" title="All 4 branches missed.">                    if (entry.isFile &amp;&amp; ext == &quot;apk&quot;) {</span>
-<span class="nc" id="L455">                        TextButton(onClick = {</span>
-<span class="nc" id="L456">                            selected = null</span>
-<span class="nc" id="L457">                            installApkEntry = entry</span>
-<span class="nc" id="L458">                        }) {</span>
-<span class="nc" id="L459">                            Icon(Icons.Filled.Android, null, modifier = Modifier.size(18.dp), tint = Color(0xFF4ADE80))</span>
-<span class="nc" id="L460">                            Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L461">                            Text(s.fileActionInstall, fontWeight = FontWeight.Bold, color = Color(0xFF4ADE80))</span>
+<span class="pc bpc" id="L489" title="2 of 4 branches missed.">                    if (entry.isFile &amp;&amp; ext == &quot;apk&quot;) {</span>
+<span class="nc" id="L490">                        TextButton(onClick = {</span>
+<span class="nc" id="L491">                            selected = null</span>
+<span class="nc" id="L492">                            installApkEntry = entry</span>
+<span class="nc" id="L493">                        }) {</span>
+<span class="nc" id="L494">                            Icon(Icons.Filled.Android, null, modifier = Modifier.size(18.dp), tint = Color(0xFF4ADE80))</span>
+<span class="nc" id="L495">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L496">                            Text(s.fileActionInstall, fontWeight = FontWeight.Bold, color = Color(0xFF4ADE80))</span>
                         }
                     }
                     // SH 脚本免可执行权限直接运行入口
-<span class="nc bnc" id="L465" title="All 4 branches missed.">                    if (entry.isFile &amp;&amp; ext == &quot;sh&quot;) {</span>
-<span class="nc" id="L466">                        TextButton(onClick = {</span>
-<span class="nc" id="L467">                            selected = null</span>
-<span class="nc" id="L468">                            runScriptEntry = entry</span>
-<span class="nc" id="L469">                        }) {</span>
-<span class="nc" id="L470">                            Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp), tint = Color(0xFFC084FC))</span>
-<span class="nc" id="L471">                            Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L472">                            Text(s.fileActionRunScript, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC))</span>
+<span class="pc bpc" id="L500" title="2 of 4 branches missed.">                    if (entry.isFile &amp;&amp; ext == &quot;sh&quot;) {</span>
+<span class="nc" id="L501">                        TextButton(onClick = {</span>
+<span class="nc" id="L502">                            selected = null</span>
+<span class="nc" id="L503">                            runScriptEntry = entry</span>
+<span class="nc" id="L504">                        }) {</span>
+<span class="nc" id="L505">                            Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp), tint = Color(0xFFC084FC))</span>
+<span class="nc" id="L506">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L507">                            Text(s.fileActionRunScript, fontWeight = FontWeight.Bold, color = Color(0xFFC084FC))</span>
                         }
                     }
-<span class="nc bnc" id="L475" title="All 2 branches missed.">                    if (entry.isFile) {</span>
-<span class="nc" id="L476">                        TextButton(onClick = {</span>
-<span class="nc" id="L477">                            selected = null</span>
-<span class="nc" id="L478">                            pendingDownload = entry</span>
-<span class="nc" id="L479">                            saveLauncher.launch(entry.name)</span>
-<span class="nc" id="L480">                        }) {</span>
-<span class="nc" id="L481">                            Text(s.fileActionDownload)</span>
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">                    if (entry.isFile) {</span>
+<span class="fc" id="L511">                        TextButton(onClick = {</span>
+<span class="nc" id="L512">                            selected = null</span>
+<span class="nc" id="L513">                            pendingDownload = entry</span>
+<span class="nc" id="L514">                            saveLauncher.launch(entry.name)</span>
+<span class="pc" id="L515">                        }) {</span>
+<span class="fc" id="L516">                            Text(s.fileActionDownload)</span>
                         }
                     }
-<span class="nc" id="L484">                    TextButton(onClick = {</span>
-<span class="nc" id="L485">                        selected = null</span>
-<span class="nc" id="L486">                        editEntry = entry</span>
-<span class="nc" id="L487">                        name = entry.name</span>
-<span class="nc" id="L488">                        editing = true</span>
-<span class="nc" id="L489">                    }) {</span>
-<span class="nc" id="L490">                        Text(s.rename)</span>
+<span class="fc" id="L519">                    TextButton(onClick = {</span>
+<span class="fc" id="L520">                        selected = null</span>
+<span class="fc" id="L521">                        editEntry = entry</span>
+<span class="fc" id="L522">                        name = entry.name</span>
+<span class="fc" id="L523">                        editing = true</span>
+<span class="fc" id="L524">                    }) {</span>
+<span class="fc" id="L525">                        Text(s.rename)</span>
                     }
-<span class="nc" id="L492">                    TextButton(onClick = {</span>
-<span class="nc" id="L493">                        selected = null</span>
-<span class="nc" id="L494">                        clipboard = entry to false</span>
-<span class="nc" id="L495">                    }) {</span>
-<span class="nc" id="L496">                        Text(s.copy)</span>
+<span class="fc" id="L527">                    TextButton(onClick = {</span>
+<span class="nc" id="L528">                        selected = null</span>
+<span class="nc" id="L529">                        clipboard = entry to false</span>
+<span class="pc" id="L530">                    }) {</span>
+<span class="fc" id="L531">                        Text(s.copy)</span>
                     }
-<span class="nc" id="L498">                    TextButton(onClick = {</span>
-<span class="nc" id="L499">                        selected = null</span>
-<span class="nc" id="L500">                        clipboard = entry to true</span>
-<span class="nc" id="L501">                    }) {</span>
-<span class="nc" id="L502">                        Text(s.fileActionMove)</span>
+<span class="fc" id="L533">                    TextButton(onClick = {</span>
+<span class="nc" id="L534">                        selected = null</span>
+<span class="nc" id="L535">                        clipboard = entry to true</span>
+<span class="pc" id="L536">                    }) {</span>
+<span class="fc" id="L537">                        Text(s.fileActionMove)</span>
                     }
-<span class="nc" id="L504">                    TextButton(onClick = {</span>
-<span class="nc" id="L505">                        selected = null</span>
-<span class="nc" id="L506">                        runOperation(s.fileActionProperties) {</span>
-<span class="nc" id="L507">                            propertyDetails = withContext(Dispatchers.IO) {</span>
-<span class="nc bnc" id="L508" title="All 2 branches missed.">                                val remote = requireNotNull(files)</span>
-<span class="nc" id="L509">                                val raw = remote.properties(entry)</span>
-<span class="nc" id="L510">                                val permissions = try {</span>
-<span class="nc" id="L511">                                    remote.permissions(entry)</span>
-<span class="nc" id="L512">                                } catch (e: CancellationException) {</span>
-<span class="nc" id="L513">                                    throw e</span>
-<span class="nc" id="L514">                                } catch (_: Exception) {</span>
-<span class="nc" id="L515">                                    null</span>
+<span class="fc" id="L539">                    TextButton(onClick = {</span>
+<span class="nc" id="L540">                        selected = null</span>
+<span class="nc" id="L541">                        runOperation(s.fileActionProperties) {</span>
+<span class="nc" id="L542">                            propertyDetails = withContext(Dispatchers.IO) {</span>
+<span class="nc bnc" id="L543" title="All 2 branches missed.">                                val remote = requireNotNull(files)</span>
+<span class="nc" id="L544">                                val raw = remote.properties(entry)</span>
+<span class="nc" id="L545">                                val permissions = try {</span>
+<span class="nc" id="L546">                                    remote.permissions(entry)</span>
+<span class="nc" id="L547">                                } catch (e: CancellationException) {</span>
+<span class="nc" id="L548">                                    throw e</span>
+<span class="nc" id="L549">                                } catch (_: Exception) {</span>
+<span class="nc" id="L550">                                    null</span>
                                 }
-<span class="nc" id="L517">                                FilePropertyDetails(entry, raw, permissions)</span>
+<span class="nc" id="L552">                                FilePropertyDetails(entry, raw, permissions)</span>
                             }
-<span class="nc" id="L519">                        }</span>
-<span class="nc" id="L520">                    }) {</span>
-<span class="nc" id="L521">                        Text(s.fileActionProperties)</span>
+<span class="nc" id="L554">                        }</span>
+<span class="pc" id="L555">                    }) {</span>
+<span class="fc" id="L556">                        Text(s.fileActionProperties)</span>
                     }
-<span class="nc" id="L523">                    TextButton(onClick = {</span>
-<span class="nc" id="L524">                        selected = null</span>
-<span class="nc" id="L525">                        deleteEntry = entry</span>
-<span class="nc" id="L526">                    }) {</span>
-<span class="nc" id="L527">                        Text(s.delete, color = MaterialTheme.colorScheme.error)</span>
+<span class="fc" id="L558">                    TextButton(onClick = {</span>
+<span class="nc" id="L559">                        selected = null</span>
+<span class="nc" id="L560">                        deleteEntry = entry</span>
+<span class="pc" id="L561">                    }) {</span>
+<span class="fc" id="L562">                        Text(s.delete, color = MaterialTheme.colorScheme.error)</span>
                     }
-<span class="nc" id="L529">                }</span>
+<span class="fc" id="L564">                }</span>
             },
-<span class="nc" id="L531">            confirmButton = {</span>
-<span class="nc" id="L532">                TextButton(onClick = { selected = null }) { Text(s.close) }</span>
+<span class="fc" id="L566">            confirmButton = {</span>
+<span class="pc" id="L567">                TextButton(onClick = { selected = null }) { Text(s.close) }</span>
             }
         )
-<span class="nc" id="L535">    }</span>
+<span class="fc" id="L570">    }</span>
 
-<span class="nc bnc" id="L537" title="All 2 branches missed.">    if (editing) {</span>
-<span class="nc" id="L538">        AlertDialog(</span>
-<span class="nc" id="L539">            onDismissRequest = { editing = false },</span>
-<span class="nc bnc" id="L540" title="All 2 branches missed.">            title = { Text(if (editEntry == null) s.fileNewFolder else s.rename) },</span>
-<span class="nc" id="L541">            text = {</span>
-<span class="nc" id="L542">                OutlinedTextField(</span>
-<span class="nc" id="L543">                    value = name,</span>
-<span class="nc" id="L544">                    onValueChange = { name = it },</span>
-<span class="nc" id="L545">                    singleLine = true,</span>
-<span class="nc" id="L546">                    label = { Text(s.fileNameLabel) }</span>
+<span class="fc bfc" id="L572" title="All 2 branches covered.">    if (editing) {</span>
+<span class="fc" id="L573">        AdaptiveActionDialog(</span>
+<span class="pc" id="L574">            onDismissRequest = { editing = false },</span>
+<span class="pc bpc" id="L575" title="1 of 2 branches missed.">            title = { Text(if (editEntry == null) s.fileNewFolder else s.rename) },</span>
+<span class="fc" id="L576">            text = {</span>
+<span class="fc" id="L577">                OutlinedTextField(</span>
+<span class="fc" id="L578">                    value = name,</span>
+<span class="fc" id="L579">                    onValueChange = { name = it },</span>
+<span class="fc" id="L580">                    singleLine = true,</span>
+<span class="fc" id="L581">                    label = { Text(s.fileNameLabel) }</span>
                 )
             },
-<span class="nc" id="L549">            confirmButton = {</span>
-<span class="nc" id="L550">                TextButton(</span>
-<span class="nc bnc" id="L551" title="All 6 branches missed.">                    enabled = name.isNotBlank() &amp;&amp; !busy,</span>
-<span class="nc" id="L552">                    onClick = {</span>
-<span class="nc" id="L553">                        val entry = editEntry</span>
-<span class="nc" id="L554">                        val newName = name</span>
-<span class="nc" id="L555">                        editing = false</span>
-<span class="nc" id="L556">                        runOperation(s.fileSaving) {</span>
-<span class="nc" id="L557">                            withContext(Dispatchers.IO) {</span>
-<span class="nc bnc" id="L558" title="All 4 branches missed.">                                if (entry == null) requireNotNull(files).mkdir(path, newName)</span>
-<span class="nc bnc" id="L559" title="All 2 branches missed.">                                else requireNotNull(files).rename(entry, newName)</span>
+<span class="fc" id="L584">            confirmButton = {</span>
+<span class="fc" id="L585">                TextButton(</span>
+<span class="pc bpc" id="L586" title="3 of 6 branches missed.">                    enabled = name.isNotBlank() &amp;&amp; !busy,</span>
+<span class="fc" id="L587">                    onClick = {</span>
+<span class="fc" id="L588">                        val entry = editEntry</span>
+<span class="fc" id="L589">                        val newName = name</span>
+<span class="fc" id="L590">                        editing = false</span>
+<span class="fc" id="L591">                        runOperation(s.fileSaving) {</span>
+<span class="fc" id="L592">                            withContext(Dispatchers.IO) {</span>
+<span class="nc bnc" id="L593" title="All 4 branches missed.">                                if (entry == null) requireNotNull(files).mkdir(path, newName)</span>
+<span class="nc bnc" id="L594" title="All 2 branches missed.">                                else requireNotNull(files).rename(entry, newName)</span>
                             }
-<span class="nc" id="L561">                            reload(path)</span>
-<span class="nc" id="L562">                        }</span>
-<span class="nc" id="L563">                    }</span>
-<span class="nc" id="L564">                ) {</span>
-<span class="nc" id="L565">                    Text(s.confirm)</span>
+<span class="nc" id="L596">                            reload(path)</span>
+<span class="nc" id="L597">                        }</span>
+<span class="fc" id="L598">                    }</span>
+<span class="fc" id="L599">                ) {</span>
+<span class="fc" id="L600">                    Text(s.confirm)</span>
                 }
             },
-<span class="nc" id="L568">            dismissButton = {</span>
-<span class="nc" id="L569">                TextButton(onClick = { editing = false }) { Text(s.cancel) }</span>
+<span class="fc" id="L603">            dismissButton = {</span>
+<span class="pc" id="L604">                TextButton(onClick = { editing = false }) { Text(s.cancel) }</span>
             }
         )
     }
 
-<span class="nc bnc" id="L574" title="All 2 branches missed.">    deleteEntry?.let { entry -&gt;</span>
-<span class="nc" id="L575">        AlertDialog(</span>
-<span class="nc" id="L576">            onDismissRequest = { deleteEntry = null },</span>
-<span class="nc" id="L577">            title = { Text(s.fileDeleteConfirmTitle) },</span>
-<span class="nc" id="L578">            text = {</span>
-<span class="nc bnc" id="L579" title="All 2 branches missed.">                Text(entry.path + &quot;\n\n&quot; + if (entry.isDirectory) s.fileDeleteDirMsg else s.fileDeleteFileMsg)</span>
+<span class="pc bpc" id="L609" title="1 of 2 branches missed.">    deleteEntry?.let { entry -&gt;</span>
+<span class="nc" id="L610">        AdaptiveActionDialog(</span>
+<span class="nc" id="L611">            onDismissRequest = { deleteEntry = null },</span>
+<span class="nc" id="L612">            title = { Text(s.fileDeleteConfirmTitle) },</span>
+<span class="nc" id="L613">            text = {</span>
+<span class="nc bnc" id="L614" title="All 2 branches missed.">                ScrollableDialogText(entry.path + &quot;\n\n&quot; + if (entry.isDirectory) s.fileDeleteDirMsg else s.fileDeleteFileMsg)</span>
             },
-<span class="nc" id="L581">            confirmButton = {</span>
-<span class="nc" id="L582">                TextButton(onClick = {</span>
-<span class="nc" id="L583">                    deleteEntry = null</span>
-<span class="nc" id="L584">                    runOperation(s.delete) {</span>
-<span class="nc bnc" id="L585" title="All 2 branches missed.">                        withContext(Dispatchers.IO) { requireNotNull(files).delete(entry) }</span>
-<span class="nc" id="L586">                        reload(path)</span>
-<span class="nc" id="L587">                    }</span>
-<span class="nc" id="L588">                }) {</span>
-<span class="nc" id="L589">                    Text(s.delete, color = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L616">            confirmButton = {</span>
+<span class="nc" id="L617">                TextButton(onClick = {</span>
+<span class="nc" id="L618">                    deleteEntry = null</span>
+<span class="nc" id="L619">                    runOperation(s.delete) {</span>
+<span class="nc bnc" id="L620" title="All 2 branches missed.">                        withContext(Dispatchers.IO) { requireNotNull(files).delete(entry) }</span>
+<span class="nc" id="L621">                        reload(path)</span>
+<span class="nc" id="L622">                    }</span>
+<span class="nc" id="L623">                }) {</span>
+<span class="nc" id="L624">                    Text(s.delete, color = MaterialTheme.colorScheme.error)</span>
                 }
             },
-<span class="nc" id="L592">            dismissButton = {</span>
-<span class="nc" id="L593">                TextButton(onClick = { deleteEntry = null }) { Text(s.cancel) }</span>
-            }
-        )
-<span class="nc" id="L596">    }</span>
-
-    // 安装未知应用风险提示弹窗
-<span class="nc bnc" id="L599" title="All 2 branches missed.">    installApkEntry?.let { entry -&gt;</span>
-<span class="nc" id="L600">        AlertDialog(</span>
-<span class="nc" id="L601">            onDismissRequest = { installApkEntry = null },</span>
-<span class="nc" id="L602">            title = { Text(s.fileInstallRiskTitle) },</span>
-<span class="nc" id="L603">            text = {</span>
-<span class="nc" id="L604">                Text(</span>
-<span class="nc" id="L605">                    text = &quot;${entry.name}\n${entry.path}\n\n${s.fileInstallRiskMsg}&quot;,</span>
-<span class="nc" id="L606">                    style = MaterialTheme.typography.bodyMedium</span>
-                )
-            },
-<span class="nc" id="L609">            confirmButton = {</span>
-<span class="nc" id="L610">                Button(</span>
-<span class="nc" id="L611">                    onClick = {</span>
-<span class="nc" id="L612">                        installApkEntry = null</span>
-<span class="nc" id="L613">                        Thread {</span>
-<span class="nc" id="L614">                            try {</span>
-<span class="nc bnc" id="L615" title="All 2 branches missed.">                                AdbManager.connection?.shell(&quot;pm install -r ${RemoteFiles.quote(entry.path)}&quot;)</span>
-<span class="nc" id="L616">                            } catch (_: Exception) {}</span>
-<span class="nc" id="L617">                        }.start()</span>
-<span class="nc" id="L618">                        report(s.fileInstallLaunched)</span>
-<span class="nc" id="L619">                    },</span>
-<span class="nc" id="L620">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
-<span class="nc" id="L621">                ) {</span>
-<span class="nc" id="L622">                    Text(s.fileInstallConfirmBtn)</span>
-                }
-            },
-<span class="nc" id="L625">            dismissButton = {</span>
-<span class="nc" id="L626">                OutlinedButton(onClick = { installApkEntry = null }) {</span>
-<span class="nc" id="L627">                    Text(s.cancel)</span>
-                }
+<span class="nc" id="L627">            dismissButton = {</span>
+<span class="nc" id="L628">                TextButton(onClick = { deleteEntry = null }) { Text(s.cancel) }</span>
             }
         )
 <span class="nc" id="L631">    }</span>
 
-    // 运行脚本安全风险提示弹窗
-<span class="nc bnc" id="L634" title="All 2 branches missed.">    runScriptEntry?.let { entry -&gt;</span>
-<span class="nc" id="L635">        AlertDialog(</span>
-<span class="nc" id="L636">            onDismissRequest = { runScriptEntry = null },</span>
-<span class="nc" id="L637">            title = { Text(s.fileRunScriptRiskTitle) },</span>
+    // 安装未知应用风险提示弹窗
+<span class="pc bpc" id="L634" title="1 of 2 branches missed.">    installApkEntry?.let { entry -&gt;</span>
+<span class="nc" id="L635">        AdaptiveActionDialog(</span>
+<span class="nc" id="L636">            onDismissRequest = { installApkEntry = null },</span>
+<span class="nc" id="L637">            title = { Text(s.fileInstallRiskTitle) },</span>
 <span class="nc" id="L638">            text = {</span>
 <span class="nc" id="L639">                Text(</span>
-<span class="nc" id="L640">                    text = &quot;${entry.name}\n${entry.path}\n\n${s.fileRunScriptRiskMsg}&quot;,</span>
-<span class="nc" id="L641">                    style = MaterialTheme.typography.bodyMedium</span>
+<span class="nc" id="L640">                    text = &quot;${entry.name}\n${entry.path}\n\n${s.fileInstallRiskMsg}&quot;,</span>
+<span class="nc" id="L641">                    modifier = Modifier.verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L642">                    style = MaterialTheme.typography.bodyMedium</span>
                 )
             },
-<span class="nc" id="L644">            confirmButton = {</span>
-<span class="nc" id="L645">                Button(</span>
-<span class="nc" id="L646">                    onClick = {</span>
-<span class="nc" id="L647">                        val targetPath = entry.path</span>
-<span class="nc" id="L648">                        val targetName = entry.name</span>
-<span class="nc" id="L649">                        val cmd = &quot;sh ${RemoteFiles.quote(targetPath)}&quot;</span>
-<span class="nc" id="L650">                        runScriptEntry = null</span>
-<span class="nc" id="L651">                        scriptResultTitle = targetName</span>
-<span class="nc" id="L652">                        scriptResultCommand = cmd</span>
-<span class="nc" id="L653">                        scriptResultOutput = null</span>
-<span class="nc" id="L654">                        isRunningScript = true</span>
-<span class="nc" id="L655">                        showScriptResultDialog = true</span>
-
-                        // 复用 AdbManager.execCapture 标准命令执行端口
-<span class="nc" id="L658">                        Thread {</span>
-<span class="nc bnc" id="L659" title="All 2 branches missed.">                            val output = if (connected) {</span>
-<span class="nc bnc" id="L660" title="All 2 branches missed.">                                AdbManager.execCapture(cmd).ifBlank { s.logNoOutput }</span>
-                            } else {
-<span class="nc" id="L662">                                s.terminalNotConnected</span>
-                            }
-<span class="nc" id="L664">                            scope.launch(Dispatchers.Main) {</span>
-<span class="nc" id="L665">                                scriptResultOutput = output</span>
-<span class="nc" id="L666">                                isRunningScript = false</span>
-<span class="nc" id="L667">                            }</span>
-<span class="nc" id="L668">                        }.start()</span>
-<span class="nc" id="L669">                    },</span>
-<span class="nc" id="L670">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
-<span class="nc" id="L671">                ) {</span>
-<span class="nc" id="L672">                    Text(s.fileRunScriptConfirmBtn)</span>
+<span class="nc" id="L645">            confirmButton = {</span>
+<span class="nc" id="L646">                Button(</span>
+<span class="nc" id="L647">                    onClick = {</span>
+<span class="nc" id="L648">                        installApkEntry = null</span>
+<span class="nc" id="L649">                        Thread {</span>
+<span class="nc" id="L650">                            try {</span>
+<span class="nc bnc" id="L651" title="All 2 branches missed.">                                AdbManager.connection?.shell(&quot;pm install -r ${RemoteFiles.quote(entry.path)}&quot;)</span>
+<span class="nc" id="L652">                            } catch (_: Exception) {}</span>
+<span class="nc" id="L653">                        }.start()</span>
+<span class="nc" id="L654">                        report(s.fileInstallLaunched)</span>
+<span class="nc" id="L655">                    },</span>
+<span class="nc" id="L656">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L657">                ) {</span>
+<span class="nc" id="L658">                    Text(s.fileInstallConfirmBtn, textAlign = TextAlign.Center)</span>
                 }
             },
-<span class="nc" id="L675">            dismissButton = {</span>
-<span class="nc" id="L676">                OutlinedButton(onClick = { runScriptEntry = null }) {</span>
-<span class="nc" id="L677">                    Text(s.cancel)</span>
+<span class="nc" id="L661">            dismissButton = {</span>
+<span class="nc" id="L662">                OutlinedButton(onClick = { installApkEntry = null }) {</span>
+<span class="nc" id="L663">                    Text(s.cancel)</span>
                 }
             }
         )
-<span class="nc" id="L681">    }</span>
+<span class="nc" id="L667">    }</span>
+
+    // 运行脚本安全风险提示弹窗
+<span class="pc bpc" id="L670" title="1 of 2 branches missed.">    runScriptEntry?.let { entry -&gt;</span>
+<span class="nc" id="L671">        AdaptiveActionDialog(</span>
+<span class="nc" id="L672">            onDismissRequest = { runScriptEntry = null },</span>
+<span class="nc" id="L673">            title = { Text(s.fileRunScriptRiskTitle) },</span>
+<span class="nc" id="L674">            text = {</span>
+<span class="nc" id="L675">                Text(</span>
+<span class="nc" id="L676">                    text = &quot;${entry.name}\n${entry.path}\n\n${s.fileRunScriptRiskMsg}&quot;,</span>
+<span class="nc" id="L677">                    modifier = Modifier.verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L678">                    style = MaterialTheme.typography.bodyMedium</span>
+                )
+            },
+<span class="nc" id="L681">            confirmButton = {</span>
+<span class="nc" id="L682">                Button(</span>
+<span class="nc" id="L683">                    onClick = {</span>
+<span class="nc" id="L684">                        val targetPath = entry.path</span>
+<span class="nc" id="L685">                        val targetName = entry.name</span>
+<span class="nc" id="L686">                        val cmd = &quot;sh ${RemoteFiles.quote(targetPath)}&quot;</span>
+<span class="nc" id="L687">                        runScriptEntry = null</span>
+<span class="nc" id="L688">                        scriptResultTitle = targetName</span>
+<span class="nc" id="L689">                        scriptResultCommand = cmd</span>
+<span class="nc" id="L690">                        scriptResultOutput = null</span>
+<span class="nc" id="L691">                        isRunningScript = true</span>
+<span class="nc" id="L692">                        showScriptResultDialog = true</span>
+
+                        // 复用 AdbManager.execCapture 标准命令执行端口
+<span class="nc" id="L695">                        Thread {</span>
+<span class="nc bnc" id="L696" title="All 2 branches missed.">                            val output = if (connected) {</span>
+<span class="nc bnc" id="L697" title="All 2 branches missed.">                                AdbManager.execCapture(cmd).ifBlank { s.logNoOutput }</span>
+                            } else {
+<span class="nc" id="L699">                                s.terminalNotConnected</span>
+                            }
+<span class="nc" id="L701">                            scope.launch(Dispatchers.Main) {</span>
+<span class="nc" id="L702">                                scriptResultOutput = output</span>
+<span class="nc" id="L703">                                isRunningScript = false</span>
+<span class="nc" id="L704">                            }</span>
+<span class="nc" id="L705">                        }.start()</span>
+<span class="nc" id="L706">                    },</span>
+<span class="nc" id="L707">                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)</span>
+<span class="nc" id="L708">                ) {</span>
+<span class="nc" id="L709">                    Text(s.fileRunScriptConfirmBtn, textAlign = TextAlign.Center)</span>
+                }
+            },
+<span class="nc" id="L712">            dismissButton = {</span>
+<span class="nc" id="L713">                OutlinedButton(onClick = { runScriptEntry = null }) {</span>
+<span class="nc" id="L714">                    Text(s.cancel)</span>
+                }
+            }
+        )
+<span class="nc" id="L718">    }</span>
 
     // 复用快捷指令命令结果展示视窗
-<span class="nc bnc" id="L684" title="All 2 branches missed.">    if (showScriptResultDialog) {</span>
-<span class="nc" id="L685">        CommandResultDialog(</span>
-<span class="nc" id="L686">            title = scriptResultTitle,</span>
-<span class="nc" id="L687">            command = scriptResultCommand,</span>
-<span class="nc" id="L688">            output = scriptResultOutput,</span>
-<span class="nc" id="L689">            isLoading = isRunningScript,</span>
-<span class="nc" id="L690">            s = s,</span>
-<span class="nc" id="L691">            onDismiss = { showScriptResultDialog = false }</span>
+<span class="pc bpc" id="L721" title="1 of 2 branches missed.">    if (showScriptResultDialog) {</span>
+<span class="nc" id="L722">        CommandResultDialog(</span>
+<span class="nc" id="L723">            title = scriptResultTitle,</span>
+<span class="nc" id="L724">            command = scriptResultCommand,</span>
+<span class="nc" id="L725">            output = scriptResultOutput,</span>
+<span class="nc" id="L726">            isLoading = isRunningScript,</span>
+<span class="nc" id="L727">            s = s,</span>
+<span class="nc" id="L728">            onDismiss = { showScriptResultDialog = false }</span>
         )
     }
 
-<span class="nc bnc" id="L695" title="All 2 branches missed.">    previewTextData?.let { (name, text) -&gt;</span>
-<span class="nc" id="L696">        com.aoooa.adb.ui.preview.TextFilePreview(name, text, s.fileCopyContent, s.close, emptyLabel = s.emptyFilePreview,</span>
-<span class="nc" id="L697">            onCopy = { copyToClipboard(text) }, onClose = { previewTextData = null })</span>
-<span class="nc" id="L698">    }</span>
-<span class="nc bnc" id="L699" title="All 2 branches missed.">    previewImageData?.let { (name, bitmap) -&gt;</span>
-<span class="nc" id="L700">        com.aoooa.adb.ui.preview.ImageFilePreview(name, bitmap, s.close) { previewImageData = null }</span>
-<span class="nc" id="L701">    }</span>
+<span class="pc bpc" id="L732" title="1 of 2 branches missed.">    previewTextData?.let { (name, text) -&gt;</span>
+<span class="nc" id="L733">        com.aoooa.adb.ui.preview.TextFilePreview(name, text, s.fileCopyContent, s.close, emptyLabel = s.emptyFilePreview,</span>
+<span class="nc" id="L734">            onCopy = { copyToClipboard(text) }, onClose = { previewTextData = null })</span>
+<span class="nc" id="L735">    }</span>
+<span class="pc bpc" id="L736" title="1 of 2 branches missed.">    previewImageData?.let { (name, bitmap) -&gt;</span>
+<span class="nc" id="L737">        com.aoooa.adb.ui.preview.ImageFilePreview(name, bitmap, s.close) { previewImageData = null }</span>
+<span class="nc" id="L738">    }</span>
 
-<span class="nc bnc" id="L703" title="All 2 branches missed.">    if (pasteConfirm) {</span>
-<span class="nc bnc" id="L704" title="All 2 branches missed.">        clipboard?.let { (entry, move) -&gt;</span>
-<span class="nc" id="L705">            AlertDialog(</span>
-<span class="nc" id="L706">                onDismissRequest = { pasteConfirm = false },</span>
-<span class="nc bnc" id="L707" title="All 2 branches missed.">                title = { Text(if (move) s.fileActionMove else s.copy) },</span>
-<span class="nc" id="L708">                text = {</span>
-<span class="nc" id="L709">                    Text(&quot;${entry.path}\n→ $path\n\n&quot; + s.filePasteConfirmMsg)</span>
+<span class="pc bpc" id="L740" title="1 of 2 branches missed.">    if (pasteConfirm) {</span>
+<span class="pc bnc" id="L741" title="All 2 branches missed.">        clipboard?.let { (entry, move) -&gt;</span>
+<span class="nc" id="L742">            AdaptiveActionDialog(</span>
+<span class="nc" id="L743">                onDismissRequest = { pasteConfirm = false },</span>
+<span class="nc bnc" id="L744" title="All 2 branches missed.">                title = { Text(if (move) s.fileActionMove else s.copy) },</span>
+<span class="nc" id="L745">                text = {</span>
+<span class="nc" id="L746">                    ScrollableDialogText(&quot;${entry.path}\n→ $path\n\n&quot; + s.filePasteConfirmMsg)</span>
                 },
-<span class="nc" id="L711">                confirmButton = {</span>
-<span class="nc" id="L712">                    TextButton(onClick = {</span>
-<span class="nc" id="L713">                        pasteConfirm = false</span>
-<span class="nc bnc" id="L714" title="All 2 branches missed.">                        runOperation(if (move) s.fileActionMove else s.copy) {</span>
-<span class="nc bnc" id="L715" title="All 2 branches missed.">                            withContext(Dispatchers.IO) { requireNotNull(files).transfer(entry, path, move) }</span>
-<span class="nc" id="L716">                            clipboard = null</span>
-<span class="nc" id="L717">                            reload(path)</span>
-<span class="nc" id="L718">                        }</span>
-<span class="nc" id="L719">                    }) {</span>
-<span class="nc" id="L720">                        Text(s.confirm)</span>
+<span class="nc" id="L748">                confirmButton = {</span>
+<span class="nc" id="L749">                    TextButton(onClick = {</span>
+<span class="nc" id="L750">                        pasteConfirm = false</span>
+<span class="nc bnc" id="L751" title="All 2 branches missed.">                        runOperation(if (move) s.fileActionMove else s.copy) {</span>
+<span class="nc bnc" id="L752" title="All 2 branches missed.">                            withContext(Dispatchers.IO) { requireNotNull(files).transfer(entry, path, move) }</span>
+<span class="nc" id="L753">                            clipboard = null</span>
+<span class="nc" id="L754">                            reload(path)</span>
+<span class="nc" id="L755">                        }</span>
+<span class="nc" id="L756">                    }) {</span>
+<span class="nc" id="L757">                        Text(s.confirm)</span>
                     }
                 },
-<span class="nc" id="L723">                dismissButton = {</span>
-<span class="nc" id="L724">                    TextButton(onClick = { pasteConfirm = false }) { Text(s.cancel) }</span>
+<span class="nc" id="L760">                dismissButton = {</span>
+<span class="nc" id="L761">                    TextButton(onClick = { pasteConfirm = false }) { Text(s.cancel) }</span>
                 }
             )
-<span class="nc" id="L727">        }</span>
+<span class="nc" id="L764">        }</span>
     }
 
-<span class="nc bnc" id="L730" title="All 2 branches missed.">    permissionEntry?.let { entry -&gt;</span>
-<span class="nc bnc" id="L731" title="All 4 branches missed.">        if (available &amp;&amp; files != null) {</span>
-<span class="nc" id="L732">            key(entry, files) { FilePermissionsDialog(s, entry, files) { permissionEntry = null } }</span>
+<span class="pc bpc" id="L767" title="1 of 2 branches missed.">    permissionEntry?.let { entry -&gt;</span>
+<span class="nc bnc" id="L768" title="All 4 branches missed.">        if (available &amp;&amp; files != null) {</span>
+<span class="nc" id="L769">            key(entry, files) { FilePermissionsDialog(s, entry, files) { permissionEntry = null } }</span>
         }
-<span class="nc" id="L734">    }</span>
+<span class="nc" id="L771">    }</span>
 
     // 属性查看弹窗（带格式化大小与原始精确字节数对比）
-<span class="nc bnc" id="L737" title="All 2 branches missed.">    propertyDetails?.let { details -&gt;</span>
-<span class="nc" id="L738">        val target = details.entry</span>
-<span class="nc" id="L739">        AlertDialog(</span>
-<span class="nc" id="L740">            onDismissRequest = { propertyDetails = null },</span>
-<span class="nc" id="L741">            title = { Text(s.fileActionProperties) },</span>
-<span class="nc" id="L742">            text = {</span>
-<span class="nc" id="L743">                Column(</span>
-<span class="nc" id="L744">                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),</span>
-<span class="nc" id="L745">                    verticalArrangement = Arrangement.spacedBy(8.dp)</span>
+<span class="pc bpc" id="L774" title="1 of 2 branches missed.">    propertyDetails?.let { details -&gt;</span>
+<span class="nc" id="L775">        val target = details.entry</span>
+<span class="nc" id="L776">        AlertDialog(</span>
+<span class="nc" id="L777">            onDismissRequest = { propertyDetails = null },</span>
+<span class="nc" id="L778">            title = { Text(s.fileActionProperties) },</span>
+<span class="nc" id="L779">            text = {</span>
+<span class="nc" id="L780">                Column(</span>
+<span class="nc" id="L781">                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),</span>
+<span class="nc" id="L782">                    verticalArrangement = Arrangement.spacedBy(8.dp)</span>
                 ) {
-<span class="nc bnc" id="L747" title="All 2 branches missed.">                    details.permissions?.let { permissions -&gt;</span>
-<span class="nc" id="L748">                        Text(permissionLabels.field(permissionLabels.permissions, permissions.label))</span>
-<span class="nc" id="L749">                        Text(permissionLabels.field(permissionLabels.owner, permissions.owner.label))</span>
-<span class="nc" id="L750">                        Text(permissionLabels.field(permissionLabels.group, permissions.group.label))</span>
-<span class="nc" id="L751">                    }</span>
-<span class="nc bnc" id="L752" title="All 2 branches missed.">                    if (target.isFile) {</span>
-<span class="nc" id="L753">                        Surface(</span>
-<span class="nc" id="L754">                            shape = RoundedCornerShape(6.dp),</span>
-<span class="nc" id="L755">                            color = MaterialTheme.colorScheme.surfaceVariant,</span>
-<span class="nc" id="L756">                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)</span>
-<span class="nc" id="L757">                        ) {</span>
-<span class="nc" id="L758">                            Text(</span>
-<span class="nc" id="L759">                                text = String.format(I18n.current.fileSizeLabel, formatFileSize(target.size), String.format(Locale.US, &quot;%,d&quot;, target.size)),</span>
-<span class="nc" id="L760">                                style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L761">                                fontWeight = FontWeight.Bold,</span>
-<span class="nc" id="L762">                                modifier = Modifier.padding(8.dp)</span>
+<span class="nc bnc" id="L784" title="All 2 branches missed.">                    details.permissions?.let { permissions -&gt;</span>
+<span class="nc" id="L785">                        Text(permissionLabels.field(permissionLabels.permissions, permissions.label))</span>
+<span class="nc" id="L786">                        Text(permissionLabels.field(permissionLabels.owner, permissions.owner.label))</span>
+<span class="nc" id="L787">                        Text(permissionLabels.field(permissionLabels.group, permissions.group.label))</span>
+<span class="nc" id="L788">                    }</span>
+<span class="nc bnc" id="L789" title="All 2 branches missed.">                    if (target.isFile) {</span>
+<span class="nc" id="L790">                        Surface(</span>
+<span class="nc" id="L791">                            shape = RoundedCornerShape(6.dp),</span>
+<span class="nc" id="L792">                            color = MaterialTheme.colorScheme.surfaceVariant,</span>
+<span class="nc" id="L793">                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)</span>
+<span class="nc" id="L794">                        ) {</span>
+<span class="nc" id="L795">                            Text(</span>
+<span class="nc" id="L796">                                text = String.format(I18n.current.fileSizeLabel, formatFileSize(target.size), String.format(Locale.US, &quot;%,d&quot;, target.size)),</span>
+<span class="nc" id="L797">                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L798">                                fontWeight = FontWeight.Bold,</span>
+<span class="nc" id="L799">                                modifier = Modifier.padding(8.dp)</span>
                             )
                         }
                     }
-<span class="nc" id="L766">                    Text(</span>
-<span class="nc" id="L767">                        text = details.raw,</span>
-<span class="nc" id="L768">                        fontFamily = FontFamily.Monospace,</span>
-<span class="nc" id="L769">                        fontSize = 12.sp</span>
+<span class="nc" id="L803">                    Text(</span>
+<span class="nc" id="L804">                        text = details.raw,</span>
+<span class="nc" id="L805">                        fontFamily = FontFamily.Monospace,</span>
+<span class="nc" id="L806">                        fontSize = 12.sp</span>
                     )
-<span class="nc" id="L771">                }</span>
+<span class="nc" id="L808">                }</span>
             },
-<span class="nc" id="L773">            confirmButton = {</span>
-<span class="nc" id="L774">                TextButton(onClick = { propertyDetails = null }) { Text(s.close) }</span>
+<span class="nc" id="L810">            confirmButton = {</span>
+<span class="nc" id="L811">                TextButton(onClick = { propertyDetails = null }) { Text(s.close) }</span>
             }
         )
-<span class="nc" id="L777">    }</span>
+<span class="nc" id="L814">    }</span>
 
-<span class="nc bnc" id="L779" title="All 2 branches missed.">    if (transferActive) {</span>
-<span class="nc" id="L780">        Dialog(onDismissRequest = {}) {</span>
-<span class="nc" id="L781">            Surface(shape = MaterialTheme.shapes.large) {</span>
-<span class="nc" id="L782">                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {</span>
-<span class="nc" id="L783">                    Text(status)</span>
-<span class="nc" id="L784">                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())</span>
-<span class="nc" id="L785">                    Text(&quot;${(progress * 100).toInt()}%&quot;)</span>
-<span class="nc" id="L786">                    Text(s.fileTransferKeepConnected, style = MaterialTheme.typography.bodySmall)</span>
-<span class="nc" id="L787">                }</span>
+<span class="pc bpc" id="L816" title="1 of 2 branches missed.">    if (transferActive) {</span>
+<span class="nc" id="L817">        Dialog(onDismissRequest = {}) {</span>
+<span class="nc" id="L818">            Surface(shape = MaterialTheme.shapes.large) {</span>
+<span class="nc" id="L819">                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {</span>
+<span class="nc" id="L820">                    Text(status)</span>
+<span class="nc" id="L821">                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())</span>
+<span class="nc" id="L822">                    Text(&quot;${(progress * 100).toInt()}%&quot;)</span>
+<span class="nc" id="L823">                    Text(s.fileTransferKeepConnected, style = MaterialTheme.typography.bodySmall)</span>
+<span class="nc" id="L824">                }</span>
             }
         }
     }

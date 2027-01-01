@@ -18,9 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.mcp.AdbMcpServer
 import com.aoooa.adb.ui.SettingsSubPage
@@ -62,7 +62,7 @@ internal fun SettingsMcpConfigPage(
                 },
 <span class="nc" id="L63">                navigationIcon = {</span>
 <span class="nc" id="L64">                    IconButton(onClick = { onNavigate(SettingsSubPage.MCP) }) {</span>
-<span class="nc" id="L65">                        Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+<span class="nc" id="L65">                        Icon(Icons.Filled.ArrowBack, contentDescription = s.back)</span>
                     }
                 }
             )
@@ -104,7 +104,7 @@ internal fun SettingsMcpConfigPage(
 <span class="nc" id="L104">                            onValueChange = { input -&gt;</span>
 <span class="nc" id="L105">                                portText = input.filter { it.isDigit() }</span>
 <span class="nc" id="L106">                            },</span>
-<span class="nc" id="L107">                            label = { Text(&quot;Port&quot;) },</span>
+<span class="nc" id="L107">                            label = { Text(s.port) },</span>
 <span class="nc bnc" id="L108" title="All 2 branches missed.">                            isError = !isPortValid,</span>
 <span class="nc" id="L109">                            supportingText = {</span>
 <span class="nc bnc" id="L110" title="All 2 branches missed.">                                if (!isPortValid) {</span>
@@ -178,7 +178,7 @@ internal fun SettingsMcpConfigPage(
 <span class="nc" id="L178">                            label = {</span>
 <span class="nc" id="L179">                                Text(</span>
 <span class="nc" id="L180">                                    text = s.mcpSwitchAuth,</span>
-<span class="nc" id="L181">                                    fontSize = 13.sp,</span>
+<span class="nc" id="L181">                                    textAlign = TextAlign.Center,</span>
 <span class="nc bnc" id="L182" title="All 2 branches missed.">                                    fontWeight = if (authEnabled) FontWeight.Bold else FontWeight.Normal</span>
                                 )
                             },
@@ -219,17 +219,17 @@ internal fun SettingsMcpConfigPage(
 
 <span class="nc" id="L220">                            Spacer(Modifier.height(10.dp))</span>
 
-<span class="nc" id="L222">                            Row(</span>
+<span class="nc" id="L222">                            Column(</span>
 <span class="nc" id="L223">                                modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L224">                                horizontalArrangement = Arrangement.SpaceBetween,</span>
-<span class="nc" id="L225">                                verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L224">                                verticalArrangement = Arrangement.spacedBy(8.dp),</span>
+<span class="nc" id="L225">                                horizontalAlignment = Alignment.End</span>
                             ) {
 <span class="nc" id="L227">                                Text(</span>
 <span class="nc" id="L228">                                    text = &quot;Header: Authorization: Bearer &lt;token&gt;&quot;,</span>
 <span class="nc" id="L229">                                    style = MaterialTheme.typography.bodySmall,</span>
 <span class="nc" id="L230">                                    fontFamily = FontFamily.Monospace,</span>
 <span class="nc" id="L231">                                    color = MaterialTheme.colorScheme.onSurfaceVariant,</span>
-<span class="nc" id="L232">                                    modifier = Modifier.weight(1f)</span>
+<span class="nc" id="L232">                                    modifier = Modifier.fillMaxWidth()</span>
                                 )
 
 <span class="nc" id="L235">                                OutlinedButton(</span>
@@ -241,7 +241,7 @@ internal fun SettingsMcpConfigPage(
 <span class="nc" id="L241">                                ) {</span>
 <span class="nc" id="L242">                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))</span>
 <span class="nc" id="L243">                                    Spacer(Modifier.width(4.dp))</span>
-<span class="nc" id="L244">                                    Text(s.mcpTokenGenerate, fontSize = 12.sp)</span>
+<span class="nc" id="L244">                                    Text(s.mcpTokenGenerate, textAlign = TextAlign.Center)</span>
                                 }
 <span class="nc" id="L246">                            }</span>
                         }

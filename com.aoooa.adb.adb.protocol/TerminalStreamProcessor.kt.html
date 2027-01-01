@@ -8,7 +8,7 @@
  * 4. 处理控制字符与乱码过滤。
  */
 <span class="fc" id="L10">internal class TerminalStreamProcessor(</span>
-<span class="pc" id="L11">    private val onClearScreen: () -&gt; Unit = {},</span>
+<span class="fc" id="L11">    private val onClearScreen: () -&gt; Unit = {},</span>
 <span class="pc" id="L12">    private val onDirectory: (String) -&gt; Unit = {}</span>
 <span class="fc" id="L13">) {</span>
 <span class="fc" id="L14">    private val maxEscapeLength = 8192</span>
@@ -84,127 +84,128 @@
                                 'J' -&gt; {
 <span class="fc" id="L85">                                    val mode = csiParameter(rawParameters, 0, 0)</span>
 <span class="fc bfc" id="L86" title="All 2 branches covered.">                                    if (mode == 2 || mode == 3) {</span>
-<span class="fc" id="L87">                                        buffer.clear()</span>
-<span class="fc" id="L88">                                        onClearScreen()</span>
+<span class="fc" id="L87">                                        completedLines.clear()</span>
+<span class="fc" id="L88">                                        buffer.clear()</span>
+<span class="fc" id="L89">                                        onClearScreen()</span>
                                     } else {
-<span class="fc" id="L90">                                        buffer.erase(mode)</span>
+<span class="fc" id="L91">                                        buffer.erase(mode)</span>
                                     }
                                 }
-<span class="nc" id="L93">                                'C' -&gt; buffer.move(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
-<span class="fc" id="L94">                                'D' -&gt; buffer.move(-csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
-<span class="fc" id="L95">                                'G' -&gt; buffer.column(csiParameter(rawParameters, 0, 1).coerceAtLeast(1) - 1)</span>
-<span class="fc" id="L96">                                'H', 'f' -&gt; buffer.column(csiParameter(rawParameters, 1, 1).coerceAtLeast(1) - 1)</span>
-<span class="fc" id="L97">                                'P' -&gt; buffer.deleteChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
-<span class="fc" id="L98">                                '@' -&gt; buffer.insertBlanks(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
-<span class="fc" id="L99">                                'X' -&gt; buffer.eraseChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
-<span class="fc" id="L100">                                's' -&gt; buffer.saveCursor()</span>
-<span class="fc" id="L101">                                'u' -&gt; buffer.restoreCursor()</span>
+<span class="nc" id="L94">                                'C' -&gt; buffer.move(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
+<span class="fc" id="L95">                                'D' -&gt; buffer.move(-csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
+<span class="fc" id="L96">                                'G' -&gt; buffer.column(csiParameter(rawParameters, 0, 1).coerceAtLeast(1) - 1)</span>
+<span class="fc" id="L97">                                'H', 'f' -&gt; buffer.column(csiParameter(rawParameters, 1, 1).coerceAtLeast(1) - 1)</span>
+<span class="fc" id="L98">                                'P' -&gt; buffer.deleteChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
+<span class="fc" id="L99">                                '@' -&gt; buffer.insertBlanks(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
+<span class="fc" id="L100">                                'X' -&gt; buffer.eraseChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))</span>
+<span class="fc" id="L101">                                's' -&gt; buffer.saveCursor()</span>
+<span class="fc" id="L102">                                'u' -&gt; buffer.restoreCursor()</span>
                             }
                         }
                         ']' -&gt; {
                             // OSC 序列: \u001B] ... (\u0007 | \u001B\)
-<span class="fc" id="L106">                            i++</span>
-<span class="fc" id="L107">                            var oscClosed = false</span>
-<span class="fc bfc" id="L108" title="All 2 branches covered.">                            while (i &lt; len) {</span>
-<span class="fc bfc" id="L109" title="All 2 branches covered.">                                if (i - start &gt;= maxEscapeLength) {</span>
-<span class="fc" id="L110">                                    discard = next</span>
-<span class="pc bpc" id="L111" title="1 of 2 branches missed.">                                    oscEsc = input[i - 1] == '\u001B'</span>
-<span class="fc" id="L112">                                    continue@scan</span>
+<span class="fc" id="L107">                            i++</span>
+<span class="fc" id="L108">                            var oscClosed = false</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">                            while (i &lt; len) {</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">                                if (i - start &gt;= maxEscapeLength) {</span>
+<span class="fc" id="L111">                                    discard = next</span>
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">                                    oscEsc = input[i - 1] == '\u001B'</span>
+<span class="fc" id="L113">                                    continue@scan</span>
                                 }
-<span class="fc bfc" id="L114" title="All 2 branches covered.">                                if (input[i] == '\u0007') {</span>
-<span class="fc" id="L115">                                    i++</span>
-<span class="fc" id="L116">                                    oscClosed = true</span>
-<span class="fc" id="L117">                                    break</span>
-<span class="pc bpc" id="L118" title="1 of 6 branches missed.">                                } else if (input[i] == '\u001B' &amp;&amp; i + 1 &lt; len &amp;&amp; input[i + 1] == '\\') {</span>
-<span class="fc" id="L119">                                    i += 2</span>
-<span class="fc" id="L120">                                    oscClosed = true</span>
-<span class="fc" id="L121">                                    break</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">                                if (input[i] == '\u0007') {</span>
+<span class="fc" id="L116">                                    i++</span>
+<span class="fc" id="L117">                                    oscClosed = true</span>
+<span class="fc" id="L118">                                    break</span>
+<span class="pc bpc" id="L119" title="1 of 6 branches missed.">                                } else if (input[i] == '\u001B' &amp;&amp; i + 1 &lt; len &amp;&amp; input[i + 1] == '\\') {</span>
+<span class="fc" id="L120">                                    i += 2</span>
+<span class="fc" id="L121">                                    oscClosed = true</span>
+<span class="fc" id="L122">                                    break</span>
                                 }
-<span class="fc" id="L123">                                i++</span>
+<span class="fc" id="L124">                                i++</span>
                             }
-<span class="fc bfc" id="L125" title="All 2 branches covered.">                            if (!oscClosed) {</span>
-<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                                if (i - start &lt;= maxEscapeLength) pendingEscape = input.substring(start)</span>
-<span class="nc bnc" id="L127" title="All 2 branches missed.">                                else { discard = next; oscEsc = input.last() == '\u001B' }</span>
-<span class="fc" id="L128">                                break</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">                            if (!oscClosed) {</span>
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">                                if (i - start &lt;= maxEscapeLength) pendingEscape = input.substring(start)</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                                else { discard = next; oscEsc = input.last() == '\u001B' }</span>
+<span class="fc" id="L129">                                break</span>
                             }
-<span class="pc bpc" id="L130" title="1 of 2 branches missed.">                            if (i - start &gt; maxEscapeLength) continue</span>
-<span class="fc bfc" id="L131" title="All 2 branches covered.">                            val terminatorSize = if (input[i - 1] == '\u0007') 1 else 2</span>
-<span class="fc" id="L132">                            val osc = input.substring(start + 2, i - terminatorSize)</span>
-<span class="pc bpc" id="L133" title="1 of 2 branches missed.">                            TerminalDirectoryProtocol.directory(osc)?.let(onDirectory)</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">                            if (i - start &gt; maxEscapeLength) continue</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">                            val terminatorSize = if (input[i - 1] == '\u0007') 1 else 2</span>
+<span class="fc" id="L133">                            val osc = input.substring(start + 2, i - terminatorSize)</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">                            TerminalDirectoryProtocol.directory(osc)?.let(onDirectory)</span>
                         }
                         '(', ')', '*', '+' -&gt; {
                             // 指定字符集序列 (如 \u001B(B)
-<span class="nc" id="L137">                            i++</span>
-<span class="nc bnc" id="L138" title="All 2 branches missed.">                            if (i &lt; len) {</span>
-<span class="nc" id="L139">                                i++ // 吸收字符集标识</span>
+<span class="nc" id="L138">                            i++</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                            if (i &lt; len) {</span>
+<span class="nc" id="L140">                                i++ // 吸收字符集标识</span>
                             } else {
-<span class="nc" id="L141">                                pendingEscape = input.substring(start)</span>
-<span class="nc" id="L142">                                break</span>
+<span class="nc" id="L142">                                pendingEscape = input.substring(start)</span>
+<span class="nc" id="L143">                                break</span>
                             }
                         }
                         else -&gt; {
                             // 单字节转义 (如 \u001BM, \u001B7, \u001B8 等)，安全吸收
-<span class="nc" id="L147">                            i++</span>
+<span class="nc" id="L148">                            i++</span>
                         }
                     }
                 }
                 // \r\n 换行
-<span class="fc bfc" id="L152" title="All 6 branches covered.">                c == '\r' &amp;&amp; i + 1 &lt; len &amp;&amp; input[i + 1] == '\n' -&gt; {</span>
-<span class="fc" id="L153">                    completedLines.add(buffer.toString())</span>
-<span class="fc" id="L154">                    buffer.clear()</span>
-<span class="fc" id="L155">                    i += 2</span>
+<span class="fc bfc" id="L153" title="All 6 branches covered.">                c == '\r' &amp;&amp; i + 1 &lt; len &amp;&amp; input[i + 1] == '\n' -&gt; {</span>
+<span class="fc" id="L154">                    completedLines.add(buffer.toString())</span>
+<span class="fc" id="L155">                    buffer.clear()</span>
+<span class="fc" id="L156">                    i += 2</span>
                 }
                 // 单独的 \n 换行
-<span class="fc bfc" id="L158" title="All 2 branches covered.">                c == '\n' -&gt; {</span>
-<span class="fc" id="L159">                    completedLines.add(buffer.toString())</span>
-<span class="fc" id="L160">                    buffer.clear()</span>
-<span class="fc" id="L161">                    i++</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">                c == '\n' -&gt; {</span>
+<span class="fc" id="L160">                    completedLines.add(buffer.toString())</span>
+<span class="fc" id="L161">                    buffer.clear()</span>
+<span class="fc" id="L162">                    i++</span>
                 }
                 // 单独的 \r 回车（行首光标重置，不依赖后续数据块）
-<span class="fc bfc" id="L164" title="All 2 branches covered.">                c == '\r' -&gt; {</span>
-<span class="fc" id="L165">                    buffer.carriageReturn()</span>
-<span class="fc" id="L166">                    i++</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">                c == '\r' -&gt; {</span>
+<span class="fc" id="L166">                    buffer.carriageReturn()</span>
+<span class="fc" id="L167">                    i++</span>
                 }
                 // \b 退格 (Backspace) 与 0x7F (DEL)
-<span class="pc bpc" id="L169" title="2 of 4 branches missed.">                c == '\b' || c.code == 0x7F -&gt; {</span>
-<span class="nc" id="L170">                    buffer.backspace()</span>
-<span class="nc" id="L171">                    i++</span>
+<span class="pc bpc" id="L170" title="2 of 4 branches missed.">                c == '\b' || c.code == 0x7F -&gt; {</span>
+<span class="nc" id="L171">                    buffer.backspace()</span>
+<span class="nc" id="L172">                    i++</span>
                 }
                 // \t 制表符展开到下一个 8 列制表位
-<span class="fc bfc" id="L174" title="All 2 branches covered.">                c == '\t' -&gt; {</span>
-<span class="fc" id="L175">                    buffer.tab()</span>
-<span class="fc" id="L176">                    i++</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">                c == '\t' -&gt; {</span>
+<span class="fc" id="L176">                    buffer.tab()</span>
+<span class="fc" id="L177">                    i++</span>
                 }
                 // 忽略其他不可打印控制字节
-<span class="pc bpc" id="L179" title="1 of 2 branches missed.">                c.code &lt; 32 -&gt; {</span>
-<span class="nc" id="L180">                    i++</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">                c.code &lt; 32 -&gt; {</span>
+<span class="nc" id="L181">                    i++</span>
                 }
                 else -&gt; {
-<span class="fc bfc" id="L183" title="All 4 branches covered.">                    if (Character.isHighSurrogate(c) &amp;&amp; i + 1 == len) {</span>
-<span class="fc" id="L184">                        pendingEscape = c.toString()</span>
-<span class="fc" id="L185">                        break</span>
+<span class="fc bfc" id="L184" title="All 4 branches covered.">                    if (Character.isHighSurrogate(c) &amp;&amp; i + 1 == len) {</span>
+<span class="fc" id="L185">                        pendingEscape = c.toString()</span>
+<span class="fc" id="L186">                        break</span>
                     }
-<span class="fc" id="L187">                    val codePoint = Character.codePointAt(input, i)</span>
-<span class="fc" id="L188">                    buffer.appendCodePoint(codePoint)</span>
-<span class="fc" id="L189">                    i += Character.charCount(codePoint)</span>
+<span class="fc" id="L188">                    val codePoint = Character.codePointAt(input, i)</span>
+<span class="fc" id="L189">                    buffer.appendCodePoint(codePoint)</span>
+<span class="fc" id="L190">                    i += Character.charCount(codePoint)</span>
                 }
             }
         }
-<span class="fc" id="L193">        return completedLines to buffer.toString()</span>
+<span class="fc" id="L194">        return completedLines to buffer.toString()</span>
     }
 
     private fun csiParameter(raw: String, index: Int, default: Int): Int {
-<span class="fc bfc" id="L197" title="All 4 branches covered.">        if (raw.isEmpty()) return default</span>
-<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        val part = raw.split(';').getOrNull(index) ?: return default</span>
-<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        return part.toIntOrNull() ?: default</span>
+<span class="fc bfc" id="L198" title="All 4 branches covered.">        if (raw.isEmpty()) return default</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        val part = raw.split(';').getOrNull(index) ?: return default</span>
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">        return part.toIntOrNull() ?: default</span>
     }
 
     @Synchronized
     fun clear() {
-<span class="fc" id="L204">        discard = null</span>
-<span class="fc" id="L205">        oscEsc = false</span>
-<span class="fc" id="L206">        buffer.reset()</span>
-<span class="fc" id="L207">        pendingEscape = &quot;&quot;</span>
-<span class="fc" id="L208">    }</span>
+<span class="fc" id="L205">        discard = null</span>
+<span class="fc" id="L206">        oscEsc = false</span>
+<span class="fc" id="L207">        buffer.reset()</span>
+<span class="fc" id="L208">        pendingEscape = &quot;&quot;</span>
+<span class="fc" id="L209">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

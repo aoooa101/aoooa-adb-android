@@ -3,30 +3,37 @@
 import kotlinx.coroutines.*
 import java.util.UUID
 
+<span class="fc" id="L6">internal data class McpOutputPage(</span>
+<span class="fc" id="L7">    val content: String,</span>
+<span class="fc" id="L8">    val number: Int,</span>
+<span class="fc" id="L9">    val totalPages: Int,</span>
+<span class="fc" id="L10">    val totalLines: Int</span>
+)
+
 /**
  * 分页缓存数据块。
  * lines: 完整输出的行集合
  * pageSize: 每页行数限制
  * createdAt: 创建时间戳
  */
-<span class="fc" id="L12">data class PagingSession(</span>
-<span class="pc" id="L13">    val sessionId: String,</span>
-<span class="pc" id="L14">    val command: String,</span>
-<span class="fc" id="L15">    val lines: List&lt;String&gt;,</span>
-<span class="pc" id="L16">    val pageSize: Int = 120,</span>
-<span class="pc" id="L17">    val createdAt: Long = System.currentTimeMillis()</span>
-<span class="fc" id="L18">) {</span>
+<span class="fc" id="L19">data class PagingSession(</span>
+<span class="pc" id="L20">    val sessionId: String,</span>
+<span class="pc" id="L21">    val command: String,</span>
+<span class="fc" id="L22">    val lines: List&lt;String&gt;,</span>
+<span class="pc" id="L23">    val pageSize: Int = 120,</span>
+<span class="pc" id="L24">    val createdAt: Long = System.currentTimeMillis()</span>
+<span class="fc" id="L25">) {</span>
     val totalPages: Int
-<span class="fc bfc" id="L20" title="All 2 branches covered.">        get() = if (lines.isEmpty()) 1 else (lines.size + pageSize - 1) / pageSize</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        get() = if (lines.isEmpty()) 1 else (lines.size + pageSize - 1) / pageSize</span>
 
     fun getPage(page: Int): List&lt;String&gt; {
-<span class="fc" id="L23">        val validPage = page.coerceIn(1, totalPages)</span>
-<span class="fc" id="L24">        val fromIndex = (validPage - 1) * pageSize</span>
-<span class="fc" id="L25">        val toIndex = (fromIndex + pageSize).coerceAtMost(lines.size)</span>
-<span class="fc" id="L26">        return lines.subList(fromIndex, toIndex)</span>
+<span class="fc" id="L30">        val validPage = page.coerceIn(1, totalPages)</span>
+<span class="fc" id="L31">        val fromIndex = (validPage - 1) * pageSize</span>
+<span class="fc" id="L32">        val toIndex = (fromIndex + pageSize).coerceAtMost(lines.size)</span>
+<span class="fc" id="L33">        return lines.subList(fromIndex, toIndex)</span>
     }
 
-<span class="fc bfc" id="L29" title="All 2 branches covered.">    fun isLastPage(page: Int): Boolean = page &gt;= totalPages</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">    fun isLastPage(page: Int): Boolean = page &gt;= totalPages</span>
 }
 
 /**
@@ -35,12 +42,12 @@ import java.util.UUID
  * 2. 单坑位互斥存储，新命令执行立即清理释放旧缓存；
  * 3. 内置 60 秒自动销毁协程定时器，读取至最后一页时即刻主动回收。
  */
-<span class="fc" id="L38">internal class McpOutputCache {</span>
+<span class="fc" id="L45">internal class McpOutputCache {</span>
 
-<span class="fc" id="L40">    private val DEFAULT_PAGE_SIZE = 120</span>
-<span class="fc" id="L41">    private val CACHE_TTL_MS = 60_000L</span>
+<span class="fc" id="L47">    private val DEFAULT_PAGE_SIZE = 120</span>
+<span class="fc" id="L48">    private val CACHE_TTL_MS = 60_000L</span>
 
-<span class="fc" id="L43">    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())</span>
+<span class="fc" id="L50">    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())</span>
 
     @Volatile
     private var activeSession: PagingSession? = null
@@ -48,74 +55,67 @@ import java.util.UUID
     @Volatile
     private var expireJob: Job? = null
 
-<span class="fc" id="L51">    private val lock = Any()</span>
+<span class="fc" id="L58">    private val lock = Any()</span>
     private var closed = false
 
     /** 连接释放后禁止在途任务重建分页状态。 */
-<span class="fc" id="L55">    fun close() = synchronized(lock) {</span>
-<span class="fc" id="L56">        closed = true</span>
-<span class="fc" id="L57">        clearSession()</span>
-<span class="fc" id="L58">    }</span>
+<span class="fc" id="L62">    fun close() = synchronized(lock) {</span>
+<span class="fc" id="L63">        closed = true</span>
+<span class="fc" id="L64">        clearSession()</span>
+<span class="fc" id="L65">    }</span>
 
     /**
      * 判定输出是否需要分页暂存。
      * 若超出单页上限，将旧缓存剔除并存入新会话，启动 60 秒倒计时自毁。
      */
-<span class="nc" id="L64">    fun registerOutput(command: String, output: String, pageSize: Int = DEFAULT_PAGE_SIZE): Pair&lt;String, Boolean&gt; {</span>
-<span class="fc" id="L65">        val lines = output.split('\n')</span>
-<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (lines.size &lt;= pageSize) {</span>
+<span class="fc" id="L71">    fun registerOutput(command: String, output: String, pageSize: Int = DEFAULT_PAGE_SIZE): McpOutputPage {</span>
+<span class="fc" id="L72">        val lines = output.split('\n')</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (lines.size &lt;= pageSize) {</span>
             // 短输出不触发缓存机制，直接返回原内容
-<span class="fc" id="L68">            clearSession()</span>
-<span class="fc" id="L69">            return Pair(output, false)</span>
+<span class="fc" id="L75">            clearSession()</span>
+<span class="fc" id="L76">            return McpOutputPage(output, 1, 1, lines.size)</span>
         }
 
-<span class="fc" id="L72">        val sessionId = UUID.randomUUID().toString()</span>
-<span class="fc" id="L73">        val session = PagingSession(</span>
-<span class="fc" id="L74">            sessionId = sessionId,</span>
-<span class="fc" id="L75">            command = command,</span>
-<span class="fc" id="L76">            lines = lines,</span>
-<span class="fc" id="L77">            pageSize = pageSize</span>
+<span class="fc" id="L79">        val sessionId = UUID.randomUUID().toString()</span>
+<span class="fc" id="L80">        val session = PagingSession(</span>
+<span class="fc" id="L81">            sessionId = sessionId,</span>
+<span class="fc" id="L82">            command = command,</span>
+<span class="fc" id="L83">            lines = lines,</span>
+<span class="fc" id="L84">            pageSize = pageSize</span>
         )
 
-<span class="fc" id="L80">        synchronized(lock) {</span>
-<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (closed) return Pair(&quot;&quot;, false)</span>
-<span class="fc bfc" id="L82" title="All 2 branches covered.">            expireJob?.cancel()</span>
-<span class="fc" id="L83">            activeSession = session</span>
+<span class="fc" id="L87">        synchronized(lock) {</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">            if (closed) return McpOutputPage(&quot;&quot;, 1, 1, 0)</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">            expireJob?.cancel()</span>
+<span class="fc" id="L90">            activeSession = session</span>
 
             // 启动 60 秒超时自毁协程
-<span class="fc" id="L86">            expireJob = scope.launch {</span>
-<span class="fc" id="L87">                delay(CACHE_TTL_MS)</span>
-<span class="nc" id="L88">                synchronized(lock) {</span>
-<span class="nc bnc" id="L89" title="All 4 branches missed.">                    if (activeSession?.sessionId == sessionId) {</span>
-<span class="nc" id="L90">                        activeSession = null</span>
+<span class="fc" id="L93">            expireJob = scope.launch {</span>
+<span class="fc" id="L94">                delay(CACHE_TTL_MS)</span>
+<span class="nc" id="L95">                synchronized(lock) {</span>
+<span class="nc bnc" id="L96" title="All 4 branches missed.">                    if (activeSession?.sessionId == sessionId) {</span>
+<span class="nc" id="L97">                        activeSession = null</span>
                     }
-<span class="nc" id="L92">                }</span>
-<span class="nc" id="L93">            }</span>
-<span class="fc" id="L94">        }</span>
+<span class="nc" id="L99">                }</span>
+<span class="nc" id="L100">            }</span>
+<span class="fc" id="L101">        }</span>
 
-<span class="fc" id="L96">        val firstPageContent = session.getPage(1).joinToString(&quot;\n&quot;)</span>
-<span class="fc" id="L97">        val hint = &quot;\n\n[输出已截断: 当前显示第 1/${session.totalPages} 页 (共 ${lines.size} 行)。可使用翻页参数 page=2 查看剩余内容]&quot;</span>
-<span class="fc" id="L98">        return Pair(firstPageContent + hint, true)</span>
+<span class="fc" id="L103">        return session.outputPage(1)</span>
     }
+
+<span class="fc" id="L106">    private fun PagingSession.outputPage(page: Int) = McpOutputPage(</span>
+<span class="fc" id="L107">        getPage(page).joinToString(&quot;\n&quot;), page.coerceIn(1, totalPages), totalPages, lines.size</span>
+<span class="fc" id="L108">    )</span>
 
     /**
      * 读取指定页码内容。
      * 若访问最后一页，则立即主动清理销毁缓存。
      */
-    fun readPage(page: Int): String? {
-<span class="fc" id="L106">        synchronized(lock) {</span>
-<span class="fc bfc" id="L107" title="All 2 branches covered.">            val session = activeSession ?: return null</span>
-<span class="fc" id="L108">            val content = session.getPage(page).joinToString(&quot;\n&quot;)</span>
-<span class="fc" id="L109">            val isLast = session.isLastPage(page)</span>
-
-<span class="fc bfc" id="L111" title="All 2 branches covered.">            val result = if (isLast) {</span>
-                // 最后一页读取完毕，即刻销毁缓存释放内存
-<span class="fc" id="L113">                clearSession()</span>
-<span class="fc" id="L114">                &quot;$content\n\n[已读至最后一页，翻页缓存已释放]&quot;</span>
-            } else {
-<span class="fc" id="L116">                &quot;$content\n\n[当前显示第 $page/${session.totalPages} 页 (共 ${session.lines.size} 行)。可传入 page=${page + 1} 继续查看]&quot;</span>
-            }
-<span class="fc" id="L118">            return result</span>
+    fun readPage(page: Int): McpOutputPage? {
+<span class="fc" id="L115">        synchronized(lock) {</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            val session = activeSession ?: return null</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            if (session.isLastPage(page)) clearSession()</span>
+<span class="fc" id="L118">            return session.outputPage(page)</span>
         }
     }
 
