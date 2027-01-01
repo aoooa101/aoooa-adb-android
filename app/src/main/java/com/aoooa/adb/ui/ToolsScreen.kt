@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,8 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.adb.pullFile
 import com.aoooa.adb.adb.shell
@@ -61,20 +63,21 @@ data class AdbPrivilegedApp(
     val typeDescZh: String,
     val typeDescEn: String,
     val commands: List<String>,
-    val isDynamicDetected: Boolean = false
+    val isDynamicDetected: Boolean = false,
+    val typeDescRu: String = typeDescEn
 )
 
 val ADB_PRIVILEGED_PERMISSIONS = mapOf(
-    "android.permission.WRITE_SECURE_SETTINGS" to ("修改安全设置" to "Write Secure Settings"),
-    "android.permission.DUMP" to ("转储系统状态" to "Dump System"),
-    "android.permission.PACKAGE_USAGE_STATS" to ("使用情况统计" to "Package Usage Stats"),
-    "android.permission.READ_LOGS" to ("读取系统日志" to "Read Logs"),
-    "android.permission.BATTERY_STATS" to ("电池统计数据" to "Battery Stats"),
-    "android.permission.CHANGE_CONFIGURATION" to ("修改系统配置" to "Change Configuration"),
-    "android.permission.SYSTEM_ALERT_WINDOW" to ("悬浮窗权限" to "System Alert Window"),
-    "android.permission.SET_ANIMATION_SCALE" to ("修改动画缩放" to "Set Animation Scale"),
-    "android.permission.SCHEDULE_EXACT_ALARM" to ("精确闹钟" to "Exact Alarm"),
-    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to ("忽略电池优化" to "Ignore Battery Optimizations")
+    "android.permission.WRITE_SECURE_SETTINGS" to Triple("修改安全设置", "Write Secure Settings", "Изменение защищённых настроек"),
+    "android.permission.DUMP" to Triple("转储系统状态", "Dump System", "Чтение состояния системы"),
+    "android.permission.PACKAGE_USAGE_STATS" to Triple("使用情况统计", "Package Usage Stats", "Статистика использования"),
+    "android.permission.READ_LOGS" to Triple("读取系统日志", "Read Logs", "Чтение журналов"),
+    "android.permission.BATTERY_STATS" to Triple("电池统计数据", "Battery Stats", "Статистика батареи"),
+    "android.permission.CHANGE_CONFIGURATION" to Triple("修改系统配置", "Change Configuration", "Изменение конфигурации"),
+    "android.permission.SYSTEM_ALERT_WINDOW" to Triple("悬浮窗权限", "System Alert Window", "Поверх других окон"),
+    "android.permission.SET_ANIMATION_SCALE" to Triple("修改动画缩放", "Set Animation Scale", "Масштаб анимации"),
+    "android.permission.SCHEDULE_EXACT_ALARM" to Triple("精确闹钟", "Exact Alarm", "Точные будильники"),
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to Triple("忽略电池优化", "Ignore Battery Optimizations", "Без оптимизации батареи")
 )
 
 /** 部分特权权限仅 pm grant 不够，需要同步 appops */
@@ -94,6 +97,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Shizuku",
         typeDescZh = "启动服务 (官方 rish 引导脚本)",
         typeDescEn = "Start Service (Official starter)",
+        typeDescRu = "Запустить службу (официальный скрипт)",
         commands = listOf(
             "sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /data/user/0/moe.shizuku.privileged.api/start.sh"
         )
@@ -105,6 +109,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Dhizuku",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.rosan.dhizuku/.server.DhizukuDAReceiver")
     ),
     AdbPrivilegedApp(
@@ -114,6 +119,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Hail",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.aistra.hail/.receiver.DeviceAdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -123,6 +129,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "StopApp",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner web1n.stopapp/.receiver.AdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -132,6 +139,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "IceBox",
         typeDescZh = "激活 Device Owner / ADB 服务",
         typeDescEn = "Activate Device Owner / ADB Service",
+        typeDescRu = "Назначить владельцем устройства / запустить службу ADB",
         commands = listOf(
             "dpm set-device-owner com.catchingnow.icebox/.receiver.DPMReceiver",
             "sh /sdcard/Android/data/com.catchingnow.icebox/files/start.sh || sh /storage/emulated/0/Android/data/com.catchingnow.icebox/files/start.sh"
@@ -144,6 +152,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Brevent",
         typeDescZh = "启动服务 (brevent.sh)",
         typeDescEn = "Start Service (brevent.sh)",
+        typeDescRu = "Запустить службу (brevent.sh)",
         commands = listOf("sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh")
     ),
     AdbPrivilegedApp(
@@ -153,6 +162,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Thanox",
         typeDescZh = "启动服务 (start.sh)",
         typeDescEn = "Start Service (start.sh)",
+        typeDescRu = "Запустить службу (start.sh)",
         commands = listOf("sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh")
     ),
     AdbPrivilegedApp(
@@ -162,6 +172,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Scene Toolbox",
         typeDescZh = "授予系统特权并启动守护服务",
         typeDescEn = "Grant Privileges & Start Daemon",
+        typeDescRu = "Выдать права и запустить фоновую службу",
         commands = listOf(
             "pm grant com.omarea.vtools android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.omarea.vtools android.permission.DUMP",
@@ -176,6 +187,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "PermissionDog",
         typeDescZh = "授予系统特权 (Secure Settings & Dump)",
         typeDescEn = "Grant Privileges (Secure Settings & Dump)",
+        typeDescRu = "Выдать права на изменение защищённых настроек и чтение состояния системы",
         commands = listOf(
             "pm grant com.catchingnow.permissiondog android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.catchingnow.permissiondog android.permission.DUMP"
@@ -188,6 +200,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "TwTools",
         typeDescZh = "授予系统特权 (Secure Settings & Usage Stats)",
         typeDescEn = "Grant Privileges (Secure Settings & Usage Stats)",
+        typeDescRu = "Выдать права на изменение защищённых настроек и чтение статистики использования",
         commands = listOf(
             "pm grant com.twtools.app android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.twtools.app android.permission.DUMP",
@@ -201,6 +214,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Island",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.oasisfeng.island/.IslandDeviceAdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -210,6 +224,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Greenify",
         typeDescZh = "授予系统特权 (休眠与唤醒追踪)",
         typeDescEn = "Grant Privileges (Hibernation & Wake-up Tracker)",
+        typeDescRu = "Выдать права для отслеживания сна и пробуждений",
         commands = listOf(
             "pm grant com.oasisfeng.greenify android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.oasisfeng.greenify android.permission.DUMP",
@@ -224,6 +239,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "App Ops",
         typeDescZh = "启动服务 (官方 start.sh)",
         typeDescEn = "Start Service (Official start.sh)",
+        typeDescRu = "Запустить службу (официальный start.sh)",
         commands = listOf(
             "sh /storage/emulated/0/Android/data/rikka.appops/files/start.sh || sh /sdcard/Android/data/rikka.appops/files/start.sh"
         )
@@ -233,7 +249,7 @@ val KNOWN_ADB_APPS = listOf(
 /**
  * 实用工具主页面：承载设备看板、5555端口开关、ADB特权应用授权、文件推送、Fastboot镜像刷写等卡片
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ToolsScreen(
     s: Strings,
@@ -389,8 +405,8 @@ fun ToolsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(s.tabTools) },
+        AdaptiveTopBar(
+            title = { StatusTitle(s.tabTools, if (connected) s.statusConnected else s.statusDisconnected, connected) },
             navigationIcon = {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Filled.Menu, contentDescription = s.tabTools)
@@ -413,14 +429,6 @@ fun ToolsScreen(
                         leadingIcon = { Icon(Icons.Filled.Code, null) }
                     )
                 }
-            },
-            actions = {
-                Text(
-                    text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(12.dp))
             }
         )
 
@@ -436,18 +444,19 @@ fun ToolsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = s.deviceInfoTitle,
+                                modifier = Modifier.padding(end = 8.dp),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,
+                                modifier = Modifier.align(Alignment.CenterVertically),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -470,20 +479,16 @@ fun ToolsScreen(
                                 Spacer(Modifier.height(10.dp))
                                 HorizontalDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(s.tcpip5555StatusLabel, style = MaterialTheme.typography.bodySmall)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            if (tcpip5555Enabled) s.statusOn else s.statusOff,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (tcpip5555Enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        "${s.tcpip5555StatusLabel}: ${if (tcpip5555Enabled) s.statusOn else s.statusOff}",
+                                        modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     Button(
                                         onClick = { AdbManager.setTcpip5555(!tcpip5555Enabled) },
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -596,7 +601,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.toolDpiTitle)
+                            Text(s.toolDpiTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -635,7 +640,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(if (isCapturingScreenshot) s.toolScreenshotCapturing else s.toolScreenshotTitle)
+                            Text(if (isCapturingScreenshot) s.toolScreenshotCapturing else s.toolScreenshotTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -674,7 +679,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.adbAuthBtn)
+                            Text(s.adbAuthBtn, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -713,7 +718,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.pushTitle)
+                            Text(s.pushTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -752,7 +757,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.FlashOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.flashTitle)
+                            Text(s.flashTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -766,7 +771,7 @@ fun ToolsScreen(
             onDismissRequest = { showDpiDialog = false },
             title = { Text(s.toolDpiDialogTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = String.format(s.toolDpiPhysicalLabel, physicalDpi.ifBlank { "--" }),
                         style = MaterialTheme.typography.bodySmall,
@@ -786,10 +791,6 @@ fun ToolsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 恢复默认按钮
                     TextButton(
                         onClick = {
@@ -810,35 +811,35 @@ fun ToolsScreen(
                         },
                         enabled = !isDpiOperating
                     ) {
-                        Text(s.toolDpiResetBtn)
+                        Text(s.toolDpiResetBtn, textAlign = TextAlign.Center)
                     }
-
-                    // 确定按钮
-                    Button(
-                        onClick = {
-                            val targetDpi = dpiInputText.trim()
-                            if (targetDpi.isNotBlank() && targetDpi.toIntOrNull() != null && targetDpi.toInt() in 72..1000) {
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    isDpiOperating = true
-                                    AdbManager.execCapture("wm density $targetDpi")
-                                    val densityOut = AdbManager.execCapture("wm density").trim()
-                                    val physMatch = Regex("""Physical density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
-                                    val overMatch = Regex("""Override density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
-                                    withContext(Dispatchers.Main) {
-                                        physicalDpi = physMatch
-                                        currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch
-                                        isDpiOperating = false
-                                        showDpiDialog = false
-                                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetDpi = dpiInputText.trim()
+                        if (targetDpi.toIntOrNull() in 72..1000) {
+                            coroutineScope.launch(Dispatchers.IO) {
+                                isDpiOperating = true
+                                AdbManager.execCapture("wm density $targetDpi")
+                                val densityOut = AdbManager.execCapture("wm density").trim()
+                                val physMatch = Regex("""Physical density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
+                                val overMatch = Regex("""Override density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
+                                withContext(Dispatchers.Main) {
+                                    physicalDpi = physMatch
+                                    currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch
+                                    isDpiOperating = false
+                                    showDpiDialog = false
                                 }
-                            } else {
-                                Toast.makeText(context, s.toolDpiInvalidToast, Toast.LENGTH_SHORT).show()
                             }
-                        },
-                        enabled = !isDpiOperating && dpiInputText.isNotBlank()
-                    ) {
-                        Text(s.confirm)
-                    }
+                        } else {
+                            Toast.makeText(context, s.toolDpiInvalidToast, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !isDpiOperating && dpiInputText.isNotBlank()
+                ) {
+                    Text(s.confirm)
                 }
             },
             dismissButton = {
@@ -862,7 +863,7 @@ fun ToolsScreen(
             title = { Text(s.toolScreenshotTitle) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -889,9 +890,9 @@ fun ToolsScreen(
                                 .padding(4.dp)
                         )
                     }
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // 保存到本机相册 (流式文件拷贝，完全不经堆内存解压，杜绝 OOM)
                         Button(
@@ -926,9 +927,9 @@ fun ToolsScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(s.toolScreenshotSaveLocal, fontSize = 12.sp)
+                            Text(s.toolScreenshotSaveLocal, textAlign = TextAlign.Center)
                         }
 
                         // 删除被控端截图文件
@@ -944,9 +945,9 @@ fun ToolsScreen(
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(s.toolScreenshotDeleteRemote, fontSize = 12.sp)
+                                Text(s.toolScreenshotDeleteRemote, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -969,11 +970,11 @@ fun ToolsScreen(
 
     // 弹窗 A：ADB 文件推送 (Push)
     if (showPushDialog) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showPushDialog = false },
             title = { Text(s.pushTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = pushTargetDir,
                         onValueChange = { pushTargetDir = it },
@@ -984,7 +985,10 @@ fun ToolsScreen(
                         onClick = { pushPickerLauncher.launch("*/*") },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (selectedPushName.isBlank()) s.pushChooseFileBtn else String.format(I18n.current.pushSelectedFile, selectedPushName))
+                        Text(
+                            if (selectedPushName.isBlank()) s.pushChooseFileBtn else String.format(I18n.current.pushSelectedFile, selectedPushName),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             },
@@ -1011,11 +1015,11 @@ fun ToolsScreen(
 
     // 弹窗 C：Fastboot 镜像刷写 (Flash)
     if (showFlashDialog) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showFlashDialog = false },
             title = { Text(s.flashTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = flashPartition,
                         onValueChange = { flashPartition = it },
@@ -1026,7 +1030,10 @@ fun ToolsScreen(
                         onClick = { flashPickerLauncher.launch("*/*") },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (selectedFlashName.isBlank()) s.flashChooseImgBtn else String.format(s.pushSelectedFile, selectedFlashName))
+                        Text(
+                            if (selectedFlashName.isBlank()) s.flashChooseImgBtn else String.format(s.pushSelectedFile, selectedFlashName),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             },

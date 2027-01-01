@@ -84,13 +84,14 @@ internal fun HomeScreen(
     val connected by AdbManager.connected
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
+        AdaptiveTopBar(
             title = {
-                Text(when (debugMode) {
+                val mode = when (debugMode) {
                     DebugMode.WIRED -> s.wiredDebug
                     DebugMode.WIRELESS -> s.wirelessDebug
                     DebugMode.FASTBOOT -> s.fastbootDebug
-                })
+                }
+                StatusTitle(mode, if (connected) s.statusConnected else s.statusDisconnected, connected)
             },
             navigationIcon = {
                 IconButton(onClick = { menuExpanded = true }) {
@@ -113,12 +114,6 @@ internal fun HomeScreen(
                         leadingIcon = { Icon(Icons.Filled.FlashOn, null) },
                     )
                 }
-            },
-            actions = {
-                Text(if (connected) s.statusConnected else s.statusDisconnected,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
             },
         )
 
@@ -149,7 +144,7 @@ internal fun WiredDebugContent(
             ) {
                 Icon(if (connected) Icons.Filled.LinkOff else Icons.Filled.Usb, null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (connected) s.disconnect else s.connectUsb)
+                Text(if (connected) s.disconnect else s.connectUsb, textAlign = TextAlign.Center)
             }
         }
         item { LogPanel(s) }
@@ -181,7 +176,7 @@ internal fun FastbootDebugContent(
                     ) {
                         Icon(if (connected) Icons.Filled.LinkOff else Icons.Filled.FlashOn, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (connected) s.disconnect else s.fastbootConnectBtn)
+                        Text(if (connected) s.disconnect else s.fastbootConnectBtn, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -192,6 +187,7 @@ internal fun FastbootDebugContent(
 
 private val wirelessAddressDraft = mutableStateOf("")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WirelessDebugContent(
     s: com.aoooa.adb.ui.i18n.Strings,
@@ -430,25 +426,26 @@ internal fun WirelessDebugContent(
             Text(s.pairingTitle, style = MaterialTheme.typography.titleSmall)
             Text(s.pairingHint, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Button(
                     onClick = { onSelfPairing() },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).width(IntrinsicSize.Max),
                 ) {
                     Icon(Icons.Filled.NotificationsActive, null)
                     Spacer(Modifier.width(4.dp))
-                    Text(s.pairingSelf)
+                    Text(s.pairingSelf, textAlign = TextAlign.Center)
                 }
                 OutlinedButton(
                     onClick = { showPairOtherDialog = true },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).width(IntrinsicSize.Max),
                 ) {
                     Icon(Icons.Filled.Devices, null)
                     Spacer(Modifier.width(4.dp))
-                    Text(s.pairingOther)
+                    Text(s.pairingOther, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -527,6 +524,7 @@ internal fun WirelessDebugContent(
 /**
  * 连接日志面板，支持长按自由选取复制与全文复制
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LogPanel(
     s: com.aoooa.adb.ui.i18n.Strings,
@@ -538,13 +536,12 @@ internal fun LogPanel(
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(s.logTitle, style = MaterialTheme.typography.labelMedium)
-                Row {
+                Text(s.logTitle, style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.CenterVertically))
+                FlowRow {
                     TextButton(onClick = {
                         val text = logs.joinToString("\n")
                         if (text.isNotBlank()) {

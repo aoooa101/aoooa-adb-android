@@ -34,5 +34,13 @@ private val filePermissionsEn = FilePermissionStrings(
     "The selected value is already set. No change was made.", "The device could not complete the change.", "Elevate (SU)", ": "
 )
 
+private val filePermissionsRu = FilePermissionStrings(
+    "Права доступа", "Владелец", "Группа", "Остальные", "Сменить владельца", "Сменить группу",
+    "Чтение", "Запись", "Выполнение", "Чтение прав доступа…", "Не удалось прочитать права доступа к файлу.",
+    "Не удалось подтвердить изменение. Проверьте свойства файла ещё раз.", "Изменение подтверждено",
+    "Это значение уже установлено. Изменений нет.", "Не удалось применить изменение на устройстве.",
+    "Права суперпользователя (SU)", ": "
+)
+
 internal val Strings.filePermissions: FilePermissionStrings
-    get() = if (this === I18n.zh) filePermissionsZh else filePermissionsEn
+    get() = localized(filePermissionsZh, filePermissionsEn, filePermissionsRu)

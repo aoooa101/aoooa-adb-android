@@ -59,5 +59,19 @@ internal fun Strings.controlErrorMessage(code: String): String = when (code) {
     else -> control.errorMessage(code)
 }
 
+private val controlRu = ControlStrings(
+    volumeUp = "Увеличить громкость на подключённом устройстве",
+    volumeDown = "Уменьшить громкость на подключённом устройстве",
+    expandTools = "Развернуть панель трансляции",
+    collapseTools = "Свернуть панель трансляции",
+    videoClosed = "Видеоканал закрыт. Подключитесь заново.",
+    controlClosed = "Канал управления закрыт. Подключитесь заново.",
+    controlSendFailed = "Не удалось отправить команду управления. Подключитесь заново.",
+    startFailed = "Не удалось начать трансляцию. Проверьте подробный журнал и повторите попытку.",
+    serverPushFailed = "Не удалось передать сервер трансляции. Проверьте подключение и повторите попытку.",
+    audioFailed = "Ошибка передачи или воспроизведения звука. Проверьте подробный журнал.",
+    unknownError = "Ошибка трансляции. Проверьте подробный журнал."
+)
+
 internal val Strings.control: ControlStrings
-    get() = if (this === I18n.zh) controlZh else controlEn
+    get() = localized(controlZh, controlEn, controlRu)

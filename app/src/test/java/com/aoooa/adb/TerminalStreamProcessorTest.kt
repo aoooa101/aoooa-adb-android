@@ -83,6 +83,18 @@ class TerminalStreamProcessorTest {
         assertEquals("a       b", stream.process("a\tb").second)
     }
 
+    @Test fun tabPreservesExistingCells() {
+        assertEquals("abcdefghX", TerminalStreamProcessor().process("abcdefgh\r\tX").second)
+        assertEquals("1234567中Z      X", TerminalStreamProcessor().process("1234567中Z\r\t\tX").second)
+    }
+
+    @Test fun clearAlsoDiscardsCompletedLinesInCurrentChunk() {
+        for (mode in listOf(2, 3)) {
+            val result = TerminalStreamProcessor().process("old\n\u001b[${mode}Jnew\n")
+            assertEquals(listOf("new"), result.first)
+        }
+    }
+
     @Test fun reverseSgrAppliesAndResetsWithinLine() {
         val stream = TerminalStreamProcessor()
         assertEquals("\u001b[7mR\u001b[0mP", stream.process("\u001b[7mR\u001b[27mP").second)

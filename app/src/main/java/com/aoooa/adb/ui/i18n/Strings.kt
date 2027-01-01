@@ -205,6 +205,15 @@ class Strings {
     var langLabel: String = ""
     var langZh: String = ""
     var langEn: String = ""
+    var langSystem: String = ""
+    val langRu: String = "Русский"
+    val back: String get() = localized("返回", "Back", "Назад")
+    val filterApps: String get() = localized("筛选应用", "Filter apps", "Фильтр приложений")
+    val port: String get() = localized("端口", "Port", "Порт")
+    val copyJson: String get() = localized("复制 JSON", "Copy JSON", "Копировать JSON")
+    val missingFileName: String get() = localized("无法读取文件名", "Missing file name", "Не удалось определить имя файла")
+    val cannotOpenSource: String get() = localized("无法打开源文件", "Cannot open source", "Не удалось открыть исходный файл")
+    val cannotOpenDestination: String get() = localized("无法打开目标文件", "Cannot open destination", "Не удалось открыть файл для записи")
     var aboutLabel: String = ""
     var aboutVersion: String = ""
     var aboutDesc: String = ""
@@ -447,6 +456,7 @@ class Strings {
     var cmdRestoreDefault: String = ""
     var cmdRestoreDefaultConfirm: String = ""
     var cmdNoCommands: String = ""
+    var cmdNoMatches: String = ""
     var confirm: String = ""
     var cancel: String = ""
     var delete: String = ""
@@ -524,6 +534,7 @@ class Strings {
     var appActionUninstallMsg: String = ""
     var appActionUninstallSystemMsg: String = ""
     var appActionDisableMsg: String = ""
+    var appActionEnableMsg: String = ""
     var appActionTrimCacheMsg: String = ""
 
     // 文件管理
@@ -561,6 +572,7 @@ class Strings {
     var fileNewFolder: String = ""
     var fileUpload: String = ""
     var fileNameLabel: String = ""
+    var fileInvalidName: String = ""
     var fileDeleteConfirmTitle: String = ""
     var fileDeleteDirMsg: String = ""
     var fileDeleteFileMsg: String = ""
@@ -812,6 +824,7 @@ class Strings {
     var updateVerifyFailedTitle: String = ""
     var updateVerifyFailedMessage: String = ""
     var updateDownloadFailedTitle: String = ""
+    var updateDownloadFailedMessage: String = ""
     var updateDownloadRetry: String = ""
     var updateDownloadClose: String = ""
     var updateDownloadSizeUnknown: String = ""
@@ -871,15 +884,38 @@ class Strings {
 
 }
 
+internal fun <T> Strings.localized(zh: T, en: T, ru: T): T = when (this) {
+    I18n.zh -> zh
+    I18n.ru -> ru
+    else -> en
+}
+
 internal val Strings.logWirelessConnectionTimeout: String
-    get() = if (this === I18n.zh) "无线连接超时，请检查网络与端口" else "Wireless connection timed out. Check the network and port."
+    get() = localized(
+        "无线连接超时，请检查网络与端口",
+        "Wireless connection timed out. Check the network and port.",
+        "Истекло время подключения. Проверьте сеть и порт."
+    )
 
 internal val Strings.logWirelessPairingTimeout: String
-    get() = if (this === I18n.zh) "无线配对超时，请重新打开设备的配对界面后重试" else "Wireless pairing timed out. Reopen the pairing screen and try again."
+    get() = localized(
+        "无线配对超时，请重新打开设备的配对界面后重试",
+        "Wireless pairing timed out. Reopen the pairing screen and try again.",
+        "Время сопряжения истекло. Снова откройте окно сопряжения и повторите попытку."
+    )
 
 object I18n {
-    val current: Strings get() = if (Prefs.lang == "zh") zh else en
+    fun forLanguage(lang: String): Strings = when (lang) {
+        "zh" -> zh
+        "ru" -> ru
+        else -> en
+    }
+
+    internal fun helpFile(lang: String): String = forLanguage(lang).localized("help.md", "help_en.md", "help_ru.md")
+
+    val current: Strings get() = forLanguage(Prefs.lang)
     val strings: Strings get() = current
+    val ru = russianStrings()
 
     val zh = Strings().apply {
 
@@ -1067,6 +1103,7 @@ object I18n {
         langLabel = "语言"
         langZh = "中文"
         langEn = "English"
+        langSystem = "跟随系统"
         statusDisconnected = "未连接"
         statusConnected = "已连接"
         logTitle = "终端日志"
@@ -1284,7 +1321,8 @@ object I18n {
         cmdDeselectAll = "取消全选"
         cmdRestoreDefault = "恢复默认预设"
         cmdRestoreDefaultConfirm = "确定要恢复默认预设指令吗？"
-        cmdNoCommands = "暂无快捷指令，点击右上角 + 添加"
+        cmdNoCommands = "暂无快捷指令。点击右上角 ⋮ → 新增快捷指令。"
+        cmdNoMatches = "未找到匹配的指令"
         confirm = "确定"
         cancel = "取消"
         delete = "删除"
@@ -1358,6 +1396,7 @@ object I18n {
         appActionUninstallMsg = "确认卸载该应用？所有应用数据将被永久删除且无法撤销。"
         appActionUninstallSystemMsg = "将为当前用户卸载该系统应用，保留数据。若影响系统功能可在已卸载列表中恢复。"
         appActionDisableMsg = "确认停用该应用？依赖它的系统功能或关联应用可能会出现异常。"
+        appActionEnableMsg = "启用后，该应用将可以再次运行。"
         appActionTrimCacheMsg = "该操作将清理全设备所有应用已释放的缓存文件，不仅限于当前所选应用。"
 
         // 文件管理
@@ -1395,6 +1434,7 @@ object I18n {
         fileNewFolder = "新建文件夹"
         fileUpload = "上传文件"
         fileNameLabel = "名称"
+        fileInvalidName = "名称无效。请勿使用 .、.. 或包含 / 或 NUL 的名称。"
         fileDeleteConfirmTitle = "确认永久删除？"
         fileDeleteDirMsg = "将永久删除该文件夹及其内部的所有文件和子目录，无法撤销。"
         fileDeleteFileMsg = "该文件将被永久删除，无法撤销。"
@@ -1645,6 +1685,7 @@ object I18n {
         updateVerifyFailedTitle = "安装包校验失败"
         updateVerifyFailedMessage = "下载的安装包可能已损坏或被篡改，已阻止安装。请重新下载。"
         updateDownloadFailedTitle = "下载失败"
+        updateDownloadFailedMessage = "无法下载更新。请检查网络连接和可用存储空间后重试。"
         updateDownloadRetry = "重试"
         updateDownloadClose = "关闭"
         updateDownloadSizeUnknown = "大小未知"
@@ -1889,6 +1930,7 @@ object I18n {
         langLabel = "Language"
         langZh = "中文"
         langEn = "English"
+        langSystem = "Follow system"
         statusDisconnected = "Disconnected"
         statusConnected = "Connected"
         logTitle = "Terminal Log"
@@ -2106,7 +2148,8 @@ object I18n {
         cmdDeselectAll = "Deselect All"
         cmdRestoreDefault = "Restore Default Presets"
         cmdRestoreDefaultConfirm = "Reset to official default preset commands?"
-        cmdNoCommands = "No commands yet. Tap + to add."
+        cmdNoCommands = "No commands here yet. Tap ⋮ → Add Custom Command."
+        cmdNoMatches = "No matching commands"
         confirm = "Confirm"
         cancel = "Cancel"
         delete = "Delete"
@@ -2180,6 +2223,7 @@ object I18n {
         appActionUninstallMsg = "Uninstall this application? All application data will be permanently deleted and cannot be recovered."
         appActionUninstallSystemMsg = "Uninstall this system app for current user (user 0). Data will be retained and it can be restored from the uninstalled list."
         appActionDisableMsg = "Disable this application? Dependent system features or apps may malfunction."
+        appActionEnableMsg = "The application will be able to run again."
         appActionTrimCacheMsg = "This operation trims caches across the entire device, not just for the selected application."
 
         // File Manager
@@ -2217,6 +2261,7 @@ object I18n {
         fileNewFolder = "New Folder"
         fileUpload = "Upload File"
         fileNameLabel = "Name"
+        fileInvalidName = "Invalid name. Avoid . and .. or names containing / or NUL."
         fileDeleteConfirmTitle = "Permanently Delete?"
         fileDeleteDirMsg = "This will permanently delete the folder and all its contents. This cannot be undone."
         fileDeleteFileMsg = "This file will be permanently deleted. This cannot be undone."
@@ -2467,6 +2512,7 @@ object I18n {
         updateVerifyFailedTitle = "Package Verification Failed"
         updateVerifyFailedMessage = "The downloaded package may be corrupted or tampered with. Installation has been blocked. Please download again."
         updateDownloadFailedTitle = "Download Failed"
+        updateDownloadFailedMessage = "Could not download the update. Check your connection and free storage, then try again."
         updateDownloadRetry = "Retry"
         updateDownloadClose = "Close"
         updateDownloadSizeUnknown = "Unknown size"

@@ -7,11 +7,13 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import com.aoooa.adb.util.UpdateDownloadState
  * 下载与校验期间允许折叠为后台任务，进度仍可从系统通知栏查看；
  * 校验不通过时展示阻止安装的原因，且不提供直接安装入口。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UpdateDownloadDialog(
     s: Strings,
@@ -49,7 +52,7 @@ fun UpdateDownloadDialog(
 
     when (state) {
         is UpdateDownloadState.Downloading -> {
-            AlertDialog(
+            AdaptiveActionDialog(
                 onDismissRequest = onHide,
                 title = {
                     Text(
@@ -60,7 +63,7 @@ fun UpdateDownloadDialog(
                     )
                 },
                 text = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         if (state.percent >= 0) {
                             Text(
                                 text = "${state.percent}%",
@@ -105,7 +108,7 @@ fun UpdateDownloadDialog(
         }
 
         is UpdateDownloadState.Verifying -> {
-            AlertDialog(
+            AdaptiveActionDialog(
                 onDismissRequest = {},
                 title = {
                     Text(
@@ -133,7 +136,7 @@ fun UpdateDownloadDialog(
 
         is UpdateDownloadState.Failed -> {
             val title = if (state.hashMismatch) s.updateVerifyFailedTitle else s.updateDownloadFailedTitle
-            AlertDialog(
+            AdaptiveActionDialog(
                 onDismissRequest = onClose,
                 title = {
                     Text(
@@ -145,12 +148,12 @@ fun UpdateDownloadDialog(
                 },
                 text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = s.updateVerifyFailedMessage,
+                            text = if (state.hashMismatch) s.updateVerifyFailedMessage else s.updateDownloadFailedMessage,
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center
                         )
@@ -170,7 +173,7 @@ fun UpdateDownloadDialog(
         }
 
         is UpdateDownloadState.CachedUpdateAvailable -> {
-            AlertDialog(
+            AdaptiveActionDialog(
                 onDismissRequest = onClose,
                 title = {
                     Text(
@@ -182,7 +185,7 @@ fun UpdateDownloadDialog(
                 },
                 text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -207,11 +210,11 @@ fun UpdateDownloadDialog(
                         UpdateChecker.installApk(context, state.apkFile)
                         onClose()
                     }) {
-                        Text(s.updateCachedInstall)
+                        Text(s.updateCachedInstall, textAlign = TextAlign.Center)
                     }
                 },
                 dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         OutlinedButton(onClick = {
                             UpdateChecker.deleteCachedApk(state.apkFile)
                             onClose()

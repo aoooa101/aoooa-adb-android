@@ -2,8 +2,11 @@ package com.aoooa.adb
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.content.res.Resources
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 设置持久化（主题 / 语言 / 免责声明）。
@@ -13,14 +16,20 @@ object Prefs {
     private const val NAME = "aoooa_adb_prefs"
     private const val OLD_NAME = "webadb_prefs"
     private lateinit var sp: SharedPreferences
+    private lateinit var appContext: Context
+    private val resourcesByLanguage = ConcurrentHashMap<String, Resources>()
 
     /** MCP 鉴权 Token 的内存缓存，避免每次请求都访问 SharedPreferences。 */
     @Volatile
     private var cachedMcpAuthToken: String? = null
 
     fun init(context: Context) {
+        appContext = context.applicationContext
+        resourcesByLanguage.clear()
         sp = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
         migrateFromOldPrefs(context)
+        // Android recreates the activity when the system locale changes.
+        cachedLang = null
     }
 
     /** 兼容迁移旧版本 SharedPreferences 配置并在完成后清理旧文件 */
@@ -75,25 +84,42 @@ object Prefs {
     @Volatile
     private var cachedLang: String? = null
 
-    /**
-     * 界面语言：zh / en。
-     * 若用户从未手动选择过语言，则自动检测系统语言（中文 -> zh，其他所有语言一律默认 -> en）。
-     */
+    internal fun resolveLanguage(saved: String?, system: Locale): String =
+        when (val code = saved ?: system.language) {
+            "zh", "ru" -> code
+            else -> "en"
+        }
+
+    /** 手动选择优先；未设置时跟随系统，不支持的语言回退到英文。 */
     var lang: String
         get() {
             cachedLang?.let { return it }
-            val resolved = if (!sp.contains("lang")) {
-                val sysLang = Locale.getDefault().language
-                if (sysLang.lowercase().startsWith("zh")) "zh" else "en"
-            } else {
-                sp.getString("lang", "en") ?: "en"
-            }
+            val resolved = resolveLanguage(sp.getString("lang", null), Locale.getDefault())
             cachedLang = resolved
             return resolved
         }
         set(value) {
-            cachedLang = value
-            sp.edit().putString("lang", value).apply()
+            val resolved = resolveLanguage(value, Locale.getDefault())
+            cachedLang = resolved
+            sp.edit().putString("lang", resolved).apply()
+        }
+
+    /** 是否跟随系统语言（用户未手动保存过语言选择）。 */
+    val isLanguageFollowSystem: Boolean
+        get() = !sp.contains("lang")
+
+    /** 清除手动语言选择并恢复跟随系统，返回解析后的语言代码。 */
+    fun useSystemLanguage(): String {
+        sp.edit().remove("lang").apply()
+        cachedLang = null
+        return lang
+    }
+
+    /** Follow the in-app language even if the device uses a different locale. */
+    internal val localizedResources: Resources
+        get() = resourcesByLanguage.computeIfAbsent(lang) { code ->
+            val config = Configuration().apply { setLocale(Locale.forLanguageTag(code)) }
+            appContext.createConfigurationContext(config).resources
         }
 
     /** 是否已同意免责声明（首次进入应用必须同意才能使用） */
@@ -158,6 +184,7 @@ object Prefs {
         return try {
             val jsonArray = org.json.JSONArray(jsonStr)
             val list = mutableListOf<com.aoooa.adb.model.CommandItem>()
+            val defaults by lazy { getDefaultCommands().associateBy { it.id } }
             var needUpgrade = false
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
@@ -176,11 +203,30 @@ object Prefs {
                     needUpgrade = true
                 }
 
+                val preset = if (obj.optBoolean("isBuiltin")) defaults[id] else null
+                val nameZh = obj.optString("nameZh", "")
+                val nameEn = obj.optString("nameEn", "")
+                val savedRu = obj.optString("nameRu", "")
+                val nameRu = when {
+                    preset == null -> savedRu
+                    // Legacy editors changed only the active language. Never describe
+                    // a different command using an untouched catalog translation.
+                    preset.command != cmd -> when {
+                        savedRu.isNotBlank() && savedRu != preset.nameRu -> savedRu
+                        nameEn.isNotBlank() && nameEn != preset.nameEn -> nameEn
+                        nameZh.isNotBlank() && nameZh != preset.nameZh -> nameZh
+                        else -> cmd
+                    }
+                    savedRu.isNotBlank() -> savedRu
+                    preset.nameEn == nameEn -> preset.nameRu
+                    else -> ""
+                }
                 list.add(
                     com.aoooa.adb.model.CommandItem(
                         id = if (id.isNotBlank()) id else java.util.UUID.randomUUID().toString(),
-                        nameZh = obj.optString("nameZh", ""),
-                        nameEn = obj.optString("nameEn", ""),
+                        nameZh = nameZh,
+                        nameEn = nameEn,
+                        nameRu = nameRu,
                         command = cmd,
                         category = obj.optString("category", "custom"),
                         isBuiltin = obj.optBoolean("isBuiltin", false)
@@ -208,6 +254,7 @@ object Prefs {
                     put("id", item.id)
                     put("nameZh", item.nameZh)
                     put("nameEn", item.nameEn)
+                    put("nameRu", item.nameRu)
                     put("command", item.command)
                     put("category", item.category)
                     put("isBuiltin", item.isBuiltin)
@@ -513,6 +560,7 @@ object Prefs {
                 id = "cmd_shizuku",
                 nameZh = "启动 Shizuku 服务",
                 nameEn = "Start Shizuku Service",
+                nameRu = "Запустить службу Shizuku",
                 command = "sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /sdcard/Android/data/moe.shizuku.privileged.api/files/start.sh || sh /data/user/0/moe.shizuku.privileged.api/files/start.sh",
                 category = "framework",
                 isBuiltin = true
@@ -521,6 +569,7 @@ object Prefs {
                 id = "cmd_dhizuku",
                 nameZh = "激活 Dhizuku (Device Owner)",
                 nameEn = "Activate Dhizuku (Device Owner)",
+                nameRu = "Назначить Dhizuku владельцем устройства",
                 command = "dpm set-device-owner com.rosan.dhizuku/.server.DhizukuDAReceiver",
                 category = "framework",
                 isBuiltin = true
@@ -529,6 +578,7 @@ object Prefs {
                 id = "cmd_hail",
                 nameZh = "激活 雹 Hail (Device Owner)",
                 nameEn = "Activate Hail (Device Owner)",
+                nameRu = "Назначить Hail владельцем устройства",
                 command = "dpm set-device-owner com.aistra.hail/.receiver.DeviceAdminReceiver",
                 category = "framework",
                 isBuiltin = true
@@ -537,6 +587,7 @@ object Prefs {
                 id = "cmd_stopapp",
                 nameZh = "激活 小黑屋 (Device Owner)",
                 nameEn = "Activate StopApp (Device Owner)",
+                nameRu = "Назначить StopApp владельцем устройства",
                 command = "dpm set-device-owner web1n.stopapp/.receiver.AdminReceiver",
                 category = "framework",
                 isBuiltin = true
@@ -545,6 +596,7 @@ object Prefs {
                 id = "cmd_icebox",
                 nameZh = "激活 冰箱 IceBox (Device Owner)",
                 nameEn = "Activate IceBox (Device Owner)",
+                nameRu = "Назначить IceBox владельцем устройства",
                 command = "dpm set-device-owner com.catchingnow.icebox/.receiver.DPMReceiver",
                 category = "framework",
                 isBuiltin = true
@@ -553,6 +605,7 @@ object Prefs {
                 id = "cmd_brevent",
                 nameZh = "激活 黑阈 Brevent",
                 nameEn = "Activate Brevent",
+                nameRu = "Активировать Brevent",
                 command = "sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh",
                 category = "framework",
                 isBuiltin = true
@@ -561,6 +614,7 @@ object Prefs {
                 id = "cmd_thanox",
                 nameZh = "激活 Thanox",
                 nameEn = "Activate Thanox",
+                nameRu = "Активировать Thanox",
                 command = "sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh",
                 category = "framework",
                 isBuiltin = true
@@ -571,6 +625,7 @@ object Prefs {
                 id = "cmd_pkgs",
                 nameZh = "查看第三方应用包名",
                 nameEn = "List 3rd-party installed packages",
+                nameRu = "Показать пакеты сторонних приложений",
                 command = "pm list packages -3",
                 category = "system",
                 isBuiltin = true
@@ -579,6 +634,7 @@ object Prefs {
                 id = "cmd_battery",
                 nameZh = "查看电池健康与温度",
                 nameEn = "Dump battery health & status",
+                nameRu = "Состояние и температура батареи",
                 command = "dumpsys battery",
                 category = "system",
                 isBuiltin = true
@@ -587,6 +643,7 @@ object Prefs {
                 id = "cmd_wmsize",
                 nameZh = "查看屏幕物理分辨率",
                 nameEn = "Display physical resolution",
+                nameRu = "Физическое разрешение экрана",
                 command = "wm size",
                 category = "system",
                 isBuiltin = true
@@ -595,6 +652,7 @@ object Prefs {
                 id = "cmd_wmdensity",
                 nameZh = "查看屏幕物理密度 (DPI)",
                 nameEn = "Display physical density (DPI)",
+                nameRu = "Физическая плотность экрана (DPI)",
                 command = "wm density",
                 category = "system",
                 isBuiltin = true
@@ -603,6 +661,7 @@ object Prefs {
                 id = "cmd_focus",
                 nameZh = "查看当前焦点窗口应用",
                 nameEn = "Dump current focused window",
+                nameRu = "Показать активное окно",
                 command = "dumpsys window | grep -E 'mCurrentFocus'",
                 category = "system",
                 isBuiltin = true
@@ -613,6 +672,7 @@ object Prefs {
                 id = "cmd_reboot",
                 nameZh = "重启设备",
                 nameEn = "Reboot Device",
+                nameRu = "Перезагрузить устройство",
                 command = "reboot",
                 category = "power",
                 isBuiltin = true
@@ -621,6 +681,7 @@ object Prefs {
                 id = "cmd_reboot_rec",
                 nameZh = "重启至 Recovery 模式",
                 nameEn = "Reboot to Recovery",
+                nameRu = "Перезагрузить в Recovery",
                 command = "reboot recovery",
                 category = "power",
                 isBuiltin = true
@@ -629,6 +690,7 @@ object Prefs {
                 id = "cmd_reboot_bootloader",
                 nameZh = "重启至 Bootloader / Fastboot",
                 nameEn = "Reboot to Bootloader / Fastboot",
+                nameRu = "Перезагрузить в загрузчик / Fastboot",
                 command = "reboot bootloader",
                 category = "power",
                 isBuiltin = true
@@ -637,6 +699,7 @@ object Prefs {
                 id = "cmd_poweroff",
                 nameZh = "安全关机",
                 nameEn = "Power Off",
+                nameRu = "Выключить устройство",
                 command = "reboot -p",
                 category = "power",
                 isBuiltin = true
@@ -647,6 +710,7 @@ object Prefs {
                 id = "cmd_fb_getvar_all",
                 nameZh = "查看所有变量参数",
                 nameEn = "Get all device variables",
+                nameRu = "Показать все переменные устройства",
                 command = "getvar:all",
                 category = "fastboot",
                 isBuiltin = true
@@ -655,6 +719,7 @@ object Prefs {
                 id = "cmd_fb_unlocked",
                 nameZh = "查看 Bootloader 解锁状态",
                 nameEn = "Check Bootloader unlock status",
+                nameRu = "Проверить состояние блокировки загрузчика",
                 command = "getvar:unlocked",
                 category = "fastboot",
                 isBuiltin = true
@@ -663,6 +728,7 @@ object Prefs {
                 id = "cmd_fb_slot",
                 nameZh = "查看当前活动槽位",
                 nameEn = "Check current active slot",
+                nameRu = "Показать активный слот",
                 command = "getvar:current-slot",
                 category = "fastboot",
                 isBuiltin = true
@@ -671,6 +737,7 @@ object Prefs {
                 id = "cmd_fb_reboot",
                 nameZh = "Fastboot 重启至系统",
                 nameEn = "Fastboot Reboot to System",
+                nameRu = "Fastboot: перезагрузить в систему",
                 command = "reboot",
                 category = "fastboot",
                 isBuiltin = true
@@ -679,6 +746,7 @@ object Prefs {
                 id = "cmd_fb_reboot_rec",
                 nameZh = "Fastboot 重启至 Recovery",
                 nameEn = "Fastboot Reboot to Recovery",
+                nameRu = "Fastboot: перезагрузить в Recovery",
                 command = "reboot-recovery",
                 category = "fastboot",
                 isBuiltin = true

@@ -11,9 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.AdaptiveActionDialog
+import com.aoooa.adb.ui.ScrollableDialogText
 import com.aoooa.adb.ui.i18n.proxy
 import com.aoooa.adb.adb.AdbServerProxy
 import com.aoooa.adb.adb.proxy.ProxyPreferences
@@ -46,16 +50,16 @@ internal fun SettingsAdbProxyPage(s: Strings, onBack: () -> Unit) {
         }
     }
     if (showLanWarning) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showLanWarning = false },
             title = { Text(p.warningTitle) },
-            text = { Text(p.warningMessage) },
+            text = { ScrollableDialogText(p.warningMessage) },
             confirmButton = {
                 TextButton(onClick = {
                     changeLan(true)
                     status = AdbServerProxy.status()
                     showLanWarning = false
-                }) { Text(p.confirmLan) }
+                }) { Text(p.confirmLan, textAlign = TextAlign.Center) }
             },
             dismissButton = {
                 TextButton(onClick = { showLanWarning = false }) {
@@ -65,11 +69,14 @@ internal fun SettingsAdbProxyPage(s: Strings, onBack: () -> Unit) {
         )
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = p.back)
             }
-            Text(p.title, style = MaterialTheme.typography.titleMedium)
+            Text(p.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -111,7 +118,7 @@ internal fun SettingsAdbProxyPage(s: Strings, onBack: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(enabled = port != null, onClick = {
+            Button(modifier = Modifier.fillMaxWidth(), enabled = port != null, onClick = {
                 port?.let { value ->
                     ProxyPreferences.setPort(context, value)
                     if (enabled) {
@@ -121,7 +128,7 @@ internal fun SettingsAdbProxyPage(s: Strings, onBack: () -> Unit) {
                     status = AdbServerProxy.status()
                 }
             }) {
-                Text(p.savePort)
+                Text(if (enabled) p.savePortAndRestart else p.savePort, textAlign = TextAlign.Center)
             }
             HorizontalDivider()
             val message = when {
@@ -132,10 +139,10 @@ internal fun SettingsAdbProxyPage(s: Strings, onBack: () -> Unit) {
             }
             Text(message, style = MaterialTheme.typography.bodyMedium)
             if (enabled && status.port == null && !status.starting) {
-                OutlinedButton(onClick = {
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     AdbServerProxy.start(ProxyPreferences.port(context), allowLan = allowLan)
                     status = AdbServerProxy.status()
-                }) { Text(p.retry) }
+                }) { Text(p.retry, textAlign = TextAlign.Center) }
             }
             Text(
                 p.limitations,

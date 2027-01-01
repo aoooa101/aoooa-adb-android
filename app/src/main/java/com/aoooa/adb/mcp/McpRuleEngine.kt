@@ -123,7 +123,7 @@ object McpRuleEngine {
         for (rule in rules) {
             if (rule.type == McpRuleType.EXACT) {
                 if (trimmed.equals(rule.pattern.trim(), ignoreCase = true)) {
-                    val desc = rule.description.ifBlank { "触发精准拦截规则" }
+                    val desc = rule.description.ifBlank { McpStrings.exactRuleReason }
                     return RuleCheckResult(
                         allowed = false,
                         matchedRule = rule,
@@ -142,7 +142,7 @@ object McpRuleEngine {
             for (rule in verbRules) {
                 val target = rule.pattern.trim()
                 if (target.isNotBlank() && verb.equals(target, ignoreCase = true)) {
-                    val desc = rule.description.ifBlank { "触发命令拦截规则: $target" }
+                    val desc = rule.description.ifBlank { McpStrings.verbRuleReason(target) }
                     return RuleCheckResult(
                         allowed = false,
                         matchedRule = rule,

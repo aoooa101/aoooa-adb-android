@@ -84,6 +84,7 @@ internal class TerminalStreamProcessor(
                                 'J' -> {
                                     val mode = csiParameter(rawParameters, 0, 0)
                                     if (mode == 2 || mode == 3) {
+                                        completedLines.clear()
                                         buffer.clear()
                                         onClearScreen()
                                     } else {

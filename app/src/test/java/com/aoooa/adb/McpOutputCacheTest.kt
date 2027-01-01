@@ -22,8 +22,8 @@ class McpOutputCacheTest {
         cache.registerOutput("cmd", "A1\nA2", 1)
         assertNull(other.readPage(2))
         other.registerOutput("cmd", "B1\nB2", 1)
-        assertTrue(cache.readPage(2)!!.startsWith("A2"))
-        assertTrue(other.readPage(2)!!.startsWith("B2"))
+        assertEquals("A2", cache.readPage(2)!!.content)
+        assertEquals("B2", other.readPage(2)!!.content)
     }
 
     @After
@@ -81,44 +81,45 @@ class McpOutputCacheTest {
     @Test
     fun testShortOutputBypassesCache() {
         val output = lines(3).joinToString("\n")
-        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 120)
+        val page = cache.registerOutput("cmd", output, pageSize = 120)
 
-        assertEquals(output, content)
-        assertFalse(truncated)
+        assertEquals(output, page.content)
+        assertEquals(1, page.totalPages)
         assertNull("短输出不应建立翻页缓存", cache.readPage(1))
     }
 
     @Test
     fun testOutputExactlyAtPageLimitBypassesCache() {
         val output = lines(120).joinToString("\n")
-        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 120)
+        val page = cache.registerOutput("cmd", output, pageSize = 120)
 
-        assertEquals(output, content)
-        assertFalse(truncated)
+        assertEquals(output, page.content)
+        assertEquals(1, page.totalPages)
         assertNull(cache.readPage(1))
     }
 
     @Test
-    fun testLongOutputReturnsFirstPageWithHint() {
+    fun testLongOutputReturnsFirstPageWithCounts() {
         val output = lines(5).joinToString("\n")
-        val (content, truncated) = cache.registerOutput("cmd", output, pageSize = 2)
-
-        assertTrue(truncated)
-        assertTrue("首页应包含前两行", content.startsWith("line1\nline2"))
-        assertTrue("首页应提示页码 1/3，实际: $content", content.contains("1/3"))
+        val page = cache.registerOutput("cmd", output, pageSize = 2)
+        assertEquals("line1\nline2", page.content)
+        assertEquals(1, page.number)
+        assertEquals(3, page.totalPages)
+        assertEquals(5, page.totalLines)
     }
 
     @Test
     fun testReadMiddlePageThenLastPageReleasesCache() {
         cache.registerOutput("cmd", lines(5).joinToString("\n"), pageSize = 2)
 
-        val second = cache.readPage(2)
-        assertTrue("第 2 页应包含 line3/line4，实际: $second", second!!.startsWith("line3\nline4"))
-        assertTrue(second.contains("2/3"))
+        val second = cache.readPage(2)!!
+        assertEquals("line3\nline4", second.content)
+        assertEquals(2, second.number)
+        assertEquals(3, second.totalPages)
 
-        val third = cache.readPage(3)
-        assertTrue("末页应包含 line5，实际: $third", third!!.startsWith("line5"))
-        assertTrue("末页应提示缓存已释放", third.contains("已读至最后一页"))
+        val third = cache.readPage(3)!!
+        assertEquals("line5", third.content)
+        assertEquals(third.totalPages, third.number)
 
         assertNull("末页读取后应回收缓存", cache.readPage(1))
     }
@@ -129,8 +130,8 @@ class McpOutputCacheTest {
         cache.registerOutput("second", (1..6).map { "new$it" }.joinToString("\n"), pageSize = 3)
 
         val page = cache.readPage(1)!!
-        assertTrue("应只保留最近一次输出", page.startsWith("new1\nnew2\nnew3"))
-        assertTrue("新会话总页数应为 2，实际: $page", page.contains("1/2"))
+        assertEquals("new1\nnew2\nnew3", page.content)
+        assertEquals(2, page.totalPages)
     }
 
     @Test

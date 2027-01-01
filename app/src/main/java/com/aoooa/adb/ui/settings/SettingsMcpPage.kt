@@ -18,13 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.mcp.AdbMcpServer
 import com.aoooa.adb.mcp.McpRuleEngine
 import com.aoooa.adb.ui.SettingsSubPage
+import com.aoooa.adb.ui.ScrollableDialogText
+import com.aoooa.adb.ui.AdaptiveActionDialog
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
 
@@ -72,7 +74,7 @@ internal fun SettingsMcpPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsMcpTitle,
@@ -142,7 +144,7 @@ internal fun SettingsMcpPage(
                             label = {
                                 Text(
                                     text = s.mcpSwitchEnable,
-                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
                                     fontWeight = if (isRunning) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
@@ -177,7 +179,7 @@ internal fun SettingsMcpPage(
                             label = {
                                 Text(
                                     text = s.mcpSwitchLan,
-                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
                                     fontWeight = if (allowLan) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
@@ -295,10 +297,9 @@ internal fun SettingsMcpPage(
                                                 Prefs.mcpMaxSseClients = maxClients
                                             }
                                         },
-                                        enabled = maxClients > 1,
-                                        modifier = Modifier.size(32.dp)
+                                        enabled = maxClients > 1
                                     ) {
-                                        Text("-", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Filled.Remove, contentDescription = "−")
                                     }
                                     Text(
                                         text = "$maxClients",
@@ -312,10 +313,9 @@ internal fun SettingsMcpPage(
                                                 Prefs.mcpMaxSseClients = maxClients
                                             }
                                         },
-                                        enabled = maxClients < 10,
-                                        modifier = Modifier.size(32.dp)
+                                        enabled = maxClients < 10
                                     ) {
-                                        Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Icon(Icons.Filled.Add, contentDescription = "+")
                                     }
                                 }
                             }
@@ -438,7 +438,7 @@ internal fun SettingsMcpPage(
                                 ) {
                                     Icon(
                                         Icons.Filled.ContentCopy,
-                                        contentDescription = "Copy JSON",
+                                        contentDescription = s.copyJson,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -455,12 +455,12 @@ internal fun SettingsMcpPage(
                                 FilterChip(
                                     selected = selectedConfigMode == "SSE",
                                     onClick = { selectedConfigMode = "SSE" },
-                                    label = { Text("SSE", fontSize = 12.sp, fontWeight = if (selectedConfigMode == "SSE") FontWeight.Bold else FontWeight.Normal) }
+                                    label = { Text("SSE", fontWeight = if (selectedConfigMode == "SSE") FontWeight.Bold else FontWeight.Normal) }
                                 )
                                 FilterChip(
                                     selected = selectedConfigMode == "SHTTP",
                                     onClick = { selectedConfigMode = "SHTTP" },
-                                    label = { Text("SHTTP", fontSize = 12.sp, fontWeight = if (selectedConfigMode == "SHTTP") FontWeight.Bold else FontWeight.Normal) }
+                                    label = { Text("SHTTP", fontWeight = if (selectedConfigMode == "SHTTP") FontWeight.Bold else FontWeight.Normal) }
                                 )
                             }
 
@@ -589,7 +589,7 @@ internal fun SettingsMcpPage(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "Port: $port · ${s.mcpSwitchAuth}: $authStatusText",
+                                    text = "${s.port}: $port · ${s.mcpSwitchAuth}: $authStatusText",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -610,7 +610,7 @@ internal fun SettingsMcpPage(
     // 开启局域网访问前的风险提示弹窗：由用户自行决定是否同时启用令牌鉴权
     if (showLanWarnDialog) {
         val authAlreadyOn = Prefs.mcpAuthEnabled
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showLanWarnDialog = false },
             icon = {
                 Icon(
@@ -626,7 +626,7 @@ internal fun SettingsMcpPage(
                     fontWeight = FontWeight.Bold
                 )
             },
-            text = { Text(s.mcpLanWarnMsg) },
+            text = { ScrollableDialogText(s.mcpLanWarnMsg) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -644,7 +644,10 @@ internal fun SettingsMcpPage(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text(if (authAlreadyOn) s.mcpLanWarnConfirm else s.mcpLanWarnEnableAuth)
+                    Text(
+                        if (authAlreadyOn) s.mcpLanWarnConfirm else s.mcpLanWarnEnableAuth,
+                        textAlign = TextAlign.Center
+                    )
                 }
             },
             dismissButton = {
@@ -668,6 +671,7 @@ internal fun SettingsMcpPage(
                     ) {
                         Text(
                             text = s.mcpLanWarnKeepOpen,
+                            textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.error
                         )
                     }

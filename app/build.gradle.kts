@@ -26,13 +26,18 @@ android {
     namespace = "com.aoooa.adb"
     compileSdk = 35
 
+    // The in-app language picker must work offline, independently of the system locale.
+    bundle {
+        language { enableSplit = false }
+    }
+
     defaultConfig {
         applicationId = "com.aoooa.adb"
         minSdk = 24
         targetSdk = 35
         // 可通过 VERSION_CODE 环境变量覆盖版本号
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 309
-        versionName = "2.10.2"
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 310
+        versionName = "2.10.3"
 
         // 仪器化测试运行器（androidTest 源集）
         testInstrumentationRunner = if (hardwareTest) "com.aoooa.adb.UsbReportRunner"

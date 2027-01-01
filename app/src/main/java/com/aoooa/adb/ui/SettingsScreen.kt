@@ -12,8 +12,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -111,6 +113,7 @@ internal fun SettingsScreen(
                         put("themeMode", Prefs.themeMode)
                         put("themePrimaryColor", Prefs.themePrimaryColor)
                         put("lang", Prefs.lang)
+                        put("langFollowSystem", Prefs.isLanguageFollowSystem)
                         put("lanScanAction", Prefs.lanScanAction)
                     })
                     val customCats = JSONArray()
@@ -123,6 +126,7 @@ internal fun SettingsScreen(
                             put("id", cmd.id)
                             put("nameZh", cmd.nameZh)
                             put("nameEn", cmd.nameEn)
+                            put("nameRu", cmd.nameRu)
                             put("command", cmd.command)
                             put("category", cmd.category)
                             put("isBuiltin", cmd.isBuiltin)
@@ -338,11 +342,11 @@ internal fun SettingsScreen(
         var bVal by remember { mutableFloatStateOf(Color(primaryColorLong).blue * 255f) }
         val previewColor = Color(rVal.toInt(), gVal.toInt(), bVal.toInt())
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showCustomColorDialog = false },
             title = { Text(s.colorCustomDialogTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -416,7 +420,7 @@ internal fun SettingsScreen(
 
     // 恢复出厂设置二次确认弹窗
     if (showResetConfirm) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text(s.cmdRestoreDefault) },
             text = { Text(s.cmdRestoreDefaultConfirm) },
@@ -442,7 +446,7 @@ internal fun SettingsScreen(
 
     // 清除应用全部数据高危二次确认弹窗（红色警告）
     if (showClearAllDataConfirm) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showClearAllDataConfirm = false },
             title = { Text(s.storageClearAllDataBtn, color = MaterialTheme.colorScheme.error) },
             text = { ScrollableDialogText(s.storageClearAllDataWarning) },
@@ -459,7 +463,7 @@ internal fun SettingsScreen(
                         }
                     }
                 ) {
-                    Text(s.storageClearAllDataConfirmBtn)
+                    Text(s.storageClearAllDataConfirmBtn, textAlign = TextAlign.Center)
                 }
             },
             dismissButton = {
@@ -475,7 +479,7 @@ internal fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showExportKeyConfirm = false },
             title = { Text(s.backupExportKeyConfirmTitle) },
-            text = { Text(s.backupExportKeyConfirmMsg) },
+            text = { ScrollableDialogText(s.backupExportKeyConfirmMsg) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -500,7 +504,7 @@ internal fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showImportKeyConfirm = false },
             title = { Text(s.backupImportKeyConfirmTitle) },
-            text = { Text(s.backupImportKeyConfirmMsg) },
+            text = { ScrollableDialogText(s.backupImportKeyConfirmMsg) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -530,7 +534,7 @@ internal fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showImportConfigConfirm = false },
             title = { Text(s.importBackupBtn) },
-            text = { Text(s.backupImportConfigConfirmMsg) },
+            text = { ScrollableDialogText(s.backupImportConfigConfirmMsg) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -547,7 +551,9 @@ internal fun SettingsScreen(
                                     val col = prefObj.getLong("themePrimaryColor")
                                     onPrimaryColorChange(col)
                                 }
-                                if (prefObj.has("lang")) {
+                                if (prefObj.optBoolean("langFollowSystem", false)) {
+                                    onLangChange("system")
+                                } else if (prefObj.has("lang")) {
                                     val l = prefObj.getString("lang")
                                     onLangChange(l)
                                 }
@@ -573,6 +579,7 @@ internal fun SettingsScreen(
                                             id = cObj.optString("id", java.util.UUID.randomUUID().toString()),
                                             nameZh = cObj.optString("nameZh", ""),
                                             nameEn = cObj.optString("nameEn", ""),
+                                            nameRu = cObj.optString("nameRu", ""),
                                             command = cObj.optString("command", ""),
                                             category = cObj.optString("category", "custom"),
                                             isBuiltin = cObj.optBoolean("isBuiltin", false)
@@ -660,7 +667,7 @@ internal fun SettingsAboutPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsAbout,
@@ -672,13 +679,14 @@ internal fun SettingsAboutPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
             ) {
                 // 1. App 图标（彩蛋一：支持屏幕任意拖动）
                 Box(
@@ -698,7 +706,7 @@ internal fun SettingsAboutPage(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.ic_launcher),
-                            contentDescription = "App Icon",
+                            contentDescription = s.appName,
                             modifier = Modifier
                                 .size(92.dp)
                                 .clip(RoundedCornerShape(22.dp))
@@ -736,6 +744,7 @@ internal fun SettingsAboutPage(
                     Text(
                         text = "${s.aboutCurrentVersion}: v$currentAppVersion (${currentVersionCode?.toString() ?: "—"})",
                         style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -746,6 +755,7 @@ internal fun SettingsAboutPage(
                 val displayRemote = remoteVerDisplay?.let { "v$it" } ?: s.aboutStatusNotChecked
                 Text(
                     text = "${s.aboutRemoteVersion}: $displayRemote",
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -766,6 +776,7 @@ internal fun SettingsAboutPage(
                 ) {
                     Text(
                         text = statusText + if (statusText == s.aboutStatusLatest) " ✓" else "",
+                        textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (statusText == s.aboutStatusLatest) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
@@ -776,6 +787,7 @@ internal fun SettingsAboutPage(
                 Spacer(Modifier.height(28.dp))
 
                 // 6. 最下方居中：检查更新大按钮
+                val actionModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 Button(
                     onClick = {
                         checkingStatus = s.aboutStatusChecking
@@ -792,14 +804,12 @@ internal fun SettingsAboutPage(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth(0.68f)
-                        .height(46.dp),
+                    modifier = actionModifier,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(s.checkUpdate, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(s.checkUpdate, textAlign = TextAlign.Center)
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -818,10 +828,10 @@ internal fun SettingsAboutPage(
                             AdbManager.log(String.format(I18n.current.logOpenLinkFailed, e.message))
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(0.68f),
+                    modifier = actionModifier,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(s.aboutGoToRepo, fontSize = 13.sp)
+                    Text(s.aboutGoToRepo, textAlign = TextAlign.Center)
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -829,7 +839,7 @@ internal fun SettingsAboutPage(
                 OutlinedButton(
                     onClick = {
                         try {
-                            val helpFile = if (Prefs.lang == "zh") "help.md" else "help_en.md"
+                            val helpFile = I18n.helpFile(Prefs.lang)
                             val intent = android.content.Intent(
                                 android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse("https://github.com/aoooa101/aoooa-adb-android/blob/main/docs/$helpFile")
@@ -840,10 +850,10 @@ internal fun SettingsAboutPage(
                             AdbManager.log(String.format(I18n.current.logOpenLinkFailed, e.message))
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(0.68f),
+                    modifier = actionModifier,
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(s.aboutHelpDocs, fontSize = 13.sp)
+                    Text(s.aboutHelpDocs, textAlign = TextAlign.Center)
                 }
             }
         }

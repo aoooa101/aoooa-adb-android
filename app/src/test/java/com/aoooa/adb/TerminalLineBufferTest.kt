@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TerminalLineBufferTest {
+    @Test fun columnOperationsRespectBufferBounds() {
+        val line = TerminalLineBuffer()
+        "ab".forEach(line::append)
+        line.column(1)
+        line.insertBlanks(Int.MAX_VALUE)
+        line.insertBlanks(2)
+        assertEquals(65536, line.toString().length)
+        assertTrue(line.toString().endsWith("b"))
+        line.eraseChars(Int.MAX_VALUE)
+        assertEquals(' ', line.toString().last())
+        line.deleteChars(Int.MAX_VALUE)
+        assertEquals("a", line.toString())
+    }
+
     @Test fun carriageReturnOverwritesInsteadOfAppending() {
         val line = TerminalLineBuffer()
         "prompt $ ls old".forEach { line.append(it) }

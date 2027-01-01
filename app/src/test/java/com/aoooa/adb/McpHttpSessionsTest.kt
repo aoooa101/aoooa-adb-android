@@ -11,7 +11,7 @@ class McpHttpSessionsTest {
         val b = registry.open("2025-11-25")!!
         a.pages.registerOutput("cmd", "first\nsecond", 1)
         assertNull(registry.lookup(b.id)!!.pages.readPage(2))
-        assertTrue(registry.lookup(a.id)!!.pages.readPage(2)!!.startsWith("second"))
+        assertEquals("second", registry.lookup(a.id)!!.pages.readPage(2)!!.content)
         registry.clear()
     }
     @Test fun deleteAndRestartInvalidateOnlyIntendedSessions() {
