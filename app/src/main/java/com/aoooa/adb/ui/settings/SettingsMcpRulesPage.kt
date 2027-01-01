@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,11 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.mcp.McpRule
 import com.aoooa.adb.mcp.McpRuleEngine
 import com.aoooa.adb.mcp.McpRuleType
+import com.aoooa.adb.ui.AdaptiveActionDialog
+import com.aoooa.adb.ui.AdaptiveTopBar
 import com.aoooa.adb.ui.SettingsSubPage
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
@@ -29,7 +33,7 @@ import com.aoooa.adb.ui.i18n.Strings
  * 3. 支持批量多选模式、全选/反选与一键批量删除二次确认；
  * 4. 支持手动新增动词拦截或精准拦截规则并即时持久化。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsMcpRulesPage(
     s: Strings,
@@ -45,10 +49,10 @@ internal fun SettingsMcpRulesPage(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AdaptiveTopBar(
                 title = {
                     Text(
-                        text = if (isBatchMode) "${s.mcpRuleBatchDelete} (${selectedIds.size})" else s.mcpRulesPageTitle,
+                        text = if (isBatchMode) "${s.delete} (${selectedIds.size})" else s.mcpRulesPageTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -62,12 +66,12 @@ internal fun SettingsMcpRulesPage(
                             onNavigate(SettingsSubPage.MCP)
                         }
                     }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
                     }
                 },
                 actions = {
                     if (isBatchMode) {
-                        TextButton(onClick = {
+                        IconButton(onClick = {
                             if (selectedIds.size == rules.size) {
                                 selectedIds.clear()
                             } else {
@@ -75,7 +79,11 @@ internal fun SettingsMcpRulesPage(
                                 selectedIds.addAll(rules.map { it.id })
                             }
                         }) {
-                            Text(if (selectedIds.size == rules.size) s.mcpRuleDeselectAll else s.mcpRuleSelectAll, fontSize = 13.sp)
+                            val allSelected = selectedIds.size == rules.size
+                            Icon(
+                                if (allSelected) Icons.Filled.Deselect else Icons.Filled.SelectAll,
+                                contentDescription = if (allSelected) s.mcpRuleDeselectAll else s.mcpRuleSelectAll
+                            )
                         }
                     } else {
                         if (rules.isNotEmpty()) {
@@ -113,7 +121,7 @@ internal fun SettingsMcpRulesPage(
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("${s.mcpRuleBatchDelete} (${selectedIds.size})")
+                            Text("${s.mcpRuleBatchDelete} (${selectedIds.size})", textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -239,7 +247,7 @@ internal fun SettingsMcpRulesPage(
 
     // 批量删除二次确认弹窗
     if (showBatchDeleteConfirm) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(s.mcpRuleDeleteConfirmTitle) },
             text = { Text(String.format(s.mcpRuleDeleteConfirmMsg, selectedIds.size)) },
@@ -275,17 +283,17 @@ internal fun SettingsMcpRulesPage(
             onDismissRequest = { showAddDialog = false },
             title = { Text(s.mcpRuleAdd) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = ruleType == McpRuleType.VERB,
                             onClick = { ruleType = McpRuleType.VERB },
-                            label = { Text(s.mcpRuleTypeVerb, fontSize = 12.sp) }
+                            label = { Text(s.mcpRuleTypeVerb, textAlign = TextAlign.Center) }
                         )
                         FilterChip(
                             selected = ruleType == McpRuleType.EXACT,
                             onClick = { ruleType = McpRuleType.EXACT },
-                            label = { Text(s.mcpRuleTypeExact, fontSize = 12.sp) }
+                            label = { Text(s.mcpRuleTypeExact, textAlign = TextAlign.Center) }
                         )
                     }
 
@@ -293,6 +301,7 @@ internal fun SettingsMcpRulesPage(
                         value = patternText,
                         onValueChange = { patternText = it },
                         label = { Text(s.mcpRulePatternHint) },
+                        placeholder = { Text("rm") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -342,17 +351,17 @@ internal fun SettingsMcpRulesPage(
             onDismissRequest = { editingRule = null },
             title = { Text(s.mcpRuleEditTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = editType == McpRuleType.VERB,
                             onClick = { editType = McpRuleType.VERB },
-                            label = { Text(s.mcpRuleTypeVerb, fontSize = 12.sp) }
+                            label = { Text(s.mcpRuleTypeVerb, textAlign = TextAlign.Center) }
                         )
                         FilterChip(
                             selected = editType == McpRuleType.EXACT,
                             onClick = { editType = McpRuleType.EXACT },
-                            label = { Text(s.mcpRuleTypeExact, fontSize = 12.sp) }
+                            label = { Text(s.mcpRuleTypeExact, textAlign = TextAlign.Center) }
                         )
                     }
 
@@ -360,6 +369,7 @@ internal fun SettingsMcpRulesPage(
                         value = editPattern,
                         onValueChange = { editPattern = it },
                         label = { Text(s.mcpRulePatternHint) },
+                        placeholder = { Text("rm") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

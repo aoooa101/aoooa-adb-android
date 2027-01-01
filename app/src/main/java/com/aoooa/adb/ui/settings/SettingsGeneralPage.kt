@@ -22,8 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -41,6 +41,7 @@ import java.util.Locale
 /**
  * 通用设置二级视图：更新提醒策略与出厂重置
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsGeneralPage(
     s: Strings,
@@ -108,7 +109,7 @@ internal fun SettingsGeneralPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsGeneralTitle,
@@ -199,13 +200,11 @@ internal fun SettingsGeneralPage(
             // 忽略电池优化（用户点击后拉起系统授权弹窗）
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.End
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(s.batteryOptTitle, style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -214,7 +213,7 @@ internal fun SettingsGeneralPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.height(12.dp))
                         if (hasBatteryOpt) {
                             AssistChip(
                                 onClick = {},
@@ -249,7 +248,7 @@ internal fun SettingsGeneralPage(
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text(s.batteryOptGoGrant)
+                                Text(s.batteryOptGoGrant, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -280,7 +279,7 @@ internal fun SettingsGeneralPage(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -291,7 +290,7 @@ internal fun SettingsGeneralPage(
                                     pauseUntil = 0L
                                     AdbManager.log(s.pauseUpdateNormalStatus)
                                 },
-                                label = { Text(s.pauseUpdateNormal, fontSize = 12.sp) }
+                                label = { Text(s.pauseUpdateNormal) }
                             )
 
                             FilterChip(
@@ -303,7 +302,7 @@ internal fun SettingsGeneralPage(
                                     val df = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                                     AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))
                                 },
-                                label = { Text(s.pauseUpdate7Days, fontSize = 12.sp) }
+                                label = { Text(s.pauseUpdate7Days) }
                             )
 
                             FilterChip(
@@ -315,7 +314,7 @@ internal fun SettingsGeneralPage(
                                     val df = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
                                     AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))
                                 },
-                                label = { Text(s.pauseUpdate14Days, fontSize = 12.sp) }
+                                label = { Text(s.pauseUpdate14Days) }
                             )
 
                             FilterChip(
@@ -325,7 +324,7 @@ internal fun SettingsGeneralPage(
                                     pauseUntil = -1L
                                     AdbManager.log(s.pauseUpdatePermanentStatus)
                                 },
-                                label = { Text(s.pauseUpdatePermanent, fontSize = 12.sp) }
+                                label = { Text(s.pauseUpdatePermanent) }
                             )
                         }
                     }
@@ -346,7 +345,7 @@ internal fun SettingsGeneralPage(
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(s.cmdRestoreDefault)
+                            Text(s.cmdRestoreDefault, textAlign = TextAlign.Center)
                         }
                     }
                 }

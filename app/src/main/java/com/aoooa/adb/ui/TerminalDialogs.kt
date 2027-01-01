@@ -35,6 +35,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -57,6 +58,11 @@ import com.aoooa.adb.ui.app.AppManagerScreen
 import com.aoooa.adb.ui.files.FileManagerScreen
 import com.aoooa.adb.ui.i18n.Strings
 import kotlinx.coroutines.launch
+
+@Composable
+internal fun TerminalChipLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+}
 
 /**
  * 日志配置管理弹窗（包含 Shizuku 连接入口、日志来源单选、白名单/黑名单互斥管理与应用选择器）
@@ -172,7 +178,7 @@ fun LogSettingsDialog(
                             ) {
                                 Icon(Icons.Filled.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(s.logConnectedDebugDisconnect, fontSize = 12.sp)
+                                Text(s.logConnectedDebugDisconnect, textAlign = TextAlign.Center)
                             }
                         } else {
                             // 未连接普通外部设备
@@ -188,7 +194,7 @@ fun LogSettingsDialog(
                                 ) {
                                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(s.logShizukuAuthorized, fontSize = 12.sp)
+                                    Text(s.logShizukuAuthorized, textAlign = TextAlign.Center)
                                 }
                             } else {
                                 Button(
@@ -199,7 +205,7 @@ fun LogSettingsDialog(
                                 ) {
                                     Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isShizukuAlive) s.logShizukuConnectAuth else s.logShizukuConnectNeedService, fontSize = 12.sp)
+                                    Text(if (isShizukuAlive) s.logShizukuConnectAuth else s.logShizukuConnectNeedService, textAlign = TextAlign.Center)
                                 }
                             }
                         }
@@ -215,15 +221,14 @@ fun LogSettingsDialog(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = logSource == LogSource.FULL_DEVICE,
                         onClick = {
                             logSource = LogSource.FULL_DEVICE
                             LogManager.saveSettings()
                         },
-                        label = { Text(s.logSourceFullDevice, fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f)
+                        label = { TerminalChipLabel(s.logSourceFullDevice) }
                     )
                     FilterChip(
                         selected = logSource == LogSource.TARGET_APPS,
@@ -235,8 +240,7 @@ fun LogSettingsDialog(
                             }
                             LogManager.saveSettings()
                         },
-                        label = { Text(s.logSourceTargetApps, fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f)
+                        label = { TerminalChipLabel(s.logSourceTargetApps) }
                     )
                 }
                 if (logSource == LogSource.TARGET_APPS && whitelist.isEmpty() && filterMode != FilterMode.BLACKLIST) {
@@ -283,7 +287,7 @@ fun LogSettingsDialog(
                                 LogManager.saveSettings()
                             },
                             label = {
-                                Text(
+                                TerminalChipLabel(
                                     when (mode) {
                                         LogBufferMode.DEFAULT -> s.logBufferDefault
                                         LogBufferMode.ALL -> s.logBufferAll
@@ -291,8 +295,7 @@ fun LogSettingsDialog(
                                         LogBufferMode.SYSTEM -> s.logBufferSystem
                                         LogBufferMode.CRASH -> s.logBufferCrash
                                         LogBufferMode.EVENTS -> s.logBufferEvents
-                                    },
-                                    fontSize = 11.sp
+                                    }
                                 )
                             }
                         )
@@ -348,7 +351,7 @@ fun LogSettingsDialog(
                                 minLevel = idx
                                 LogManager.saveSettings()
                             },
-                            label = { Text(label, fontSize = 11.sp) },
+                            label = { TerminalChipLabel(label) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -391,7 +394,7 @@ fun LogSettingsDialog(
                         FilterChip(
                             selected = on,
                             onClick = { LogManager.toggleLevel(idx) },
-                            label = { Text(label, fontSize = 11.sp) },
+                            label = { TerminalChipLabel(label) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -412,15 +415,14 @@ fun LogSettingsDialog(
                                 LogManager.saveSettings()
                             },
                             label = {
-                                Text(
+                                TerminalChipLabel(
                                     when (tf) {
                                         LogTypeFilter.ALL -> s.logTypeAll
                                         LogTypeFilter.ERRORS -> s.logTypeErrors
                                         LogTypeFilter.CRASH_STACK -> s.logTypeCrashStack
                                         LogTypeFilter.ANR -> s.logTypeAnr
                                         LogTypeFilter.SYSTEM -> s.logTypeSystem
-                                    },
-                                    fontSize = 11.sp
+                                    }
                                 )
                             }
                         )
@@ -434,11 +436,11 @@ fun LogSettingsDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AssistChip(onClick = { LogManager.applyQuickPreset("all") }, label = { Text(s.logPresetAll, fontSize = 11.sp) })
-                    AssistChip(onClick = { LogManager.applyQuickPreset("errors") }, label = { Text(s.logPresetErrorsOnly, fontSize = 11.sp) })
-                    AssistChip(onClick = { LogManager.applyQuickPreset("crash") }, label = { Text(s.logPresetCrashStack, fontSize = 11.sp) })
-                    AssistChip(onClick = { LogManager.applyQuickPreset("anr") }, label = { Text(s.logPresetAnr, fontSize = 11.sp) })
-                    AssistChip(onClick = { LogManager.applyQuickPreset("system") }, label = { Text(s.logPresetSystem, fontSize = 11.sp) })
+                    AssistChip(onClick = { LogManager.applyQuickPreset("all") }, label = { TerminalChipLabel(s.logPresetAll) })
+                    AssistChip(onClick = { LogManager.applyQuickPreset("errors") }, label = { TerminalChipLabel(s.logPresetErrorsOnly) })
+                    AssistChip(onClick = { LogManager.applyQuickPreset("crash") }, label = { TerminalChipLabel(s.logPresetCrashStack) })
+                    AssistChip(onClick = { LogManager.applyQuickPreset("anr") }, label = { TerminalChipLabel(s.logPresetAnr) })
+                    AssistChip(onClick = { LogManager.applyQuickPreset("system") }, label = { TerminalChipLabel(s.logPresetSystem) })
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -485,7 +487,7 @@ fun LogSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(s.logUseRegexLabel, fontSize = 13.sp)
+                    Text(s.logUseRegexLabel, modifier = Modifier.weight(1f), fontSize = 13.sp)
                     Switch(
                         checked = useRegex,
                         onCheckedChange = {
@@ -515,7 +517,7 @@ fun LogSettingsDialog(
                     onClick = { LogManager.saveSettings() },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(s.logSaveFilterRules, fontSize = 12.sp)
+                    Text(s.logSaveFilterRules, textAlign = TextAlign.Center)
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -527,15 +529,14 @@ fun LogSettingsDialog(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = filterMode == FilterMode.NONE,
                         onClick = {
                             filterMode = FilterMode.NONE
                             LogManager.saveSettings()
                         },
-                        label = { Text(s.logFilterNone, fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f)
+                        label = { TerminalChipLabel(s.logFilterNone) }
                     )
                     FilterChip(
                         selected = filterMode == FilterMode.WHITELIST,
@@ -543,8 +544,7 @@ fun LogSettingsDialog(
                             filterMode = FilterMode.WHITELIST
                             LogManager.saveSettings()
                         },
-                        label = { Text(s.logFilterWhitelist, fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f)
+                        label = { TerminalChipLabel(s.logFilterWhitelist) }
                     )
                     FilterChip(
                         selected = filterMode == FilterMode.BLACKLIST,
@@ -552,8 +552,7 @@ fun LogSettingsDialog(
                             filterMode = FilterMode.BLACKLIST
                             LogManager.saveSettings()
                         },
-                        label = { Text(s.logFilterBlacklist, fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f)
+                        label = { TerminalChipLabel(s.logFilterBlacklist) }
                     )
                 }
 
@@ -576,7 +575,7 @@ fun LogSettingsDialog(
                             InputChip(
                                 selected = false,
                                 onClick = {},
-                                label = { Text(pkg, fontSize = 11.sp) },
+                                label = { TerminalChipLabel(pkg) },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Filled.Close,
@@ -596,7 +595,7 @@ fun LogSettingsDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(s.logAddWhitelistApp, fontSize = 12.sp)
+                        Text(s.logAddWhitelistApp, textAlign = TextAlign.Center)
                     }
                 } else if (filterMode == FilterMode.BLACKLIST) {
                     Text(
@@ -614,7 +613,7 @@ fun LogSettingsDialog(
                             InputChip(
                                 selected = false,
                                 onClick = {},
-                                label = { Text(pkg, fontSize = 11.sp) },
+                                label = { TerminalChipLabel(pkg) },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Filled.Close,
@@ -634,7 +633,7 @@ fun LogSettingsDialog(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(s.logAddBlacklistApp, fontSize = 12.sp)
+                        Text(s.logAddBlacklistApp, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -654,7 +653,7 @@ fun LogSettingsDialog(
                         showDisconnectConfirmDialog = false
                     }
                 ) {
-                    Text(s.logDisconnectAndSwitch, color = MaterialTheme.colorScheme.error)
+                    Text(s.logDisconnectAndSwitch, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
             },
             dismissButton = {
@@ -704,36 +703,30 @@ fun AddAppRuleDialog(
         onDismissRequest = onDismiss,
         title = { Text(modeTitle, fontWeight = FontWeight.Bold) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = s.logAddRuleHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-
-                Row(
+                OutlinedTextField(
+                    value = pkgInput,
+                    onValueChange = { pkgInput = it },
+                    placeholder = { Text(s.logPkgPlaceholder, fontSize = 12.sp) },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                )
+                Button(
+                    onClick = { showAppPicker = true },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
-                        value = pkgInput,
-                        onValueChange = { pkgInput = it },
-                        placeholder = { Text(s.logPkgPlaceholder, fontSize = 12.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-                    )
-
-                    Button(
-                        onClick = { showAppPicker = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Filled.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(s.logPickApp, fontSize = 12.sp)
-                    }
+                    Icon(Icons.Filled.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(s.logPickApp, textAlign = TextAlign.Center)
                 }
             }
         },
@@ -795,17 +788,14 @@ fun AppPickerDialog(
         else appList.filter { it.packageName.contains(searchKey, ignoreCase = true) || it.label.contains(searchKey, ignoreCase = true) }
     }
 
-    Dialog(
+    AppListDialog(
         onDismissRequest = {
             LogManager.saveSettings()
             onDismiss()
         }
-    ) {
+    ) { dialogModifier ->
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(12.dp),
+            modifier = dialogModifier,
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
@@ -819,7 +809,7 @@ fun AppPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(s.logPickAppTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(s.logPickAppTitle, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = s.logCloseCd, modifier = Modifier.size(20.dp))
                     }

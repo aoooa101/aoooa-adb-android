@@ -50,6 +50,7 @@ internal data class FilePermissionChange(
 )
 
 internal class FilePermissionReadException(message: String?) : IllegalStateException(message)
+internal class InvalidFileNameException : IllegalArgumentException("名称不能为空，不能含 / 或 NUL / Invalid name")
 
 private data class PermissionCommandResult(val output: String, val exitCode: Int?)
 
@@ -100,8 +101,8 @@ class RemoteFiles(connection: AdbConnection) {
         }
 
         fun child(directory: String, name: String): String {
-            require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) {
-                "名称不能为空，不能含 / 或 NUL / Invalid name"
+            if (name.isBlank() || name == "." || name == ".." || '/' in name || '\u0000' in name) {
+                throw InvalidFileNameException()
             }
             return normalize(directory).trimEnd('/') + "/" + name
         }

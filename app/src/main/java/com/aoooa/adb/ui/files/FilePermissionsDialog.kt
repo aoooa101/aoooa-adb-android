@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.files.FileIdentity
 import com.aoooa.adb.files.FilePermissionKind
@@ -143,14 +144,14 @@ internal fun FilePermissionsDialog(
                     if (snapshot == null) {
                         Text(labels.loading)
                     } else {
-                        TextButton(onClick = { open(FilePermissionKind.OWNER, snapshot) }) {
-                            Text(labels.field(labels.changeOwner, snapshot.owner.label))
+                        TextButton(onClick = { open(FilePermissionKind.OWNER, snapshot) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(labels.field(labels.changeOwner, snapshot.owner.label), textAlign = TextAlign.Center)
                         }
-                        TextButton(onClick = { open(FilePermissionKind.GROUP, snapshot) }) {
-                            Text(labels.field(labels.changeGroup, snapshot.group.label))
+                        TextButton(onClick = { open(FilePermissionKind.GROUP, snapshot) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(labels.field(labels.changeGroup, snapshot.group.label), textAlign = TextAlign.Center)
                         }
-                        TextButton(onClick = { open(FilePermissionKind.MODE, snapshot) }) {
-                            Text(labels.field(labels.permissions, snapshot.label))
+                        TextButton(onClick = { open(FilePermissionKind.MODE, snapshot) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(labels.field(labels.permissions, snapshot.label), textAlign = TextAlign.Center)
                         }
                     }
                     Row(
@@ -256,19 +257,20 @@ private fun IdentityList(options: List<FileIdentity>, selected: Long?, enabled: 
 private fun PermissionGrid(labels: FilePermissionStrings, mode: Int, enabled: Boolean, onChange: (Int) -> Unit) {
     val columns = listOf(labels.read, labels.write, labels.execute)
     val rows = listOf(labels.owner, labels.group, labels.others)
+    val bits = "rwx"
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1.3f))
-            columns.forEach { label ->
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(label) }
+            Spacer(Modifier.weight(1f))
+            bits.forEach { bit ->
+                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { Text(bit.toString()) }
             }
         }
         rows.forEachIndexed { row, label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1.3f))
+                Text(label, Modifier.weight(1f))
                 columns.forEachIndexed { column, action ->
                     val bit = 1 shl (8 - row * 3 - column)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
                         Checkbox(
                             checked = mode and bit != 0,
                             onCheckedChange = { onChange(mode xor bit) },
@@ -278,6 +280,10 @@ private fun PermissionGrid(labels: FilePermissionStrings, mode: Int, enabled: Bo
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        columns.forEachIndexed { index, label ->
+            Text("${bits[index]} — $label", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

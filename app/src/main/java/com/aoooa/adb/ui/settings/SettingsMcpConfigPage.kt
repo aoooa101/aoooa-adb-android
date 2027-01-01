@@ -18,9 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.mcp.AdbMcpServer
 import com.aoooa.adb.ui.SettingsSubPage
@@ -62,7 +62,7 @@ internal fun SettingsMcpConfigPage(
                 },
                 navigationIcon = {
                     IconButton(onClick = { onNavigate(SettingsSubPage.MCP) }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
                     }
                 }
             )
@@ -104,7 +104,7 @@ internal fun SettingsMcpConfigPage(
                             onValueChange = { input ->
                                 portText = input.filter { it.isDigit() }
                             },
-                            label = { Text("Port") },
+                            label = { Text(s.port) },
                             isError = !isPortValid,
                             supportingText = {
                                 if (!isPortValid) {
@@ -178,7 +178,7 @@ internal fun SettingsMcpConfigPage(
                             label = {
                                 Text(
                                     text = s.mcpSwitchAuth,
-                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
                                     fontWeight = if (authEnabled) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
@@ -219,17 +219,17 @@ internal fun SettingsMcpConfigPage(
 
                             Spacer(Modifier.height(10.dp))
 
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.End
                             ) {
                                 Text(
                                     text = "Header: Authorization: Bearer <token>",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 )
 
                                 OutlinedButton(
@@ -241,7 +241,7 @@ internal fun SettingsMcpConfigPage(
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(s.mcpTokenGenerate, fontSize = 12.sp)
+                                    Text(s.mcpTokenGenerate, textAlign = TextAlign.Center)
                                 }
                             }
                         }

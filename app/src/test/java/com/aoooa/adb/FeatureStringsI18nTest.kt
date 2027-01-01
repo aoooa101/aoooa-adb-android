@@ -15,14 +15,17 @@ class FeatureStringsI18nTest {
 
     @Test fun featureTranslationsAreComplete() {
         val placeholders = Regex("%(?:\\d+\\$)?[sdf]")
-        listOf(ProxyI18n.zh to ProxyI18n.en, CompletionI18n.zh to CompletionI18n.en,
-            I18n.zh.control to I18n.en.control).forEach { (zh, en) ->
+        listOf(I18n.en, I18n.ru).flatMap { language ->
+            listOf(I18n.zh.proxy to language.proxy, I18n.zh.completion to language.completion,
+                I18n.zh.control to language.control, I18n.zh.filePermissions to language.filePermissions,
+                I18n.zh.tcpConnect to language.tcpConnect)
+        }.forEach { (zh, target) ->
             val chinese = strings(zh)
-            val english = strings(en)
+            val translations = strings(target)
             assertTrue(chinese.isNotEmpty())
-            assertEquals(chinese.keys, english.keys)
+            assertEquals(chinese.keys, translations.keys)
             chinese.forEach { (key, value) ->
-                val translated = english.getValue(key)
+                val translated = translations.getValue(key)
                 assertTrue(key, value.isNotBlank() && translated.isNotBlank())
                 assertFalse(key, Regex("[\u4e00-\u9fff]").containsMatchIn(translated))
                 assertEquals(key, placeholders.findAll(value).map { it.value }.toList(),
@@ -36,10 +39,15 @@ class FeatureStringsI18nTest {
         assertSame(ProxyI18n.en, I18n.en.proxy)
         assertSame(CompletionI18n.zh, I18n.zh.completion)
         assertSame(CompletionI18n.en, I18n.en.completion)
+        assertSame(ProxyI18n.ru, I18n.ru.proxy)
+        assertSame(CompletionI18n.ru, I18n.ru.completion)
+        assertEquals("Права доступа", I18n.ru.filePermissions.permissions)
+        assertEquals("Пустой файл", I18n.ru.emptyFilePreview)
+        assertEquals("Назад", DiagnosticsStrings("ru").back)
     }
 
     @Test fun controlErrorsUseLocalizedMessages() {
-        listOf(I18n.zh, I18n.en).forEach { parent ->
+        listOf(I18n.zh, I18n.en, I18n.ru).forEach { parent ->
             val text = parent.control
             val expected = mapOf(
                 "video_closed" to text.videoClosed,
@@ -64,7 +72,7 @@ class FeatureStringsI18nTest {
     }
 
     @Test fun unknownControlErrorsDoNotExposeRawDetails() {
-        listOf(I18n.zh, I18n.en).forEach { parent ->
+        listOf(I18n.zh, I18n.en, I18n.ru).forEach { parent ->
             listOf("", "unknown_code", "Exception: private-payload /private/path", "open_video_failed(private-payload)")
                 .forEach { raw ->
                     val message = parent.controlErrorMessage(raw)
@@ -76,7 +84,7 @@ class FeatureStringsI18nTest {
     }
 
     @Test fun proxyStatusFormatsAcceptRuntimeValues() {
-        listOf(ProxyI18n.zh, ProxyI18n.en).forEach {
+        listOf(ProxyI18n.zh, ProxyI18n.en, ProxyI18n.ru).forEach {
             assertTrue(it.listening.format("127.0.0.1", 5037).contains("127.0.0.1:5037"))
             assertTrue(it.error.format("BindException").contains("BindException"))
         }

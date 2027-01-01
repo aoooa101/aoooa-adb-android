@@ -26,6 +26,11 @@ android {
     namespace = "com.aoooa.adb"
     compileSdk = 35
 
+    // The in-app language picker must work offline, independently of the system locale.
+    bundle {
+        language { enableSplit = false }
+    }
+
     defaultConfig {
         applicationId = "com.aoooa.adb"
         minSdk = 24

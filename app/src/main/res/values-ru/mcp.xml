@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_shell_tool_desc">Выполняет неинтерактивные команды оболочки ADB на подключённом устройстве Android. Сначала вызовите list_security_rules, чтобы проверить ограничения.</string>
+    <string name="mcp_shell_param_command">Команда оболочки (например, \'dumpsys battery\' или \'logcat -d -t 100\')</string>
+    <string name="mcp_shell_param_page">Номер страницы, если предыдущий результат разбит на страницы (по умолчанию 1)</string>
+    <string name="mcp_rules_tool_desc">Возвращает действующие правила блокировки в формате JSON: режим (VERB/EXACT), шаблон и причину. Проверьте правила, чтобы не вызывать запрещённые команды.</string>
+    <string name="mcp_rule_mode_verb">По имени (проверяется имя каждой команды после разбора цепочки)</string>
+    <string name="mcp_rule_mode_exact">Точное совпадение (проверяется вся команда без пробелов по краям)</string>
+    <string name="mcp_rules_msg_empty">Правила безопасности не заданы. Разрешены все допустимые команды оболочки.</string>
+    <string name="mcp_rules_msg_active">Получены действующие правила безопасности.</string>
+    <string name="mcp_shell_no_device">[Ошибка] Устройство ADB не подключено или не авторизовано. Подключите его на главном экране.</string>
+    <string name="mcp_shell_empty_cmd">[Ошибка] Команда не может быть пустой.</string>
+    <string name="mcp_shell_cache_expired">[Уведомление] Кеш страниц устарел или очищен. Повторите команду.</string>
+    <string name="mcp_shell_blocked">[Блокировка] Команда заблокирована правилом безопасности.\nПричина: %1$s</string>
+    <string name="mcp_shell_unknown_tool">Неизвестный инструмент: %1$s</string>
+    <string name="mcp_exact_rule_reason">Команда полностью совпадает с запрещённой.</string>
+    <string name="mcp_verb_rule_reason">Запрещено выполнять команду %1$s.</string>
+    <string name="mcp_page_first">Вывод сокращён: страница 1/%1$d (всего строк: %2$d). Для продолжения укажите page=2.</string>
+    <string name="mcp_page_next">Страница %1$d/%2$d (всего строк: %3$d). Для продолжения укажите page=%4$d.</string>
+    <string name="mcp_page_last">Последняя страница. Кеш страниц очищен.</string>
+</resources>

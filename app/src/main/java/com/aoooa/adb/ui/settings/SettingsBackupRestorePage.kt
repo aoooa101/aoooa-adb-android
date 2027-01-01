@@ -15,8 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.ui.SettingsSubPage
 import com.aoooa.adb.ui.i18n.Strings
 import java.text.SimpleDateFormat
@@ -43,7 +43,7 @@ internal fun SettingsBackupRestorePage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsBackupTitle,
@@ -65,31 +65,31 @@ internal fun SettingsBackupRestorePage(
                         Spacer(Modifier.height(4.dp))
                         Text(s.backupAppConfigDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = {
                                     val ts = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
                                     exportBackupLauncher.launch("aoooa_adb_backup_$ts.json")
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(s.backupExportConfigBtn, fontSize = 13.sp)
+                                Text(s.backupExportConfigBtn, textAlign = TextAlign.Center)
                             }
 
                             OutlinedButton(
                                 onClick = {
                                     importBackupLauncher.launch(arrayOf("application/json", "text/*"))
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(s.backupImportConfigBtn, fontSize = 13.sp)
+                                Text(s.backupImportConfigBtn, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -104,26 +104,26 @@ internal fun SettingsBackupRestorePage(
                         Spacer(Modifier.height(4.dp))
                         Text(s.backupKeyDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = { onExportKey() },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(s.backupExportKeyBtn, fontSize = 13.sp)
+                                Text(s.backupExportKeyBtn, textAlign = TextAlign.Center)
                             }
 
                             OutlinedButton(
                                 onClick = { onImportKey() },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(s.backupImportKeyBtn, fontSize = 13.sp)
+                                Text(s.backupImportKeyBtn, textAlign = TextAlign.Center)
                             }
                         }
                     }

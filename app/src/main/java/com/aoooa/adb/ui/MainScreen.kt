@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +86,7 @@ fun AoooaAdbApp(
     var showDisclaimer by remember { mutableStateOf(!Prefs.hasAgreedDisclaimer) }
     var isAppReady by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val s = if (lang == "zh") I18n.zh else I18n.en
+    val s = I18n.forLanguage(lang)
     val localVersion = remember {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
@@ -138,7 +139,7 @@ fun AoooaAdbApp(
                 SplashScreen(s = s)
             } else {
                 if (showDisclaimer) {
-                    AlertDialog(
+                    AdaptiveActionDialog(
                         onDismissRequest = {},
                         title = { Text(s.disclaimerTitle) },
                         text = { ScrollableDialogText(s.disclaimerContent) },
@@ -147,7 +148,7 @@ fun AoooaAdbApp(
                                 Prefs.hasAgreedDisclaimer = true
                                 showDisclaimer = false
                             }) {
-                                Text(s.disclaimerAgree)
+                                Text(s.disclaimerAgree, textAlign = TextAlign.Center)
                             }
                         },
                         dismissButton = {
@@ -394,40 +395,8 @@ fun MainScreen(
         controlConfig?.displayMode == ControlDisplayMode.FULL_COMPAT
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
-        bottomBar = {
-            if (!fullscreenControl) {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = currentTab == MainTab.HOME,
-                    onClick = { currentTab = MainTab.HOME },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = s.tabHome) },
-                    label = { Text(s.tabHome) }
-                )
-                NavigationBarItem(
-                    selected = currentTab == MainTab.TERMINAL,
-                    onClick = { currentTab = MainTab.TERMINAL },
-                    icon = { Icon(Icons.Filled.Terminal, contentDescription = s.tabTerminal) },
-                    label = { Text(s.tabTerminal) }
-                )
-                NavigationBarItem(
-                    selected = currentTab == MainTab.COMMANDS,
-                    onClick = {
-                        currentTab = MainTab.COMMANDS
-                    },
-                    icon = { Icon(Icons.Filled.Build, contentDescription = s.tabTools) },
-                    label = { Text(s.tabTools) }
-                )
-                NavigationBarItem(
-                    selected = currentTab == MainTab.SETTINGS,
-                    onClick = { currentTab = MainTab.SETTINGS },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = s.tabSettings) },
-                    label = { Text(s.tabSettings) }
-                )
-            }
-            }
-        }
-    ) { padding ->
+    MainNavigation(s, currentTab, fullscreenControl, onSelect = { currentTab = it }) { padding ->
+        val screenModifier = Modifier.padding(padding).consumeWindowInsets(padding)
         when (currentTab) {
             MainTab.HOME -> HomeScreen(
                 s = s, debugMode = debugMode,
@@ -444,12 +413,12 @@ fun MainScreen(
                 onConnectUsb = onConnectUsb,
                 onConnectFastboot = onConnectFastboot,
                 onSelfPairing = onSelfPairing,
-                modifier = Modifier.padding(padding),
+                modifier = screenModifier,
             )
             MainTab.TERMINAL -> TerminalScreen(
                 s = s,
                 lang = lang,
-                modifier = Modifier.padding(padding),
+                modifier = screenModifier,
             )
             MainTab.COMMANDS -> {
                 when (toolsSection) {
@@ -458,7 +427,7 @@ fun MainScreen(
                         lang = lang,
                         onNavigateToSection = { toolsSection = it },
                         onNavigateToHome = { currentTab = MainTab.HOME },
-                        modifier = Modifier.padding(padding),
+                        modifier = screenModifier,
                     )
                     ToolsSection.COMMANDS -> CommandsScreen(
                         s = s,
@@ -466,7 +435,7 @@ fun MainScreen(
                         onNavigateToSection = { toolsSection = it },
                         onExecuteCommand = { AdbManager.exec(it) },
                         onNavigateToHome = { currentTab = MainTab.HOME },
-                        modifier = Modifier.padding(padding),
+                        modifier = screenModifier,
                     )
                 }
             }
@@ -478,13 +447,66 @@ fun MainScreen(
                 onLangChange = onLangChange,
                 onShowUpdateDialog = onShowUpdateDialog,
                 onManualCheckUpdate = onManualCheckUpdate,
-                modifier = Modifier.padding(padding),
+                modifier = screenModifier,
             )
         }
     }
     if (fullscreenControl) {
         ControlFullscreenSession(s = s, modifier = Modifier.fillMaxSize())
     }
+    }
+}
+
+@Composable
+private fun MainNavigation(
+    s: com.aoooa.adb.ui.i18n.Strings,
+    current: MainTab,
+    fullscreen: Boolean,
+    onSelect: (MainTab) -> Unit,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    val config = LocalConfiguration.current
+    val rail = config.screenWidthDp >= 600 && config.screenHeightDp < 480
+    val tabs = listOf(
+        Triple(MainTab.HOME, Icons.Filled.Home, s.tabHome),
+        Triple(MainTab.TERMINAL, Icons.Filled.Terminal, s.tabTerminal),
+        Triple(MainTab.COMMANDS, Icons.Filled.Build, s.tabTools),
+        Triple(MainTab.SETTINGS, Icons.Filled.Settings, s.tabSettings)
+    )
+    Row(Modifier.fillMaxSize()) {
+        if (rail && !fullscreen) {
+            NavigationRail(Modifier.width(88.dp * config.fontScale.coerceIn(1f, 1.8f))) {
+                tabs.forEach { (tab, icon, label) ->
+                    NavigationRailItem(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        selected = current == tab,
+                        onClick = { onSelect(tab) },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, textAlign = TextAlign.Center) }
+                    )
+                }
+            }
+        }
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            bottomBar = {
+                if (!rail && !fullscreen) {
+                    val compact = config.screenWidthDp / config.fontScale < 320
+                    val size = if (compact) 10.sp else MaterialTheme.typography.labelMedium.fontSize
+                    NavigationBar {
+                        tabs.forEach { (tab, icon, label) ->
+                            NavigationBarItem(
+                                selected = current == tab,
+                                onClick = { onSelect(tab) },
+                                icon = { Icon(icon, contentDescription = label) },
+                                label = { Text(label, fontSize = size, textAlign = TextAlign.Center) }
+                            )
+                        }
+                    }
+                }
+            },
+            content = content
+        )
     }
 }
 

@@ -82,6 +82,26 @@ class McpRuleEngineStorageTest {
     // ---- 检测入口 ----
 
     @Test
+    fun blankReasonsAreLocalizedAndCustomReasonsPreserved() {
+        val original = Prefs.lang
+        try {
+            Prefs.lang = "ru"
+            McpRuleEngine.saveRules(listOf(
+                McpRule(type = McpRuleType.EXACT, pattern = "pwd"),
+                McpRule(type = McpRuleType.VERB, pattern = "echo"),
+                McpRule(type = McpRuleType.VERB, pattern = "cat", description = "custom")
+            ))
+            assertTrue(McpRuleEngine.check("pwd").reason.contains("совпадает"))
+            assertTrue(McpRuleEngine.check("echo test").reason.contains("команду echo"))
+            assertEquals("custom", McpRuleEngine.check("cat").reason)
+            Prefs.lang = "en"
+            assertTrue(McpRuleEngine.check("echo test").reason.contains("Blocked command name: echo"))
+        } finally {
+            Prefs.lang = original
+        }
+    }
+
+    @Test
     fun testVerbRuleBlocksDirectCommand() {
         McpRuleEngine.saveRules(listOf(McpRule(type = McpRuleType.VERB, pattern = "reboot")))
         val result = McpRuleEngine.check("reboot -p")

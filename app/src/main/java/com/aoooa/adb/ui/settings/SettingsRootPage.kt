@@ -66,7 +66,7 @@ internal fun SettingsRootPage(
         }
 
         item {
-            val labels = androidx.compose.runtime.remember(lang) { com.aoooa.adb.ui.i18n.DiagnosticsStrings(lang == "zh") }
+            val labels = androidx.compose.runtime.remember(lang) { com.aoooa.adb.ui.i18n.DiagnosticsStrings(lang) }
             SettingsNavigationCard(
                 title = labels.title, desc = labels.subtitle, icon = Icons.Filled.Timeline,
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,

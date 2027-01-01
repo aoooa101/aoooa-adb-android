@@ -24,7 +24,14 @@ internal object CompletionI18n {
         choose = "Choose completion",
         legacyMode = "Legacy shell: merged output, no separate exit status or window resizing."
     )
+    val ru = CompletionStrings(
+        unsupported = "Автодополнение не поддерживает переменные и операторы оболочки",
+        empty = "Вариантов дополнения нет",
+        failed = "Не удалось получить варианты дополнения",
+        choose = "Выберите вариант дополнения",
+        legacyMode = "Старая оболочка: вывод объединён, код завершения и изменение размера окна недоступны."
+    )
 }
 
 internal val Strings.completion: CompletionStrings
-    get() = if (this === I18n.zh) CompletionI18n.zh else CompletionI18n.en
+    get() = localized(CompletionI18n.zh, CompletionI18n.en, CompletionI18n.ru)

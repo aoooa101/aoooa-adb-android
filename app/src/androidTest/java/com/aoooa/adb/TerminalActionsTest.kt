@@ -2,10 +2,17 @@ package com.aoooa.adb
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aoooa.adb.control.ControlSessionManager
@@ -102,6 +109,28 @@ class TerminalActionsTest {
         compose.onNodeWithContentDescription(strings.terminalMoreOptions).performClick()
     }
 
+    @Test fun russianStatusFitsAtDoubleFontScaleInShellAndApps() {
+        val ru = I18n.ru
+        compose.setContent {
+            if (visible.value) MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                    Box(Modifier.widthIn(max = 360.dp)) { TerminalScreen(ru, "ru") }
+                }
+            }
+        }
+        mounted = true
+        for (mode in listOf(TerminalMode.SHELL, TerminalMode.APP_MANAGER)) {
+            compose.runOnIdle { AdbManager.currentTerminalMode.value = mode }
+            val label = if (mode == TerminalMode.SHELL) ru.terminalModeShell else ru.terminalModeAppManager
+            compose.onNodeWithText(label).assertIsDisplayed()
+            compose.onNodeWithText(ru.statusDisconnected).assertIsDisplayed().assertHeightIsAtLeast(24.dp)
+        }
+    }
+
+    private fun clearMenuItem() = compose.onNode(
+        hasText(strings.terminalClear) and hasAnyAncestor(isPopup())
+    )
+
     private fun assertOwnClipboard(expected: String) {
         compose.runOnIdle {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -114,7 +143,21 @@ class TerminalActionsTest {
         compose.onNodeWithText(strings.terminalCopy).assertDoesNotExist()
         openActions()
         compose.onNodeWithText(strings.terminalCopy).assertIsDisplayed()
-        compose.onNodeWithText(strings.terminalClear).assertIsDisplayed()
+        clearMenuItem().assertIsDisplayed()
+    }
+
+    @Test fun reconnectRemovesOnlyStatusLinesEvenAfterLanguageChange() {
+        compose.runOnIdle { AdbManager.terminalLines.clear() }
+        show(TerminalMode.SHELL)
+        val output = TerminalLine(text = strings.termNotConnected)
+        compose.runOnIdle {
+            val lines = AdbManager.terminalLines
+            assertEquals("[${strings.statusDisconnected}] ${strings.terminalNotConnected}", lines.single().text)
+            lines.add(TerminalLine.disconnected(I18n.ru.logCtrlDDisconnected))
+            lines.add(output)
+            save(AdbManager.connected, true)
+        }
+        compose.runOnIdle { assertEquals(listOf(output), AdbManager.terminalLines.toList()) }
     }
 
     @Test fun shellCopyUsesTerminalOutputAndClosesMenu() {
@@ -128,7 +171,7 @@ class TerminalActionsTest {
     @Test fun shellClearRemovesTerminalOutput() {
         show(TerminalMode.SHELL)
         openActions()
-        compose.onNodeWithText(strings.terminalClear).performClick()
+        clearMenuItem().performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(0, AdbManager.terminalLines.size) }
         compose.onNodeWithText("terminal-menu-fixture").assertDoesNotExist()

@@ -15,6 +15,7 @@ internal data class ProxyStrings(
     val port: String,
     val portHint: String,
     val savePort: String,
+    val savePortAndRestart: String,
     val starting: String,
     val listening: String,
     val error: String,
@@ -37,7 +38,8 @@ internal object ProxyI18n {
         back = "返回",
         port = "监听端口",
         portHint = "1024–65535 · 默认 5037",
-        savePort = "保存端口（已启用时重启代理）",
+        savePort = "保存端口",
+        savePortAndRestart = "保存端口并重启代理",
         starting = "正在启动",
         listening = "正在监听 %s:%d",
         error = "启动或运行失败：%s",
@@ -58,7 +60,8 @@ internal object ProxyI18n {
         back = "Back",
         port = "Listening port",
         portHint = "1024–65535 · Default 5037",
-        savePort = "Save port (restart if enabled)",
+        savePort = "Save port",
+        savePortAndRestart = "Save port and restart proxy",
         starting = "Starting",
         listening = "Listening %s:%d",
         error = "Proxy error: %s",
@@ -66,8 +69,30 @@ internal object ProxyI18n {
         retry = "Retry",
         limitations = "Supports a subset of ADB services, not a full official ADB server. Background operation after leaving the app is not guaranteed. Changing the port or stopping the proxy disconnects proxy clients."
     )
+    val ru = ProxyStrings(
+        title = "Прокси ADB",
+        enable = "Включить прокси ADB",
+        description = "По умолчанию прокси и доступ по сети выключены. Другие приложения с доступом к сети на этом устройстве могут обращаться к прокси. Остановка прокси не разрывает соединение с устройством.",
+        allowLan = "Разрешить доступ по локальной сети",
+        lanDescription = "Прокси будет слушать на всех интерфейсах IPv4. На других устройствах укажите локальный IP-адрес этого устройства и порт, а не 0.0.0.0. При смене режима клиенты отключатся.",
+        warningTitle = "Открыть доступ к прокси ADB по сети?",
+        warningMessage = "Любое устройство с доступом к порту прокси сможет выполнять команды, устанавливать приложения, читать и изменять файлы на подключённом устройстве. Прокси не проверяет личность клиента и не шифрует соединение. Используйте только доверенную сеть под вашим управлением. Не включайте доступ в публичных, общих и гостевых сетях. Закончив работу, отключите доступ. Настройка сохранится при следующем запуске прокси.",
+        confirmLan = "Понимаю риск, включить",
+        cancel = "Отмена",
+        back = "Назад",
+        port = "Порт прокси",
+        portHint = "1024–65535 · По умолчанию 5037",
+        savePort = "Сохранить порт",
+        savePortAndRestart = "Сохранить порт и перезапустить прокси",
+        starting = "Запуск",
+        listening = "Адрес: %s:%d",
+        error = "Ошибка прокси: %s",
+        stopped = "Остановлен",
+        retry = "Повторить",
+        limitations = "Прокси поддерживает только часть служб официального сервера ADB. При выходе из приложения работа в фоне не гарантируется. Если изменить порт или остановить прокси, клиенты отключатся."
+    )
 }
 
 /** 使用调用方传入的语言实例，不在页面重复读取持久化语言配置。 */
 internal val Strings.proxy: ProxyStrings
-    get() = if (this === I18n.zh) ProxyI18n.zh else ProxyI18n.en
+    get() = localized(ProxyI18n.zh, ProxyI18n.en, ProxyI18n.ru)

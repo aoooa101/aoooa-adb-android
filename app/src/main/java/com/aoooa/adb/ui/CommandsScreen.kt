@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aoooa.adb.AdbManager
@@ -26,7 +29,7 @@ import com.aoooa.adb.ui.i18n.Strings
 /**
  * 快捷指令页面：纯粹专注于快捷指令的浏览、搜索、执行、分组与编辑管理
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommandsScreen(
     s: Strings,
@@ -78,7 +81,7 @@ fun CommandsScreen(
     }
 
     fun runAndShowResult(item: CommandItem) {
-        resultDialogTitle = if (lang == "zh") item.nameZh else item.nameEn
+        resultDialogTitle = item.displayName(lang)
         resultDialogCommand = item.command
         resultDialogOutput = null
         isRunningCommand = true
@@ -105,6 +108,7 @@ fun CommandsScreen(
             val matchQuery = if (!isSearchActive || searchQuery.isBlank()) true else {
                 item.nameZh.contains(searchQuery, ignoreCase = true) ||
                     item.nameEn.contains(searchQuery, ignoreCase = true) ||
+                    item.nameRu.contains(searchQuery, ignoreCase = true) ||
                     item.command.contains(searchQuery, ignoreCase = true)
             }
             matchCategory && matchQuery
@@ -154,9 +158,9 @@ fun CommandsScreen(
                 }
             },
             actions = {
-                // 右上角三条杠：收纳搜索、添加命令、添加分组、批量管理
+                // 右上角操作菜单：收纳搜索、添加命令、添加分组、批量管理
                 IconButton(onClick = { rightMenuExpanded = true }) {
-                    Icon(Icons.Filled.Menu, contentDescription = s.cmdManage)
+                    Icon(Icons.Filled.MoreVert, contentDescription = s.cmdManage)
                 }
                 DropdownMenu(
                     expanded = rightMenuExpanded,
@@ -272,12 +276,11 @@ fun CommandsScreen(
                 tonalElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TextButton(onClick = {
                         if (selectedIds.size == filteredCommands.size) {
@@ -290,21 +293,19 @@ fun CommandsScreen(
                         Text(if (selectedIds.size == filteredCommands.size) s.deselectAll else s.selectAll)
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { showBatchMoveDialog = true },
-                            enabled = selectedIds.isNotEmpty()
-                        ) {
-                            Text(s.cmdMoveToCategory)
-                        }
+                    TextButton(
+                        onClick = { showBatchMoveDialog = true },
+                        enabled = selectedIds.isNotEmpty()
+                    ) {
+                        Text(s.cmdMoveToCategory)
+                    }
 
-                        Button(
-                            onClick = { showBatchDeleteConfirm = true },
-                            enabled = selectedIds.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Text(s.cmdDeleteBatch)
-                        }
+                    Button(
+                        onClick = { showBatchDeleteConfirm = true },
+                        enabled = selectedIds.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text(s.cmdDeleteBatch)
                     }
                 }
             }
@@ -324,7 +325,10 @@ fun CommandsScreen(
                             .padding(vertical = 40.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(s.cmdNoCommands, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (isSearchActive && searchQuery.isNotBlank()) s.cmdNoMatches else s.cmdNoCommands,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             } else {
@@ -397,7 +401,7 @@ fun CommandsScreen(
 
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            text = if (lang == "zh") item.nameZh else item.nameEn,
+                                            text = item.displayName(lang),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -426,20 +430,20 @@ fun CommandsScreen(
 
     // 弹窗 1：新增快捷指令
     if (showAddDialog) {
-        var newNameZh by remember { mutableStateOf("") }
+        var newName by remember { mutableStateOf("") }
         var newNameEn by remember { mutableStateOf("") }
         var newCmd by remember { mutableStateOf("") }
         var newCat by remember { mutableStateOf("custom") }
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showAddDialog = false },
             title = { Text(s.cmdAddTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = newNameZh,
-                        onValueChange = { newNameZh = it },
-                        label = { Text("${s.cmdNameLabel} (中文)") },
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("${s.cmdNameLabel} (${if (lang == "ru") s.langRu else s.langZh})") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -452,6 +456,7 @@ fun CommandsScreen(
                         value = newCmd,
                         onValueChange = { newCmd = it },
                         label = { Text(s.cmdContentLabel) },
+                        maxLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.labelMedium)
@@ -470,14 +475,15 @@ fun CommandsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val nameZh = newNameZh.trim()
-                        val nameEn = newNameEn.trim().ifBlank { nameZh }
+                        val name = newName.trim()
+                        val nameEn = newNameEn.trim().ifBlank { name }
                         val cmd = newCmd.trim()
-                        if (nameZh.isNotBlank() && cmd.isNotBlank()) {
+                        if (name.isNotBlank() && cmd.isNotBlank()) {
                             val newItem = CommandItem(
                                 id = java.util.UUID.randomUUID().toString(),
-                                nameZh = nameZh,
+                                nameZh = if (lang == "ru") nameEn else name,
                                 nameEn = nameEn,
+                                nameRu = if (lang == "ru") name else "",
                                 command = cmd,
                                 category = newCat,
                                 isBuiltin = false
@@ -489,7 +495,7 @@ fun CommandsScreen(
                         }
                     }
                 ) {
-                    Text(s.cmdAddBtn)
+                    Text(s.cmdAddBtn, textAlign = TextAlign.Center)
                 }
             },
             dismissButton = {
@@ -502,7 +508,7 @@ fun CommandsScreen(
     if (showAddCatDialog) {
         var catName by remember { mutableStateOf("") }
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showAddCatDialog = false },
             title = { Text(s.cmdAddCategory) },
             text = {
@@ -537,15 +543,15 @@ fun CommandsScreen(
 
     // 弹窗 3：编辑快捷指令
     editingItem?.let { item ->
-        var editName by remember { mutableStateOf(if (lang == "zh") item.nameZh else item.nameEn) }
+        var editName by remember { mutableStateOf(item.displayName(lang)) }
         var editCmd by remember { mutableStateOf(item.command) }
         var editCat by remember { mutableStateOf(item.category) }
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { editingItem = null },
             title = { Text(s.cmdEditTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = editName,
                         onValueChange = { editName = it },
@@ -556,6 +562,7 @@ fun CommandsScreen(
                         value = editCmd,
                         onValueChange = { editCmd = it },
                         label = { Text(s.cmdContentLabel) },
+                        maxLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.labelMedium)
@@ -579,12 +586,7 @@ fun CommandsScreen(
                         if (name.isNotBlank() && cmd.isNotBlank()) {
                             val updated = commandList.map {
                                 if (it.id == item.id) {
-                                    it.copy(
-                                        nameZh = if (lang == "zh") name else it.nameZh,
-                                        nameEn = if (lang == "en") name else it.nameEn,
-                                        command = cmd,
-                                        category = editCat
-                                    )
+                                    it.edited(lang, name, cmd, editCat)
                                 } else it
                             }
                             Prefs.saveCommands(updated)
@@ -616,7 +618,7 @@ fun CommandsScreen(
 
     // 弹窗 4：单条删除二次确认
     itemPendingDelete?.let { item ->
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { itemPendingDelete = null },
             title = { Text(s.cmdDeleteSingle) },
             text = { Text(s.cmdDeleteSingleConfirm) },
@@ -643,7 +645,7 @@ fun CommandsScreen(
 
     // 弹窗 5：批量删除二次确认
     if (showBatchDeleteConfirm) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = { Text(s.cmdDeleteBatch) },
             text = { Text(String.format(s.cmdDeleteBatchConfirm, selectedIds.size)) },
@@ -674,11 +676,11 @@ fun CommandsScreen(
     if (showBatchMoveDialog) {
         var targetCat by remember { mutableStateOf("custom") }
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showBatchMoveDialog = false },
             title = { Text(s.cmdMoveToCategory) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(s.cmdCategoryNameLabel, style = MaterialTheme.typography.bodyMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val selectables = listOf("framework", "system", "power", "fastboot", "custom") + customCategories

@@ -20,7 +20,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -33,12 +35,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.documentfile.provider.DocumentFile
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.Prefs
@@ -47,6 +50,10 @@ import com.aoooa.adb.adb.installStream
 import com.aoooa.adb.adb.shell
 import com.aoooa.adb.ui.i18n.I18n
 import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.i18n.localized
+import com.aoooa.adb.ui.AdaptiveActionDialog
+import com.aoooa.adb.ui.AppListDialog
+import com.aoooa.adb.ui.ScrollableDialogText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +96,7 @@ enum class AppFilter {
     ALL, UNINSTALLED, RUNNING, DISABLED, USER, SYSTEM
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppManagerScreen(
     s: Strings,
@@ -102,16 +110,19 @@ fun AppManagerScreen(
     val cache = session?.managerCache
     val snapshot = cache?.apps?.state?.value
     var visibleResult by remember(session) { mutableStateOf<com.aoooa.adb.ui.AppListing?>(null) }
-    val appList = (visibleResult ?: snapshot)?.apps.orEmpty()
-    val ramUsage = (visibleResult ?: snapshot)?.ram
+    val listing = visibleResult ?: snapshot
+    val appList = listing?.apps.orEmpty()
+    val ramUsage = listing?.ram
     val isLoading = cache?.apps?.loading?.value == true
     val searchQueryState: MutableState<String> = cache?.appQuery ?: remember { mutableStateOf("") }
     val filterState: MutableState<AppFilter> = cache?.appFilter ?: remember { mutableStateOf(AppFilter.ALL) }
     val searchQuery = searchQueryState.value
     val currentFilter = filterState.value
     var filterMenuExpanded by remember { mutableStateOf(false) }
-    val position = cache?.appScroll?.value ?: (0 to 0)
-    val listState = androidx.compose.runtime.key(session) { androidx.compose.foundation.lazy.rememberLazyListState(position.first, position.second) }
+    val listState = key(session) {
+        val position = remember { cache?.appScroll?.value ?: (0 to 0) }
+        rememberLazyListState(position.first, position.second)
+    }
 
     suspend fun refreshApps(force: Boolean) {
         val current = session ?: return
@@ -353,13 +364,7 @@ fun AppManagerScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 主界面内容（带高斯模糊响应）
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (isProgressModalVisible) Modifier.blur(16.dp) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
+        val controls: @Composable ColumnScope.() -> Unit = {
             // 1. 顶部搜索框 + 右上角三条杠筛选菜单
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -401,7 +406,7 @@ fun AppManagerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.FilterList,
-                            contentDescription = "Filter",
+                            contentDescription = s.filterApps,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -509,85 +514,58 @@ fun AppManagerScreen(
                         AppFilter.USER -> s.appFilterUser
                         AppFilter.SYSTEM -> s.appFilterSystem
                     } + " (${filteredList.size})",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(
                     onClick = {
                         coroutineScope.launch { refreshApps(true) }
-                    },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh", modifier = Modifier.size(16.dp))
-                }
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            // 3. 应用列表视窗
-            if (isLoading && appList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
-                }
-            } else if (!connected) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(s.terminalNotConnected, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                        Text(I18n.current.appNoMatchingApp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
-                    items(filteredList, key = { it.packageName }) { app ->
-                        AppListItem(
-                            context = context,
-                            app = app,
-                            s = s,
-                            onClick = {
-                                selectedApp = app
-                                showActionDialog = true
-                            }
-                        )
                     }
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = s.refresh)
+                }
+                FilledIconButton(onClick = { showLocalAppPickerDialog = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = s.fileActionInstall)
                 }
             }
         }
 
-        // 4. 右下角圆圈加号悬浮安装按钮 (FAB)：默认弹本机应用选择
-        FloatingActionButton(
-            onClick = { showLocalAppPickerDialog = true },
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
+        LazyColumn(
+            // A loading placeholder would clamp the restored position to its two rows.
+            state = if (listing == null) rememberLazyListState() else listState,
+            modifier = Modifier.fillMaxSize()
                 .then(if (isProgressModalVisible) Modifier.blur(16.dp) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Install App")
+            item { Column(content = controls) }
+            when {
+                isLoading && appList.isEmpty() -> item {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    }
+                }
+                !connected || filteredList.isEmpty() -> item {
+                    Text(
+                        if (!connected) s.terminalNotConnected else s.appNoMatchingApp,
+                        Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                else -> items(filteredList, key = { it.packageName }) { app ->
+                    AppListItem(
+                        context = context,
+                        app = app,
+                        s = s,
+                        onClick = {
+                            selectedApp = app
+                            showActionDialog = true
+                        }
+                    )
+                }
+            }
         }
 
         // 5. 居中全屏毛玻璃百分比进度弹窗 (模糊遮罩)
@@ -640,12 +618,9 @@ fun AppManagerScreen(
 
     // 弹窗 1：【选择要安装的本机应用】（右上角带切换图标）
     if (showLocalAppPickerDialog) {
-        Dialog(onDismissRequest = { showLocalAppPickerDialog = false }) {
+        AppListDialog(onDismissRequest = { showLocalAppPickerDialog = false }) { dialogModifier ->
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.82f)
-                    .padding(8.dp),
+                modifier = dialogModifier,
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
@@ -658,6 +633,7 @@ fun AppManagerScreen(
                     ) {
                         Text(
                             text = s.appInstallPickLocalAppTitle,
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -668,7 +644,7 @@ fun AppManagerScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SwapHoriz,
-                                    contentDescription = "Switch Mode",
+                                    contentDescription = s.appSwitchMode,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -801,7 +777,7 @@ fun AppManagerScreen(
             onDismissRequest = { showInstallModeDialog = false },
             title = { Text(s.appInstallChooseMethod) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(String.format(I18n.current.installTargetLabel, targetName), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
 
                     Card(
@@ -864,7 +840,7 @@ fun AppManagerScreen(
     if (showActionDialog && selectedApp != null) {
         val app = selectedApp!!
 
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showActionDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -879,7 +855,7 @@ fun AppManagerScreen(
             text = {
                 if (app.isUninstalled) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(s.appUninstalledRestoreHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -900,14 +876,24 @@ fun AppManagerScreen(
                         ) {
                             Icon(Icons.Filled.Restore, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(s.appActionRestore, fontWeight = FontWeight.Bold)
+                            Text(s.appActionRestore, textAlign = TextAlign.Center)
                         }
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val actionPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                    BoxWithConstraints(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        // Leave room for icons and padding even when the font scale changes.
+                        val minActionWidth = 32.dp + 108.dp * LocalDensity.current.fontScale
+                        val columns = if (maxWidth < minActionWidth * 2 + 8.dp) 1 else 2
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxItemsInEachRow = columns,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             // 启动
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     Thread {
@@ -918,10 +904,11 @@ fun AppManagerScreen(
                             ) {
                                 Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(s.appActionLaunch, fontSize = 12.sp)
+                                Text(s.appActionLaunch, textAlign = TextAlign.Center)
                             }
                             // 停止
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     pendingDanger = Triple(app, s.appActionForceStopTitle, "am force-stop ${app.packageName}")
@@ -930,13 +917,11 @@ fun AppManagerScreen(
                             ) {
                                 Icon(Icons.Filled.Stop, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(s.appActionStop, fontSize = 12.sp)
+                                Text(s.appActionStop, textAlign = TextAlign.Center)
                             }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             // 停用 / 启用
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     pendingDanger = Triple(app, if (app.isDisabled) s.appActionEnable else s.appActionDisable, if (app.isDisabled) "pm enable ${app.packageName}" else "pm disable-user --user 0 ${app.packageName}")
@@ -945,10 +930,11 @@ fun AppManagerScreen(
                             ) {
                                 Icon(if (app.isDisabled) Icons.Filled.CheckCircle else Icons.Filled.Block, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (app.isDisabled) s.appActionEnable else s.appActionDisable, fontSize = 12.sp)
+                                Text(if (app.isDisabled) s.appActionEnable else s.appActionDisable, textAlign = TextAlign.Center)
                             }
                             // 卸载
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     pendingDanger = Triple(app, s.appActionUninstallTitle, if (app.isSystem) "pm uninstall -k --user 0 ${app.packageName}" else "pm uninstall ${app.packageName}")
@@ -958,13 +944,11 @@ fun AppManagerScreen(
                             ) {
                                 Icon(Icons.Filled.Delete, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(s.appActionUninstall, fontSize = 12.sp)
+                                Text(s.appActionUninstall, textAlign = TextAlign.Center)
                             }
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             // 清除缓存
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     pendingDanger = Triple(app, s.appActionTrimCacheTitle, "pm trim-caches 999G")
@@ -973,10 +957,11 @@ fun AppManagerScreen(
                             ) {
                                 Icon(Icons.Filled.CleaningServices, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(s.appActionClearCache, fontSize = 12.sp)
+                                Text(s.appActionClearCache, textAlign = TextAlign.Center)
                             }
                             // 清除数据
                             OutlinedButton(
+                                contentPadding = actionPadding,
                                 onClick = {
                                     showActionDialog = false
                                     showClearDataConfirm = true
@@ -986,45 +971,44 @@ fun AppManagerScreen(
                             ) {
                                 Icon(Icons.Filled.DeleteSweep, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(s.appActionClearData, fontSize = 12.sp)
+                                Text(s.appActionClearData, textAlign = TextAlign.Center)
                             }
-                        }
+                            // 提取 APK 安装包 (ADB Sync RECV)
+                            Button(
+                                onClick = {
+                                    showActionDialog = false
+                                    triggerExtractApp(app)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.appActionDownload, textAlign = TextAlign.Center)
+                            }
 
-                        // 提取 APK 安装包 (ADB Sync RECV)
-                        Button(
-                            onClick = {
-                                showActionDialog = false
-                                triggerExtractApp(app)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.appActionDownload, fontWeight = FontWeight.Bold)
-                        }
-
-                        // 应用详情
-                        OutlinedButton(
-                            onClick = {
-                                showActionDialog = false
-                                Thread {
-                                    val conn = AdbManager.connection
-                                    if (conn != null) {
-                                        val path = conn.shell("pm path ${app.packageName}").trim()
-                                        val dump = conn.shell("dumpsys package ${app.packageName} | grep -E 'userId=|firstInstallTime|lastUpdateTime'").trim()
-                                        appInfoText = "=== APK Path ===\n$path\n\n=== Package Dumpsys ===\n$dump"
-                                        coroutineScope.launch(Dispatchers.Main) {
-                                            showAppInfoDialog = true
+                            // 应用详情
+                            OutlinedButton(
+                                onClick = {
+                                    showActionDialog = false
+                                    Thread {
+                                        val conn = AdbManager.connection
+                                        if (conn != null) {
+                                            val path = conn.shell("pm path ${app.packageName}").trim()
+                                            val dump = conn.shell("dumpsys package ${app.packageName} | grep -E 'userId=|firstInstallTime|lastUpdateTime'").trim()
+                                            appInfoText = "=== APK Path ===\n$path\n\n=== Package Dumpsys ===\n$dump"
+                                            coroutineScope.launch(Dispatchers.Main) {
+                                                showAppInfoDialog = true
+                                            }
                                         }
-                                    }
-                                }.start()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.appActionInfo, fontSize = 13.sp)
+                                    }.start()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.Info, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.appActionInfo, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }
@@ -1039,12 +1023,13 @@ fun AppManagerScreen(
     pendingDanger?.let { (app, action, command) ->
         AlertDialog(
             onDismissRequest = { pendingDanger = null },
-            title = { Text(action + "？") },
-            text = { Text("${app.label}\n${app.packageName}\n\n" + when {
+            title = { Text(action + s.localized("？", "?", "?")) },
+            text = { ScrollableDialogText("${app.label}\n${app.packageName}\n\n" + when {
                 command.startsWith("pm trim-caches") -> s.appActionTrimCacheMsg
                 command.startsWith("pm uninstall -k") -> s.appActionUninstallSystemMsg
                 command.startsWith("pm uninstall") -> s.appActionUninstallMsg
                 command.startsWith("pm disable") -> s.appActionDisableMsg
+                command.startsWith("pm enable") -> s.appActionEnableMsg
                 else -> s.appActionForceStopMsg
             }) },
             confirmButton = {
@@ -1075,7 +1060,7 @@ fun AppManagerScreen(
         AlertDialog(
             onDismissRequest = { showClearDataConfirm = false },
             title = { Text(s.appActionClearDataConfirmTitle) },
-            text = { Text("${app.label}\n${app.packageName}\n\n${s.appActionClearDataConfirmMsg}") },
+            text = { ScrollableDialogText("${app.label}\n${app.packageName}\n\n${s.appActionClearDataConfirmMsg}") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1119,11 +1104,11 @@ fun AppManagerScreen(
 
     // 弹窗 7：首次导出目录配置引导
     if (showExportGuideDialog) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showExportGuideDialog = false },
             title = { Text(s.appDownloadDirGuideTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(s.appDownloadDirGuideMsg, style = MaterialTheme.typography.bodyMedium)
 
                     Card(
