@@ -2,7 +2,7 @@
 
 [简体中文](help.md) | [English](help_en.md) | [Русский](help_ru.md) | [العربية](help_ar.md) | **Español** | [Français](help_fr.md)
 
-Documento actualizado el 18 de diciembre de 2026.
+Documento actualizado el 1 de enero de 2027.
 
 ## Prefacio
 
@@ -60,7 +60,7 @@ Siga estos pasos en el dispositivo de destino. Si está emparejando este teléfo
 
 1. Abra "Configuración > Acerca del teléfono" (Settings > About phone) y busque "Número de compilación" (Build number). En algunos teléfonos, se encuentra en "Información de software" (Software information) o "Información de versión" (Version information). Tóquelo siete veces e ingrese su PIN o contraseña de bloqueo de pantalla si se le solicita, hasta que se habilite el modo de desarrollador. Omita este paso si ya está habilitado.
 2. Vuelva a Configuración y busque "Opciones de desarrollador" (Developer options), generalmente en "Sistema" (System) o "Configuración adicional" (Additional settings). También puedes buscarlo en Configuración.
-3. Conecte el teléfono a Wi-Fi, abra "Opciones de desarrollador > Depuración inalámbrica" (Developer options > Wireless debugging) ​​y habilítelo. Si se le solicita permitir la depuración en la red actual, apruebe solo si confía en la red.
+3. Conecte el teléfono a Wi-Fi, abra "Opciones de desarrollador > Depuración inalámbrica" (Developer options > Wireless debugging) y habilítelo. Si se le solicita permitir la depuración en la red actual, apruebe solo si confía en la red.
 4. Abra la página de detalles de depuración inalámbrica para encontrar la dirección IP y el puerto de la conexión. Seleccione "Emparejar dispositivo con código de emparejamiento" (Pair device with pairing code) para ver la dirección IP de emparejamiento, el puerto de emparejamiento y el código de emparejamiento.
 
 Los nombres y ubicaciones de configuración varían según el teléfono. Estos pasos son sólo como referencia; siga lo que realmente muestra su dispositivo. Si falta una opción o los pasos no funcionan, busque instrucciones para la marca, modelo y versión del sistema de su teléfono. Los métodos específicos del dispositivo no se tratan aquí. Este método de emparejamiento no se aplica a Android 10 o versiones anteriores.
@@ -106,7 +106,7 @@ Habilite la depuración solo en redes confiables. No comparta códigos de empare
 
 ## 2 Configuración de MCP
 
-Abra "Configuración > Configuración de MCP" (Settings > MCP Settings) en la aplicación para configurar MCP. El servicio MCP (Model Context Protocol) permite a los clientes de IA como Claude Desktop y Cursor llamar a las herramientas integradas de la aplicación a través de un protocolo estándar para enviar y depurar el dispositivo conectado.
+Abra "Configuración > Configuración de MCP" (Settings > MCP Settings) en la aplicación para configurar MCP. El servicio MCP (Model Context Protocol) permite a los clientes de IA como Claude Desktop y Cursor llamar a las herramientas integradas de la aplicación a través de un protocolo estándar para enviar y depurar el dispositivo conectado. El servidor prefiere la versión 2025-11-25 del protocolo MCP y es compatible con clientes 2025-06-18 y 2024-11-05; el servidor y las herramientas declaran iconos integrados, que los clientes compatibles muestran como el icono de la aplicación.
 
 ### 2.1 Modos de comunicación y conmutación de servicio
 
@@ -247,15 +247,30 @@ Abra "Consola" en la navegación inferior del controlador. Muestra la vista "Ter
 
 En Shell Terminal, ingrese un comando y envíelo para ejecutar. Encima de la entrada hay teclas rápidas para Ctrl, Tab (completar comando), Enter y símbolos comunes. El menú en la parte superior derecha le permite "Copiar salida" (Copy Output) o "Borrar" (Clear). El terminal no puede ejecutar comandos mientras no haya ningún dispositivo conectado.
 
+El terminal admite las secuencias de control ANSI habituales: colores de texto e inversión de vídeo, borrado de pantalla, desplazamiento del cursor a izquierda y derecha, borrado e inserción de caracteres, caracteres anchos (como el chino) alineados en dos columnas y tabulaciones cada 8 columnas. Los programas que redibujan toda la pantalla (como top y vi) aún no son compatibles; la salida se sigue añadiendo línea por línea y puede verse distorsionada.
+
 ### 8.5 Descripción general de la configuración
 
 Abra "Configuración" (Settings) en la navegación inferior. Las páginas principales son:
 
-- **Preferencias**: cambie "Tema" (Theme), "Color del tema" (Theme Color), "Idioma" (Language) y "Acción de toque del dispositivo LAN" (LAN Device Tap Action) (si al tocar un dispositivo LAN descubierto se "Conectará directamente" (Connect Directly) o "Rellenará solo la entrada" (Fill Input Only)).
-- **General**: interruptor de habilitación "ADB Proxy", puerto de escucha y "Permitir acceso LAN" (Allow LAN Access) (aparece una advertencia de riesgo antes de habilitar el acceso LAN); Estado de "Permiso de notificación" (Notification Permission) y "Conceder" (Grant); "Actualizar configuración de notificaciones" (Update Notification Settings) con "Normal", "7 días" (7 Days), "14 días" (14 Days) o "Nunca" (Never); y "Restaurar ajustes preestablecidos predeterminados".
+- **Preferencias**: cambie "Tema" (Theme) ("Seguir el sistema" (Follow System), "Oscuro" (Dark) o "Claro" (Light)), "Color del tema" (Theme Color), "Idioma" (Language) y "Acción de toque del dispositivo LAN" (LAN Device Tap Action) (si al tocar un dispositivo LAN descubierto se "Conectará directamente" (Connect Directly) o "Rellenará solo la entrada" (Fill Input Only)). "Idioma" es una lista desplegable con "Seguir el sistema" (Follow system), "中文", "English" y "Русский". La interfaz actualmente solo está disponible en chino, inglés y ruso; si el idioma del sistema no es uno de ellos (incluido con Seguir el sistema), se muestra en inglés.
+- **General**: interruptor de habilitación "ADB Proxy", puerto de escucha y "Permitir acceso LAN" (Allow LAN Access) (aparece una advertencia de riesgo antes de habilitar el acceso LAN); Estado de "Permiso de notificación" (Notification Permission) y "Conceder" (Grant); estado de "Ignorar la optimización de la batería" (Ignore Battery Optimization) y "Abrir ajustes" (Open settings) (en algunos sistemas también hay que permitir la actividad en segundo plano en el administrador del teléfono); "Actualizar configuración de notificaciones" (Update Notification Settings) con "Normal", "7 días" (7 Days), "14 días" (14 Days) o "Nunca" (Never); y "Restaurar ajustes preestablecidos predeterminados".
 - **Configuración de MCP**, **Copia de seguridad y restauración**, **Administración de almacenamiento** (estadísticas del tamaño de la aplicación y limpieza de caché), **Diagnóstico de la aplicación** y **Acerca de**.
 
 **ADB Proxy admite solo un subconjunto de servicios ADB, no es un servidor ADB oficial completo y no proporciona autenticación adicional. Habilite "Permitir acceso a LAN" solo en una red confiable y apáguelo cuando haya terminado.**
+
+### 8.6 Preguntas frecuentes
+
+Estos consejos cubren las situaciones habituales y pueden no aplicarse a todas las causas. Si el problema persiste, guarde los registros y abra un problema como se describe en [Comentarios](#3-comentarios).
+
+- **La conexión se corta después de un rato**: puede deberse a la suspensión del sistema u otras restricciones en segundo plano. Primero pruebe "Configuración > General" (Settings > General) > "Ignorar la optimización de la batería" (Ignore Battery Optimization) y permita según las indicaciones del sistema; en algunos teléfonos también hay que permitir que la aplicación funcione en segundo plano en el administrador del teléfono. Si sigue cortándose, revise la red y el estado de la depuración inalámbrica.
+- **Programas como top o vi se ven distorsionados en el terminal**: estos programas redibujan toda la pantalla, lo que el terminal todavía no admite; la salida se sigue añadiendo línea por línea y puede verse distorsionada.
+- **Al elegir "Seguir el sistema" (Follow system) la interfaz aparece en inglés**: la interfaz solo está disponible en chino, inglés y ruso; si el idioma del sistema es otro, se muestra en inglés. Puede elegir el idioma manualmente en "Configuración > Preferencias" (Settings > Preferences).
+- **Mensaje "[MCP] Error al iniciar el servidor: el puerto … puede estar en uso"**: puede que el puerto esté en uso por otro programa; en "Configuración > Configuración de MCP" (Settings > MCP Settings) elija otro puerto entre 1024 y 65535 y reinicie el servicio.
+- **Mensaje "Error de autenticación de ADB" (ADB authentication failed)**: confirme de nuevo la autorización de depuración USB en el objetivo y vuelva a conectar; para la conexión inalámbrica, pruebe a emparejar de nuevo. Si sigue fallando, reinicie la depuración inalámbrica en el objetivo y vuelva a intentarlo.
+- **Mensaje "Código de emparejamiento incorrecto o error de negociación SPAKE2"**: puede que el código haya caducado. Vuelva a abrir "Emparejar dispositivo con código de emparejamiento" en el objetivo para obtener un código nuevo, mantenga el cuadro de diálogo abierto e introdúzcalo.
+- **La comprobación de actualizaciones informa de red o límite de solicitudes**: puede ser un problema de red o un límite de solicitudes; inténtelo de nuevo más tarde.
+- **La pantalla duplicada se pone en negro al cambiar a otra aplicación y volver**: pruebe primero a desconectar y volver a conectar; si sigue en negro, vuelva a entrar en el modo de control e inténtelo de nuevo.
 
 ## Referencias
 

@@ -2,7 +2,7 @@
 
 [简体中文](help.md) | **English** | [Русский](help_ru.md) | [العربية](help_ar.md) | [Español](help_es.md) | [Français](help_fr.md)
 
-Last updated: December 18, 2026.
+Last updated: January 1, 2027.
 
 ## Preface
 
@@ -106,7 +106,7 @@ Enable debugging only on trusted networks. Do not share pairing codes with stran
 
 ## 2 MCP Setup
 
-Open "Settings > MCP Settings" in the app to configure MCP. The MCP (Model Context Protocol) service lets AI clients such as Claude Desktop and Cursor call the app's built-in tools over a standard protocol to dispatch and debug the connected device.
+Open "Settings > MCP Settings" in the app to configure MCP. The MCP (Model Context Protocol) service lets AI clients such as Claude Desktop and Cursor call the app's built-in tools over a standard protocol to dispatch and debug the connected device. The server prefers MCP protocol version 2025-11-25 and is compatible with clients using 2025-06-18 and 2024-11-05; the server and its tools declare embedded icons, which supporting clients display as the app icon.
 
 ### 2.1 Service Switch & Communication Modes
 
@@ -247,15 +247,30 @@ Open "Console" in the bottom navigation on the controller. It shows the "Shell T
 
 In Shell Terminal, enter a command and send it to run. Above the input are quick keys for Ctrl, Tab (command completion), Enter, and common symbols. The menu at the top-right lets you "Copy Output" or "Clear". The terminal cannot run commands while no device is connected.
 
+The terminal supports common ANSI control sequences: text colors and reverse video, clearing the screen, moving the cursor left or right, deleting and inserting characters, wide characters (such as Chinese) aligned to two columns, and tab stops every 8 columns. Programs that redraw the whole screen (such as top and vi) are not supported yet; output is still appended line by line and may look garbled.
+
 ### 8.5 Settings Overview
 
 Open "Settings" in the bottom navigation. The main pages are:
 
-- **Preferences**: Change "Theme", "Theme Color", "Language", and "LAN Device Tap Action" (whether tapping a discovered LAN device will "Connect Directly" or "Fill Input Only").
-- **General**: "ADB Proxy" enable switch, listening port, and "Allow LAN Access" (a risk warning appears before enabling LAN access); "Notification Permission" status and "Grant"; "Update Notification Settings" with "Normal", "7 Days", "14 Days", or "Never"; and "Restore Default Presets".
+- **Preferences**: Change "Theme" ("Follow System", "Dark", or "Light"), "Theme Color", "Language", and "LAN Device Tap Action" (whether tapping a discovered LAN device will "Connect Directly" or "Fill Input Only"). "Language" is a dropdown with "Follow system", "中文", "English", and "Русский". The interface currently provides Chinese, English, and Russian only; when the system language is not one of them (including with Follow system), English is shown.
+- **General**: "ADB Proxy" enable switch, listening port, and "Allow LAN Access" (a risk warning appears before enabling LAN access); "Notification Permission" status and "Grant"; "Ignore Battery Optimization" status and "Open settings" (some systems also require allowing background activity in the phone manager); "Update Notification Settings" with "Normal", "7 Days", "14 Days", or "Never"; and "Restore Default Presets".
 - **MCP Settings**, **Backup & Restore**, **Storage Management** (app size statistics and cache cleanup), **App diagnostics**, and **About**.
 
 **ADB Proxy supports only a subset of ADB services, is not a full official ADB server, and provides no additional authentication. Enable "Allow LAN Access" only on a trusted network and turn it off when done.**
+
+### 8.6 Frequently Asked Questions
+
+These tips cover common situations and may not apply to every cause. If the problem persists, save the logs and open an issue as described in [Feedback](#3-feedback).
+
+- **The connection drops after a while**: This may be related to system sleep or background limits. First try "Settings > General" > "Ignore Battery Optimization" and allow it as prompted; some phones also require allowing the app to run in the background in the phone manager. If it still drops, check the network and the wireless debugging status.
+- **top, vi, and similar programs look garbled in the terminal**: These programs redraw the whole screen, which the terminal does not support yet; output is still appended line by line and may look garbled.
+- **Choosing "Follow system" shows English**: The interface currently offers Chinese, English, and Russian only; when the system language is not one of them, English is shown. You can choose a language manually in "Settings > Preferences".
+- **"MCP Server failed to start: port may be in use"**: The port may be in use by another app. Choose another port between 1024 and 65535 in "Settings > MCP Settings", then restart the service.
+- **"ADB authentication failed"**: Confirm the USB debugging authorization on the target again, then reconnect; for wireless connections, try pairing again. If it still fails, restart wireless debugging on the target and retry.
+- **"Wrong pairing code or SPAKE2 negotiation failed"**: The pairing code may have expired. Reopen "Pair device with pairing code" on the target for a new code, keep the dialog open, and enter the new code.
+- **Update check reports "Network or rate limit"**: This may be a network issue or a request limit. Try again later.
+- **Mirroring turns black after switching to another app and back**: Try disconnecting and connecting again; if it is still black, re-enter Control Mode and try again.
 
 ## References
 

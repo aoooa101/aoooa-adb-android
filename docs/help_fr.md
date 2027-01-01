@@ -2,7 +2,7 @@
 
 [简体中文](help.md) | [English](help_en.md) | [Русский](help_ru.md) | [العربية](help_ar.md) | [Español](help_es.md) | **Français**
 
-Document mis à jour le 18 décembre 2026.
+Document mis à jour le 1er janvier 2027.
 
 ## Préface
 
@@ -106,7 +106,7 @@ Activez le débogage uniquement sur les réseaux approuvés. Ne partagez pas les
 
 ## 2 Configuration MCP
 
-Ouvrez « Paramètres > Paramètres MCP » (Settings > MCP Settings) dans l'application pour configurer MCP. Le service MCP (Model Context Protocol) permet aux clients IA tels que Claude Desktop et Cursor d'appeler les outils intégrés de l'application via un protocole standard pour distribuer et déboguer l'appareil connecté.
+Ouvrez « Paramètres > Paramètres MCP » (Settings > MCP Settings) dans l'application pour configurer MCP. Le service MCP (Model Context Protocol) permet aux clients IA tels que Claude Desktop et Cursor d'appeler les outils intégrés de l'application via un protocole standard pour distribuer et déboguer l'appareil connecté. Le serveur privilégie la version 2025-11-25 du protocole MCP et reste compatible avec les clients 2025-06-18 et 2024-11-05 ; le serveur et les outils déclarent des icônes intégrées, que les clients compatibles affichent comme icône de l'application.
 
 ### 2.1 Commutateur de service et modes de communication
 
@@ -247,15 +247,30 @@ Ouvrez « Console » dans la navigation inférieure du contrôleur. Il affiche
 
 Dans Shell Terminal, entrez une commande et envoyez-la pour qu'elle s'exécute. Au-dessus de l'entrée se trouvent des touches rapides pour Ctrl, Tab (achèvement de la commande), Entrée et des symboles communs. Le menu en haut à droite vous permet de « Copier la sortie » (Copy Output) ou « Effacer » (Clear). Le terminal ne peut pas exécuter de commandes tant qu'aucun appareil n'est connecté.
 
+Le terminal prend en charge les séquences de contrôle ANSI courantes : couleurs du texte et inversion vidéo, effacement de l'écran, déplacement du curseur à gauche et à droite, suppression et insertion de caractères, caractères larges (comme le chinois) alignés sur deux colonnes et tabulations toutes les 8 colonnes. Les programmes qui redessinent tout l'écran (comme top et vi) ne sont pas encore pris en charge ; la sortie est toujours ajoutée ligne par ligne et peut s'afficher de façon brouillée.
+
 ### 8.5 Aperçu des paramètres
 
 Ouvrez « Paramètres » (Settings) dans la navigation inférieure. Les pages principales sont :
 
-- **Préférences** : modifiez "Thème" (Theme), "Couleur du thème" (Theme Color), "Langue" (Language) et "Action de clic sur le périphérique LAN" (LAN Device Tap Action) (si le fait d'appuyer sur un périphérique LAN découvert se "Connectera directement" (Connect Directly) ou "Remplira l'entrée uniquement" (Fill Input Only)).
-- **Général** : "ADB Proxy" active le commutateur, le port d'écoute et "Autoriser l'accès au réseau local" (Allow LAN Access) (un avertissement de risque apparaît avant d'activer l'accès au réseau local) ; statut « Autorisation de notification » (Notification Permission) et « Accorder » (Grant) ; « Mettre à jour les paramètres de notification » (Update Notification Settings) avec « Normal », « 7 jours » (7 Days), « 14 jours » (14 Days) ou « Jamais » (Never) ; et "Restaurer les préréglages par défaut".
+- **Préférences** : modifiez "Thème" (Theme) ("Suivre le système" (Follow System), "Sombre" (Dark) ou "Clair" (Light)), "Couleur du thème" (Theme Color), "Langue" (Language) et "Action de clic sur le périphérique LAN" (LAN Device Tap Action) (si le fait d'appuyer sur un périphérique LAN découvert se "Connectera directement" (Connect Directly) ou "Remplira l'entrée uniquement" (Fill Input Only)). "Langue" est une liste déroulante avec "Suivre le système" (Follow system), "中文", "English" et "Русский". L'interface n'est actuellement disponible qu'en chinois, anglais et russe ; si la langue du système n'en fait pas partie (y compris avec Suivre le système), elle s'affiche en anglais.
+- **Général** : "ADB Proxy" active le commutateur, le port d'écoute et "Autoriser l'accès au réseau local" (Allow LAN Access) (un avertissement de risque apparaît avant d'activer l'accès au réseau local) ; statut « Autorisation de notification » (Notification Permission) et « Accorder » (Grant) ; statut « Ignorer l'optimisation de la batterie » (Ignore Battery Optimization) et « Ouvrir les paramètres » (Open settings) (sur certains systèmes, il faut aussi autoriser l'activité en arrière-plan dans le gestionnaire du téléphone) ; « Mettre à jour les paramètres de notification » (Update Notification Settings) avec « Normal », « 7 jours » (7 Days), « 14 jours » (14 Days) ou « Jamais » (Never) ; et "Restaurer les préréglages par défaut".
 - **Paramètres MCP**, **Sauvegarde et restauration**, **Gestion du stockage** (statistiques sur la taille de l'application et nettoyage du cache), **Diagnostics de l'application** et **À propos**.
 
 **ADB Proxy ne prend en charge qu'un sous-ensemble de services ADB, n'est pas un serveur ADB officiel complet et ne fournit aucune authentification supplémentaire. Activez « Autoriser l'accès au réseau local » uniquement sur un réseau de confiance et désactivez-le une fois terminé.**
+
+### 8.6 Questions fréquentes
+
+Ces conseils traitent des situations courantes et ne couvrent pas toutes les causes possibles. Si le problème persiste, enregistrez les journaux et signalez le problème comme indiqué dans [Commentaires](#3-commentaires).
+
+- **La connexion se coupe au bout d'un moment** : cela peut venir de la mise en veille du système ou de restrictions en arrière-plan. Essayez d'abord « Paramètres > Général » (Settings > General) > « Ignorer l'optimisation de la batterie » (Ignore Battery Optimization) et autorisez selon les invites du système ; sur certains téléphones, il faut aussi autoriser l'application à fonctionner en arrière-plan dans le gestionnaire du téléphone. Si la connexion se coupe encore, vérifiez le réseau et l'état du débogage sans fil.
+- **Les programmes comme top ou vi s'affichent de façon brouillée dans le terminal** : ces programmes redessinent tout l'écran, ce que le terminal ne prend pas encore en charge ; la sortie est toujours ajoutée ligne par ligne et peut s'afficher de façon brouillée.
+- **Avec « Suivre le système » (Follow system), l'interface passe en anglais** : l'interface n'existe qu'en chinois, anglais et russe ; si la langue du système est différente, l'anglais s'affiche. Vous pouvez choisir la langue manuellement dans « Paramètres > Préférences » (Settings > Preferences).
+- **Message « [MCP] Impossible de démarrer le serveur : le port … est peut-être occupé »** : le port est peut-être utilisé par un autre programme ; dans « Paramètres > Paramètres MCP » (Settings > MCP Settings), choisissez un autre port entre 1024 et 65535 puis redémarrez le service.
+- **Message « Échec de l'authentification ADB » (ADB authentication failed)** : confirmez à nouveau l'autorisation de débogage USB sur la cible puis reconnectez-vous ; pour une connexion sans fil, refaites le couplage. Si cela échoue encore, redémarrez le débogage sans fil sur la cible puis réessayez.
+- **Message « Code de couplage incorrect ou échec de la négociation SPAKE2 »** : le code a peut-être expiré. Rouvrez « Associer l'appareil avec un code de couplage » sur la cible pour obtenir un nouveau code, gardez la boîte de dialogue ouverte puis saisissez-le.
+- **La vérification des mises à jour signale un problème de réseau ou de limite de requêtes** : cela peut venir du réseau ou d'une limite de requêtes ; réessayez plus tard.
+- **L'écran dupliqué devient noir après être passé à une autre application et revenu** : essayez d'abord de déconnecter puis reconnecter ; s'il reste noir, revenez au mode de contrôle et réessayez.
 
 ## Références
 
