@@ -3,7 +3,9 @@
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,243 +46,312 @@ internal fun SettingsGeneralPage(
     s: Strings,
     onNavigate: (SettingsSubPage) -&gt; Unit,
     onShowReset: (Boolean) -&gt; Unit,
-<span class="nc" id="L47">) {</span>
-<span class="nc" id="L48">    val context = LocalContext.current</span>
-<span class="nc" id="L49">    var showProxy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }</span>
-<span class="nc bnc" id="L50" title="All 2 branches missed.">    if (showProxy) {</span>
-<span class="nc" id="L51">        androidx.activity.compose.BackHandler { showProxy = false }</span>
-<span class="nc" id="L52">        SettingsAdbProxyPage(s = s, onBack = { showProxy = false })</span>
-<span class="nc" id="L53">        return</span>
+<span class="nc" id="L49">) {</span>
+<span class="nc" id="L50">    val context = LocalContext.current</span>
+<span class="nc" id="L51">    var showProxy by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }</span>
+<span class="nc bnc" id="L52" title="All 2 branches missed.">    if (showProxy) {</span>
+<span class="nc" id="L53">        androidx.activity.compose.BackHandler { showProxy = false }</span>
+<span class="nc" id="L54">        SettingsAdbProxyPage(s = s, onBack = { showProxy = false })</span>
+<span class="nc" id="L55">        return</span>
     }
 
     // 检测通知权限授予状态（兼容各 Android 版本与系统级通知开关）
     fun checkNotificationPermission(): Boolean {
-<span class="nc" id="L58">        val areEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()</span>
-<span class="nc bnc" id="L59" title="All 2 branches missed.">        if (!areEnabled) return false</span>
-<span class="nc bnc" id="L60" title="All 2 branches missed.">        return if (Build.VERSION.SDK_INT &gt;= 33) {</span>
-<span class="nc bnc" id="L61" title="All 2 branches missed.">            ContextCompat.checkSelfPermission(</span>
-<span class="nc" id="L62">                context,</span>
-<span class="nc" id="L63">                Manifest.permission.POST_NOTIFICATIONS</span>
+<span class="nc" id="L60">        val areEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        if (!areEnabled) return false</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        return if (Build.VERSION.SDK_INT &gt;= 33) {</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">            ContextCompat.checkSelfPermission(</span>
+<span class="nc" id="L64">                context,</span>
+<span class="nc" id="L65">                Manifest.permission.POST_NOTIFICATIONS</span>
             ) == PackageManager.PERMISSION_GRANTED
         } else {
-<span class="nc" id="L66">            true</span>
+<span class="nc" id="L68">            true</span>
         }
     }
 
-<span class="nc" id="L70">    var hasNotifPerm by remember { mutableStateOf(checkNotificationPermission()) }</span>
+<span class="nc" id="L72">    var hasNotifPerm by remember { mutableStateOf(checkNotificationPermission()) }</span>
 
-    // 页面恢复时动态刷新权限状态
-<span class="nc" id="L73">    DisposableEffect(Unit) {</span>
-<span class="nc bnc" id="L74" title="All 4 branches missed.">        val lifecycle = (context as? LifecycleOwner)?.lifecycle</span>
-<span class="nc" id="L75">        val observer = LifecycleEventObserver { _, event -&gt;</span>
-<span class="nc bnc" id="L76" title="All 2 branches missed.">            if (event == Lifecycle.Event.ON_RESUME) {</span>
-<span class="nc" id="L77">                hasNotifPerm = checkNotificationPermission()</span>
-            }
-<span class="nc" id="L79">        }</span>
-<span class="nc bnc" id="L80" title="All 2 branches missed.">        lifecycle?.addObserver(observer)</span>
-<span class="nc" id="L81">        onDispose {</span>
-<span class="nc" id="L82">            lifecycle?.removeObserver(observer)</span>
-<span class="nc" id="L83">        }</span>
+    // 检测忽略电池优化授权状态（Android 6.0+）
+    fun isIgnoringBatteryOptimizations(): Boolean {
+<span class="nc" id="L76">        val powerManager = context.getSystemService(PowerManager::class.java)</span>
+<span class="nc bnc" id="L77" title="All 4 branches missed.">        return powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true</span>
     }
 
-<span class="nc" id="L86">    val permLauncher = rememberLauncherForActivityResult(</span>
-<span class="nc" id="L87">        contract = ActivityResultContracts.RequestPermission()</span>
-<span class="nc" id="L88">    ) {</span>
-<span class="nc" id="L89">        hasNotifPerm = checkNotificationPermission()</span>
-<span class="nc" id="L90">    }</span>
+<span class="nc" id="L80">    var hasBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations()) }</span>
 
-<span class="nc" id="L92">    Column(modifier = Modifier.fillMaxSize()) {</span>
-<span class="nc" id="L93">        Row(</span>
-<span class="nc" id="L94">            modifier = Modifier</span>
-<span class="nc" id="L95">                .fillMaxWidth()</span>
-<span class="nc" id="L96">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
-<span class="nc" id="L97">            verticalAlignment = Alignment.CenterVertically</span>
-        ) {
-<span class="nc bnc" id="L99" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
-<span class="nc" id="L100">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+    // 页面恢复时动态刷新权限状态
+<span class="nc" id="L83">    DisposableEffect(Unit) {</span>
+<span class="nc bnc" id="L84" title="All 4 branches missed.">        val lifecycle = (context as? LifecycleOwner)?.lifecycle</span>
+<span class="nc" id="L85">        val observer = LifecycleEventObserver { _, event -&gt;</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            if (event == Lifecycle.Event.ON_RESUME) {</span>
+<span class="nc" id="L87">                hasNotifPerm = checkNotificationPermission()</span>
+<span class="nc" id="L88">                hasBatteryOpt = isIgnoringBatteryOptimizations()</span>
             }
-<span class="nc" id="L102">            Text(</span>
-<span class="nc" id="L103">                text = s.settingsGeneralTitle,</span>
-<span class="nc" id="L104">                style = MaterialTheme.typography.titleMedium,</span>
-<span class="nc" id="L105">                fontWeight = FontWeight.Bold</span>
-            )
-<span class="nc" id="L107">        }</span>
+<span class="nc" id="L90">        }</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        lifecycle?.addObserver(observer)</span>
+<span class="nc" id="L92">        onDispose {</span>
+<span class="nc" id="L93">            lifecycle?.removeObserver(observer)</span>
+<span class="nc" id="L94">        }</span>
+    }
 
-<span class="nc" id="L109">        LazyColumn(</span>
-<span class="nc" id="L110">            modifier = Modifier.fillMaxSize(),</span>
-<span class="nc" id="L111">            contentPadding = PaddingValues(16.dp),</span>
-<span class="nc" id="L112">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
-<span class="nc bnc" id="L113" title="All 2 branches missed.">        ) {</span>
-<span class="nc" id="L114">            item {</span>
-<span class="nc" id="L115">                SettingsNavigationCard(</span>
-<span class="nc" id="L116">                    title = s.proxy.title,</span>
-<span class="nc" id="L117">                    desc = s.proxy.description,</span>
-<span class="nc" id="L118">                    icon = Icons.Filled.Router,</span>
-<span class="nc" id="L119">                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,</span>
-<span class="nc" id="L120">                    iconTint = MaterialTheme.colorScheme.primary,</span>
-<span class="nc" id="L121">                    onClick = { showProxy = true }</span>
+<span class="nc" id="L97">    val permLauncher = rememberLauncherForActivityResult(</span>
+<span class="nc" id="L98">        contract = ActivityResultContracts.RequestPermission()</span>
+<span class="nc" id="L99">    ) {</span>
+<span class="nc" id="L100">        hasNotifPerm = checkNotificationPermission()</span>
+<span class="nc" id="L101">    }</span>
+
+<span class="nc" id="L103">    Column(modifier = Modifier.fillMaxSize()) {</span>
+<span class="nc" id="L104">        Row(</span>
+<span class="nc" id="L105">            modifier = Modifier</span>
+<span class="nc" id="L106">                .fillMaxWidth()</span>
+<span class="nc" id="L107">                .padding(horizontal = 8.dp, vertical = 6.dp),</span>
+<span class="nc" id="L108">            verticalAlignment = Alignment.CenterVertically</span>
+        ) {
+<span class="nc bnc" id="L110" title="All 2 branches missed.">            IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {</span>
+<span class="nc" id="L111">                Icon(Icons.Filled.ArrowBack, contentDescription = &quot;Back&quot;)</span>
+            }
+<span class="nc" id="L113">            Text(</span>
+<span class="nc" id="L114">                text = s.settingsGeneralTitle,</span>
+<span class="nc" id="L115">                style = MaterialTheme.typography.titleMedium,</span>
+<span class="nc" id="L116">                fontWeight = FontWeight.Bold</span>
+            )
+<span class="nc" id="L118">        }</span>
+
+<span class="nc" id="L120">        LazyColumn(</span>
+<span class="nc" id="L121">            modifier = Modifier.fillMaxSize(),</span>
+<span class="nc" id="L122">            contentPadding = PaddingValues(16.dp),</span>
+<span class="nc" id="L123">            verticalArrangement = Arrangement.spacedBy(16.dp)</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        ) {</span>
+<span class="nc" id="L125">            item {</span>
+<span class="nc" id="L126">                SettingsNavigationCard(</span>
+<span class="nc" id="L127">                    title = s.proxy.title,</span>
+<span class="nc" id="L128">                    desc = s.proxy.description,</span>
+<span class="nc" id="L129">                    icon = Icons.Filled.Router,</span>
+<span class="nc" id="L130">                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,</span>
+<span class="nc" id="L131">                    iconTint = MaterialTheme.colorScheme.primary,</span>
+<span class="nc" id="L132">                    onClick = { showProxy = true }</span>
                 )
             }
 
             // 通知权限管理
-<span class="nc" id="L126">            item {</span>
-<span class="nc" id="L127">                Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L128">                    Row(</span>
-<span class="nc" id="L129">                        modifier = Modifier</span>
-<span class="nc" id="L130">                            .fillMaxWidth()</span>
-<span class="nc" id="L131">                            .padding(16.dp),</span>
-<span class="nc" id="L132">                        verticalAlignment = Alignment.CenterVertically</span>
+<span class="nc" id="L137">            item {</span>
+<span class="nc" id="L138">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L139">                    Row(</span>
+<span class="nc" id="L140">                        modifier = Modifier</span>
+<span class="nc" id="L141">                            .fillMaxWidth()</span>
+<span class="nc" id="L142">                            .padding(16.dp),</span>
+<span class="nc" id="L143">                        verticalAlignment = Alignment.CenterVertically</span>
                     ) {
-<span class="nc" id="L134">                        Column(modifier = Modifier.weight(1f)) {</span>
-<span class="nc" id="L135">                            Text(s.notifPermTitle, style = MaterialTheme.typography.titleSmall)</span>
-<span class="nc" id="L136">                            Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L137">                            Text(</span>
-<span class="nc" id="L138">                                text = s.notifPermDesc,</span>
-<span class="nc" id="L139">                                style = MaterialTheme.typography.bodySmall,</span>
-<span class="nc" id="L140">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+<span class="nc" id="L145">                        Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L146">                            Text(s.notifPermTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L147">                            Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L148">                            Text(</span>
+<span class="nc" id="L149">                                text = s.notifPermDesc,</span>
+<span class="nc" id="L150">                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L151">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
                             )
-<span class="nc" id="L142">                        }</span>
-<span class="nc" id="L143">                        Spacer(Modifier.width(12.dp))</span>
-<span class="nc bnc" id="L144" title="All 2 branches missed.">                        if (hasNotifPerm) {</span>
-<span class="nc" id="L145">                            AssistChip(</span>
-<span class="nc" id="L146">                                onClick = {},</span>
-<span class="nc" id="L147">                                label = { Text(s.notifPermGranted) },</span>
-<span class="nc" id="L148">                                leadingIcon = {</span>
-<span class="nc" id="L149">                                    Icon(</span>
-<span class="nc" id="L150">                                        Icons.Filled.Check,</span>
-<span class="nc" id="L151">                                        contentDescription = null,</span>
-<span class="nc" id="L152">                                        modifier = Modifier.size(16.dp),</span>
-<span class="nc" id="L153">                                        tint = MaterialTheme.colorScheme.primary</span>
+<span class="nc" id="L153">                        }</span>
+<span class="nc" id="L154">                        Spacer(Modifier.width(12.dp))</span>
+<span class="nc bnc" id="L155" title="All 2 branches missed.">                        if (hasNotifPerm) {</span>
+<span class="nc" id="L156">                            AssistChip(</span>
+<span class="nc" id="L157">                                onClick = {},</span>
+<span class="nc" id="L158">                                label = { Text(s.notifPermGranted) },</span>
+<span class="nc" id="L159">                                leadingIcon = {</span>
+<span class="nc" id="L160">                                    Icon(</span>
+<span class="nc" id="L161">                                        Icons.Filled.Check,</span>
+<span class="nc" id="L162">                                        contentDescription = null,</span>
+<span class="nc" id="L163">                                        modifier = Modifier.size(16.dp),</span>
+<span class="nc" id="L164">                                        tint = MaterialTheme.colorScheme.primary</span>
                                     )
                                 }
                             )
-<span class="nc" id="L157">                        } else {</span>
-<span class="nc" id="L158">                            Button(</span>
-<span class="nc" id="L159">                                onClick = {</span>
-<span class="nc bnc" id="L160" title="All 4 branches missed.">                                    if (Build.VERSION.SDK_INT &gt;= 33 &amp;&amp; !hasNotifPerm) {</span>
-<span class="nc" id="L161">                                        permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)</span>
+<span class="nc" id="L168">                        } else {</span>
+<span class="nc" id="L169">                            Button(</span>
+<span class="nc" id="L170">                                onClick = {</span>
+<span class="nc bnc" id="L171" title="All 4 branches missed.">                                    if (Build.VERSION.SDK_INT &gt;= 33 &amp;&amp; !hasNotifPerm) {</span>
+<span class="nc" id="L172">                                        permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)</span>
                                     } else {
-<span class="nc" id="L163">                                        try {</span>
-<span class="nc" id="L164">                                            val intent = Intent().apply {</span>
-<span class="nc bnc" id="L165" title="All 2 branches missed.">                                                if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
-<span class="nc" id="L166">                                                    action = Settings.ACTION_APP_NOTIFICATION_SETTINGS</span>
-<span class="nc" id="L167">                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)</span>
+<span class="nc" id="L174">                                        try {</span>
+<span class="nc" id="L175">                                            val intent = Intent().apply {</span>
+<span class="nc bnc" id="L176" title="All 2 branches missed.">                                                if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.O) {</span>
+<span class="nc" id="L177">                                                    action = Settings.ACTION_APP_NOTIFICATION_SETTINGS</span>
+<span class="nc" id="L178">                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)</span>
                                                 } else {
-<span class="nc" id="L169">                                                    action = &quot;android.settings.APP_NOTIFICATION_SETTINGS&quot;</span>
-<span class="nc" id="L170">                                                    putExtra(&quot;app_package&quot;, context.packageName)</span>
-<span class="nc" id="L171">                                                    putExtra(&quot;app_uid&quot;, context.applicationInfo.uid)</span>
+<span class="nc" id="L180">                                                    action = &quot;android.settings.APP_NOTIFICATION_SETTINGS&quot;</span>
+<span class="nc" id="L181">                                                    putExtra(&quot;app_package&quot;, context.packageName)</span>
+<span class="nc" id="L182">                                                    putExtra(&quot;app_uid&quot;, context.applicationInfo.uid)</span>
                                                 }
-<span class="nc" id="L173">                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
-<span class="nc" id="L174">                                            }</span>
-<span class="nc" id="L175">                                            context.startActivity(intent)</span>
-<span class="nc" id="L176">                                        } catch (_: Exception) {}</span>
+<span class="nc" id="L184">                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L185">                                            }</span>
+<span class="nc" id="L186">                                            context.startActivity(intent)</span>
+<span class="nc" id="L187">                                        } catch (_: Exception) {}</span>
                                     }
-<span class="nc" id="L178">                                },</span>
-<span class="nc" id="L179">                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)</span>
-<span class="nc" id="L180">                            ) {</span>
-<span class="nc" id="L181">                                Text(s.notifPermGoGrant)</span>
+<span class="nc" id="L189">                                },</span>
+<span class="nc" id="L190">                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)</span>
+<span class="nc" id="L191">                            ) {</span>
+<span class="nc" id="L192">                                Text(s.notifPermGoGrant)</span>
                             }
                         }
-<span class="nc" id="L184">                    }</span>
+<span class="nc" id="L195">                    }</span>
+                }
+            }
+
+            // 忽略电池优化（用户点击后拉起系统授权弹窗）
+<span class="nc" id="L200">            item {</span>
+<span class="nc" id="L201">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L202">                    Row(</span>
+<span class="nc" id="L203">                        modifier = Modifier</span>
+<span class="nc" id="L204">                            .fillMaxWidth()</span>
+<span class="nc" id="L205">                            .padding(16.dp),</span>
+<span class="nc" id="L206">                        verticalAlignment = Alignment.CenterVertically</span>
+                    ) {
+<span class="nc" id="L208">                        Column(modifier = Modifier.weight(1f)) {</span>
+<span class="nc" id="L209">                            Text(s.batteryOptTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L210">                            Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L211">                            Text(</span>
+<span class="nc" id="L212">                                text = s.batteryOptDesc,</span>
+<span class="nc" id="L213">                                style = MaterialTheme.typography.bodySmall,</span>
+<span class="nc" id="L214">                                color = MaterialTheme.colorScheme.onSurfaceVariant</span>
+                            )
+<span class="nc" id="L216">                        }</span>
+<span class="nc" id="L217">                        Spacer(Modifier.width(12.dp))</span>
+<span class="nc bnc" id="L218" title="All 2 branches missed.">                        if (hasBatteryOpt) {</span>
+<span class="nc" id="L219">                            AssistChip(</span>
+<span class="nc" id="L220">                                onClick = {},</span>
+<span class="nc" id="L221">                                label = { Text(s.batteryOptGranted) },</span>
+<span class="nc" id="L222">                                leadingIcon = {</span>
+<span class="nc" id="L223">                                    Icon(</span>
+<span class="nc" id="L224">                                        Icons.Filled.Check,</span>
+<span class="nc" id="L225">                                        contentDescription = null,</span>
+<span class="nc" id="L226">                                        modifier = Modifier.size(16.dp),</span>
+<span class="nc" id="L227">                                        tint = MaterialTheme.colorScheme.primary</span>
+                                    )
+                                }
+                            )
+<span class="nc" id="L231">                        } else {</span>
+<span class="nc" id="L232">                            Button(</span>
+<span class="nc" id="L233">                                onClick = {</span>
+<span class="nc" id="L234">                                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {</span>
+<span class="nc" id="L235">                                        data = Uri.parse(&quot;package:${context.packageName}&quot;)</span>
+<span class="nc" id="L236">                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L237">                                    }</span>
+<span class="nc" id="L238">                                    try {</span>
+<span class="nc" id="L239">                                        context.startActivity(request)</span>
+<span class="nc" id="L240">                                    } catch (_: Exception) {</span>
+<span class="nc" id="L241">                                        try {</span>
+<span class="nc" id="L242">                                            context.startActivity(</span>
+<span class="nc" id="L243">                                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {</span>
+<span class="nc" id="L244">                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)</span>
+<span class="nc" id="L245">                                                }</span>
+                                            )
+<span class="nc" id="L247">                                        } catch (_: Exception) {}</span>
+                                    }
+<span class="nc" id="L249">                                },</span>
+<span class="nc" id="L250">                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)</span>
+<span class="nc" id="L251">                            ) {</span>
+<span class="nc" id="L252">                                Text(s.batteryOptGoGrant)</span>
+                            }
+                        }
+<span class="nc" id="L255">                    }</span>
                 }
             }
 
             // 更新提醒设置
-<span class="nc" id="L189">            item {</span>
-<span class="nc" id="L190">                var pauseUntil by remember { mutableLongStateOf(Prefs.pauseUpdateUntil) }</span>
-<span class="nc" id="L191">                val statusText = when {</span>
-<span class="nc bnc" id="L192" title="All 2 branches missed.">                    pauseUntil == -1L -&gt; s.pauseUpdatePermanentStatus</span>
-<span class="nc bnc" id="L193" title="All 2 branches missed.">                    pauseUntil &gt; System.currentTimeMillis() -&gt; {</span>
-<span class="nc" id="L194">                        val df = SimpleDateFormat(&quot;yyyy-MM-dd HH:mm&quot;, Locale.getDefault())</span>
-<span class="nc" id="L195">                        String.format(s.pauseUpdateUntilDate, df.format(Date(pauseUntil)))</span>
+<span class="nc" id="L260">            item {</span>
+<span class="nc" id="L261">                var pauseUntil by remember { mutableLongStateOf(Prefs.pauseUpdateUntil) }</span>
+<span class="nc" id="L262">                val statusText = when {</span>
+<span class="nc bnc" id="L263" title="All 2 branches missed.">                    pauseUntil == -1L -&gt; s.pauseUpdatePermanentStatus</span>
+<span class="nc bnc" id="L264" title="All 2 branches missed.">                    pauseUntil &gt; System.currentTimeMillis() -&gt; {</span>
+<span class="nc" id="L265">                        val df = SimpleDateFormat(&quot;yyyy-MM-dd HH:mm&quot;, Locale.getDefault())</span>
+<span class="nc" id="L266">                        String.format(s.pauseUpdateUntilDate, df.format(Date(pauseUntil)))</span>
                     }
-<span class="nc" id="L197">                    else -&gt; s.pauseUpdateNormalStatus</span>
+<span class="nc" id="L268">                    else -&gt; s.pauseUpdateNormalStatus</span>
                 }
 
-<span class="nc" id="L200">                Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L201">                    Column(Modifier.padding(16.dp)) {</span>
-<span class="nc" id="L202">                        Text(s.pauseUpdateSectionTitle, style = MaterialTheme.typography.titleSmall)</span>
-<span class="nc" id="L203">                        Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L204">                        Text(s.pauseUpdateSectionDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
-<span class="nc" id="L205">                        Spacer(Modifier.height(6.dp))</span>
-<span class="nc" id="L206">                        Text(</span>
-<span class="nc" id="L207">                            text = String.format(s.pauseUpdateStatus, statusText),</span>
-<span class="nc" id="L208">                            style = MaterialTheme.typography.labelSmall,</span>
-<span class="nc" id="L209">                            color = MaterialTheme.colorScheme.primary</span>
+<span class="nc" id="L271">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L272">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L273">                        Text(s.pauseUpdateSectionTitle, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L274">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L275">                        Text(s.pauseUpdateSectionDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L276">                        Spacer(Modifier.height(6.dp))</span>
+<span class="nc" id="L277">                        Text(</span>
+<span class="nc" id="L278">                            text = String.format(s.pauseUpdateStatus, statusText),</span>
+<span class="nc" id="L279">                            style = MaterialTheme.typography.labelSmall,</span>
+<span class="nc" id="L280">                            color = MaterialTheme.colorScheme.primary</span>
                         )
-<span class="nc" id="L211">                        Spacer(Modifier.height(10.dp))</span>
-<span class="nc" id="L212">                        Row(</span>
-<span class="nc" id="L213">                            modifier = Modifier.fillMaxWidth(),</span>
-<span class="nc" id="L214">                            horizontalArrangement = Arrangement.spacedBy(6.dp)</span>
+<span class="nc" id="L282">                        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L283">                        Row(</span>
+<span class="nc" id="L284">                            modifier = Modifier.fillMaxWidth(),</span>
+<span class="nc" id="L285">                            horizontalArrangement = Arrangement.spacedBy(6.dp)</span>
                         ) {
-<span class="nc" id="L216">                            FilterChip(</span>
-<span class="nc bnc" id="L217" title="All 6 branches missed.">                                selected = (pauseUntil == 0L || (pauseUntil &gt; 0 &amp;&amp; pauseUntil &lt;= System.currentTimeMillis())),</span>
-<span class="nc" id="L218">                                onClick = {</span>
-<span class="nc" id="L219">                                    Prefs.pauseUpdateUntil = 0L</span>
-<span class="nc" id="L220">                                    pauseUntil = 0L</span>
-<span class="nc" id="L221">                                    AdbManager.log(s.pauseUpdateNormalStatus)</span>
-<span class="nc" id="L222">                                },</span>
-<span class="nc" id="L223">                                label = { Text(s.pauseUpdateNormal, fontSize = 12.sp) }</span>
+<span class="nc" id="L287">                            FilterChip(</span>
+<span class="nc bnc" id="L288" title="All 6 branches missed.">                                selected = (pauseUntil == 0L || (pauseUntil &gt; 0 &amp;&amp; pauseUntil &lt;= System.currentTimeMillis())),</span>
+<span class="nc" id="L289">                                onClick = {</span>
+<span class="nc" id="L290">                                    Prefs.pauseUpdateUntil = 0L</span>
+<span class="nc" id="L291">                                    pauseUntil = 0L</span>
+<span class="nc" id="L292">                                    AdbManager.log(s.pauseUpdateNormalStatus)</span>
+<span class="nc" id="L293">                                },</span>
+<span class="nc" id="L294">                                label = { Text(s.pauseUpdateNormal, fontSize = 12.sp) }</span>
                             )
 
-<span class="nc" id="L226">                            FilterChip(</span>
-<span class="nc bnc" id="L227" title="All 4 branches missed.">                                selected = (pauseUntil &gt; System.currentTimeMillis() &amp;&amp; pauseUntil &lt;= System.currentTimeMillis() + 8 * 24 * 3600 * 1000L),</span>
-<span class="nc" id="L228">                                onClick = {</span>
-<span class="nc" id="L229">                                    val target = System.currentTimeMillis() + 7 * 24 * 3600 * 1000L</span>
-<span class="nc" id="L230">                                    Prefs.pauseUpdateUntil = target</span>
-<span class="nc" id="L231">                                    pauseUntil = target</span>
-<span class="nc" id="L232">                                    val df = SimpleDateFormat(&quot;yyyy-MM-dd&quot;, Locale.getDefault())</span>
-<span class="nc" id="L233">                                    AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))</span>
-<span class="nc" id="L234">                                },</span>
-<span class="nc" id="L235">                                label = { Text(s.pauseUpdate7Days, fontSize = 12.sp) }</span>
+<span class="nc" id="L297">                            FilterChip(</span>
+<span class="nc bnc" id="L298" title="All 4 branches missed.">                                selected = (pauseUntil &gt; System.currentTimeMillis() &amp;&amp; pauseUntil &lt;= System.currentTimeMillis() + 8 * 24 * 3600 * 1000L),</span>
+<span class="nc" id="L299">                                onClick = {</span>
+<span class="nc" id="L300">                                    val target = System.currentTimeMillis() + 7 * 24 * 3600 * 1000L</span>
+<span class="nc" id="L301">                                    Prefs.pauseUpdateUntil = target</span>
+<span class="nc" id="L302">                                    pauseUntil = target</span>
+<span class="nc" id="L303">                                    val df = SimpleDateFormat(&quot;yyyy-MM-dd&quot;, Locale.getDefault())</span>
+<span class="nc" id="L304">                                    AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))</span>
+<span class="nc" id="L305">                                },</span>
+<span class="nc" id="L306">                                label = { Text(s.pauseUpdate7Days, fontSize = 12.sp) }</span>
                             )
 
-<span class="nc" id="L238">                            FilterChip(</span>
-<span class="nc bnc" id="L239" title="All 2 branches missed.">                                selected = (pauseUntil &gt; System.currentTimeMillis() + 8 * 24 * 3600 * 1000L),</span>
-<span class="nc" id="L240">                                onClick = {</span>
-<span class="nc" id="L241">                                    val target = System.currentTimeMillis() + 14 * 24 * 3600 * 1000L</span>
-<span class="nc" id="L242">                                    Prefs.pauseUpdateUntil = target</span>
-<span class="nc" id="L243">                                    pauseUntil = target</span>
-<span class="nc" id="L244">                                    val df = SimpleDateFormat(&quot;yyyy-MM-dd&quot;, Locale.getDefault())</span>
-<span class="nc" id="L245">                                    AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))</span>
-<span class="nc" id="L246">                                },</span>
-<span class="nc" id="L247">                                label = { Text(s.pauseUpdate14Days, fontSize = 12.sp) }</span>
+<span class="nc" id="L309">                            FilterChip(</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">                                selected = (pauseUntil &gt; System.currentTimeMillis() + 8 * 24 * 3600 * 1000L),</span>
+<span class="nc" id="L311">                                onClick = {</span>
+<span class="nc" id="L312">                                    val target = System.currentTimeMillis() + 14 * 24 * 3600 * 1000L</span>
+<span class="nc" id="L313">                                    Prefs.pauseUpdateUntil = target</span>
+<span class="nc" id="L314">                                    pauseUntil = target</span>
+<span class="nc" id="L315">                                    val df = SimpleDateFormat(&quot;yyyy-MM-dd&quot;, Locale.getDefault())</span>
+<span class="nc" id="L316">                                    AdbManager.log(String.format(s.pauseUpdateUntilDate, df.format(Date(target))))</span>
+<span class="nc" id="L317">                                },</span>
+<span class="nc" id="L318">                                label = { Text(s.pauseUpdate14Days, fontSize = 12.sp) }</span>
                             )
 
-<span class="nc" id="L250">                            FilterChip(</span>
-<span class="nc bnc" id="L251" title="All 2 branches missed.">                                selected = (pauseUntil == -1L),</span>
-<span class="nc" id="L252">                                onClick = {</span>
-<span class="nc" id="L253">                                    Prefs.pauseUpdateUntil = -1L</span>
-<span class="nc" id="L254">                                    pauseUntil = -1L</span>
-<span class="nc" id="L255">                                    AdbManager.log(s.pauseUpdatePermanentStatus)</span>
-<span class="nc" id="L256">                                },</span>
-<span class="nc" id="L257">                                label = { Text(s.pauseUpdatePermanent, fontSize = 12.sp) }</span>
+<span class="nc" id="L321">                            FilterChip(</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">                                selected = (pauseUntil == -1L),</span>
+<span class="nc" id="L323">                                onClick = {</span>
+<span class="nc" id="L324">                                    Prefs.pauseUpdateUntil = -1L</span>
+<span class="nc" id="L325">                                    pauseUntil = -1L</span>
+<span class="nc" id="L326">                                    AdbManager.log(s.pauseUpdatePermanentStatus)</span>
+<span class="nc" id="L327">                                },</span>
+<span class="nc" id="L328">                                label = { Text(s.pauseUpdatePermanent, fontSize = 12.sp) }</span>
                             )
-<span class="nc" id="L259">                        }</span>
-<span class="nc" id="L260">                    }</span>
+<span class="nc" id="L330">                        }</span>
+<span class="nc" id="L331">                    }</span>
                 }
             }
 
             // 恢复出厂设置
-<span class="nc" id="L265">            item {</span>
-<span class="nc" id="L266">                Card(modifier = Modifier.fillMaxWidth()) {</span>
-<span class="nc" id="L267">                    Column(Modifier.padding(16.dp)) {</span>
-<span class="nc" id="L268">                        Text(s.cmdRestoreDefault, style = MaterialTheme.typography.titleSmall)</span>
-<span class="nc" id="L269">                        Spacer(Modifier.height(4.dp))</span>
-<span class="nc" id="L270">                        Text(s.cmdRestoreDefaultConfirm, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
-<span class="nc" id="L271">                        Spacer(Modifier.height(10.dp))</span>
-<span class="nc" id="L272">                        OutlinedButton(</span>
-<span class="nc" id="L273">                            onClick = { onShowReset(true) },</span>
-<span class="nc" id="L274">                            modifier = Modifier.fillMaxWidth()</span>
-<span class="nc" id="L275">                        ) {</span>
-<span class="nc" id="L276">                            Icon(Icons.Filled.Restore, contentDescription = null)</span>
-<span class="nc" id="L277">                            Spacer(Modifier.width(6.dp))</span>
-<span class="nc" id="L278">                            Text(s.cmdRestoreDefault)</span>
+<span class="nc" id="L336">            item {</span>
+<span class="nc" id="L337">                Card(modifier = Modifier.fillMaxWidth()) {</span>
+<span class="nc" id="L338">                    Column(Modifier.padding(16.dp)) {</span>
+<span class="nc" id="L339">                        Text(s.cmdRestoreDefault, style = MaterialTheme.typography.titleSmall)</span>
+<span class="nc" id="L340">                        Spacer(Modifier.height(4.dp))</span>
+<span class="nc" id="L341">                        Text(s.cmdRestoreDefaultConfirm, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</span>
+<span class="nc" id="L342">                        Spacer(Modifier.height(10.dp))</span>
+<span class="nc" id="L343">                        OutlinedButton(</span>
+<span class="nc" id="L344">                            onClick = { onShowReset(true) },</span>
+<span class="nc" id="L345">                            modifier = Modifier.fillMaxWidth()</span>
+<span class="nc" id="L346">                        ) {</span>
+<span class="nc" id="L347">                            Icon(Icons.Filled.Restore, contentDescription = null)</span>
+<span class="nc" id="L348">                            Spacer(Modifier.width(6.dp))</span>
+<span class="nc" id="L349">                            Text(s.cmdRestoreDefault)</span>
                         }
-<span class="nc" id="L280">                    }</span>
+<span class="nc" id="L351">                    }</span>
                 }
             }
-<span class="nc" id="L283">        }</span>
-<span class="nc" id="L284">    }</span>
-<span class="nc" id="L285">}</span>
+<span class="nc" id="L354">        }</span>
+<span class="nc" id="L355">    }</span>
+<span class="nc" id="L356">}</span>
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

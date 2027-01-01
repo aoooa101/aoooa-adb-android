@@ -356,7 +356,7 @@ import java.util.concurrent.atomic.AtomicInteger
                                 }
                             }
                             AdbPacket.CLSE -&gt; {
-<span class="fc bfc" id="L359" title="All 2 branches covered.">                                if (rawStreams.remove(rawStream.localId, rawStream)) {</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">                                if (rawStreams.remove(rawStream.localId, rawStream)) {</span>
 <span class="fc" id="L360">                                    val wasActive = rawStream.active</span>
 <span class="fc" id="L361">                                    rawStream.active = false</span>
 <span class="fc bfc" id="L362" title="All 2 branches covered.">                                    if (rawStream.writeCredit.availablePermits() == 0) rawStream.writeCredit.release()</span>

@@ -118,7 +118,7 @@
 
     @Synchronized
     fun poll(): Next? {
-<span class="fc bfc" id="L121" title="All 10 branches covered.">        if (!mediaEnabled &amp;&amp; frames.peekFirst()?.frame?.config != true) return null</span>
+<span class="pc bpc" id="L121" title="2 of 10 branches missed.">        if (!mediaEnabled &amp;&amp; frames.peekFirst()?.frame?.config != true) return null</span>
 <span class="fc bfc" id="L122" title="All 2 branches covered.">        if (!waitingForKey) {</span>
 <span class="fc" id="L123">            val now = nowMs()</span>
 <span class="fc bfc" id="L124" title="All 2 branches covered.">            limitReason(now)?.let { recover(now, it) }</span>
@@ -137,7 +137,7 @@
 <span class="fc bfc" id="L137" title="All 2 branches covered.">    fun hasFrames(): Boolean = frames.isNotEmpty()</span>
 
     @Synchronized
-<span class="fc bfc" id="L140" title="All 4 branches covered.">    fun hasConsumableFrames(): Boolean = frames.isNotEmpty() &amp;&amp;</span>
+<span class="pc bpc" id="L140" title="2 of 4 branches missed.">    fun hasConsumableFrames(): Boolean = frames.isNotEmpty() &amp;&amp;</span>
 <span class="pc bpc" id="L141" title="2 of 4 branches missed.">        (mediaEnabled || frames.peekFirst().frame.config)</span>
 
     @Synchronized
