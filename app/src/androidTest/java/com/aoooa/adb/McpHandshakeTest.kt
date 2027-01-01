@@ -61,4 +61,26 @@ class McpHandshakeTest {
         assertEquals(0, reply.getInt("id"))
         assertTrue(reply.has("result"))
     }
+
+    @Test fun initializeAndToolsExposePngIcons() {
+        val modern = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""
+        val serverInfo = JSONObject(rpc(modern)).getJSONObject("result").getJSONObject("serverInfo")
+        assertTrue(serverInfo.has("icons"))
+        val serverIcon = serverInfo.getJSONArray("icons").getJSONObject(0)
+        assertTrue(serverIcon.getString("src").startsWith("data:image/png;base64,"))
+        assertEquals("image/png", serverIcon.getString("mimeType"))
+
+        val legacy = """{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""
+        val legacyInfo = JSONObject(rpc(legacy)).getJSONObject("result").getJSONObject("serverInfo")
+        assertFalse(legacyInfo.has("icons"))
+
+        val tools = JSONObject(rpc("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""")).getJSONObject("result").getJSONArray("tools")
+        assertTrue(tools.length() >= 2)
+        for (i in 0 until tools.length()) {
+            val tool = tools.getJSONObject(i)
+            assertTrue(tool.getString("name"), tool.has("icons"))
+            val src = tool.getJSONArray("icons").getJSONObject(0).getString("src")
+            assertTrue(src.startsWith("data:image/png;base64,"))
+        }
+    }
 }

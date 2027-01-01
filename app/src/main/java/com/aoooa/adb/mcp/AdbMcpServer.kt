@@ -701,6 +701,9 @@ object AdbMcpServer {
                         put("serverInfo", JSONObject().apply {
                             put("name", "aoooa-adb-mcp")
                             put("version", BuildConfig.VERSION_NAME)
+                            if (selected == McpProtocol.PREFERRED) {
+                                put("icons", JSONArray().put(McpIcon.json()))
+                            }
                         })
                     }
                     createJsonRpcResponse(id, result).toString()
@@ -762,6 +765,7 @@ object AdbMcpServer {
         return JSONObject().apply {
             put("name", "execute_shell_command")
             put("description", McpStrings.shellToolDesc)
+            put("icons", JSONArray().put(McpIcon.json()))
             put("inputSchema", JSONObject().apply {
                 put("type", "object")
                 put("properties", JSONObject().apply {
@@ -788,6 +792,7 @@ object AdbMcpServer {
         return JSONObject().apply {
             put("name", "list_security_rules")
             put("description", McpStrings.rulesToolDesc)
+            put("icons", JSONArray().put(McpIcon.json()))
             put("inputSchema", JSONObject().apply {
                 put("type", "object")
                 put("properties", JSONObject())
