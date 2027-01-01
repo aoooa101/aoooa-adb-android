@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.adb.ConnectPortRegistry
@@ -159,32 +162,28 @@ fun PairOtherDeviceDialog(
         }
     }
 
-    AlertDialog(
+    AdaptiveActionDialog(
         onDismissRequest = onDismissRequest,
         title = {
             Text(s.pairingOther)
         },
         text = {
+            val scroll = rememberScrollState()
+            LaunchedEffect(selectedTab) { scroll.scrollTo(0) }
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text(s.pairingSmartTab) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text(s.pairingQrTab) }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text(s.pairingManualTab) }
-                    )
+                    listOf(s.pairingSmartTab, s.pairingQrTab, s.pairingManualTab).forEachIndexed { index, label ->
+                        Tab(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
 
                 when (selectedTab) {
@@ -335,7 +334,7 @@ fun PairOtherDeviceDialog(
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(s.refresh, style = MaterialTheme.typography.bodySmall)
+                                    Text(s.refresh, textAlign = TextAlign.Center)
                                 }
                             }
                         }
@@ -408,7 +407,7 @@ fun PairOtherDeviceDialog(
                         manualIp.trim().isNotEmpty() && (manualPort.trim().toIntOrNull() ?: 0) > 0 && manualCode.trim().length == 6
                     }
                 ) {
-                    Text(s.pairingStart)
+                    Text(s.pairingStart, textAlign = TextAlign.Center)
                 }
             }
         },

@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,8 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.adb.pullFile
 import com.aoooa.adb.adb.shell
@@ -247,7 +249,7 @@ val KNOWN_ADB_APPS = listOf(
 /**
  * 实用工具主页面：承载设备看板、5555端口开关、ADB特权应用授权、文件推送、Fastboot镜像刷写等卡片
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ToolsScreen(
     s: Strings,
@@ -403,8 +405,8 @@ fun ToolsScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(s.tabTools) },
+        AdaptiveTopBar(
+            title = { StatusTitle(s.tabTools, if (connected) s.statusConnected else s.statusDisconnected, connected) },
             navigationIcon = {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Filled.Menu, contentDescription = s.tabTools)
@@ -427,14 +429,6 @@ fun ToolsScreen(
                         leadingIcon = { Icon(Icons.Filled.Code, null) }
                     )
                 }
-            },
-            actions = {
-                Text(
-                    text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.width(12.dp))
             }
         )
 
@@ -450,18 +444,19 @@ fun ToolsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = s.deviceInfoTitle,
+                                modifier = Modifier.padding(end = 8.dp),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = if (connected) (if (isFastboot) s.fastbootConnected else s.statusConnected) else s.statusDisconnected,
+                                modifier = Modifier.align(Alignment.CenterVertically),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -484,20 +479,16 @@ fun ToolsScreen(
                                 Spacer(Modifier.height(10.dp))
                                 HorizontalDivider()
                                 Spacer(Modifier.height(10.dp))
-                                Row(
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(s.tcpip5555StatusLabel, style = MaterialTheme.typography.bodySmall)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            if (tcpip5555Enabled) s.statusOn else s.statusOff,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (tcpip5555Enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        "${s.tcpip5555StatusLabel}: ${if (tcpip5555Enabled) s.statusOn else s.statusOff}",
+                                        modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                     Button(
                                         onClick = { AdbManager.setTcpip5555(!tcpip5555Enabled) },
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -610,7 +601,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.toolDpiTitle)
+                            Text(s.toolDpiTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -649,7 +640,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(if (isCapturingScreenshot) s.toolScreenshotCapturing else s.toolScreenshotTitle)
+                            Text(if (isCapturingScreenshot) s.toolScreenshotCapturing else s.toolScreenshotTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -688,7 +679,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.adbAuthBtn)
+                            Text(s.adbAuthBtn, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -727,7 +718,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.pushTitle)
+                            Text(s.pushTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -766,7 +757,7 @@ fun ToolsScreen(
                         ) {
                             Icon(Icons.Filled.FlashOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(s.flashTitle)
+                            Text(s.flashTitle, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -780,7 +771,7 @@ fun ToolsScreen(
             onDismissRequest = { showDpiDialog = false },
             title = { Text(s.toolDpiDialogTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = String.format(s.toolDpiPhysicalLabel, physicalDpi.ifBlank { "--" }),
                         style = MaterialTheme.typography.bodySmall,
@@ -800,10 +791,6 @@ fun ToolsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 恢复默认按钮
                     TextButton(
                         onClick = {
@@ -824,35 +811,35 @@ fun ToolsScreen(
                         },
                         enabled = !isDpiOperating
                     ) {
-                        Text(s.toolDpiResetBtn)
+                        Text(s.toolDpiResetBtn, textAlign = TextAlign.Center)
                     }
-
-                    // 确定按钮
-                    Button(
-                        onClick = {
-                            val targetDpi = dpiInputText.trim()
-                            if (targetDpi.isNotBlank() && targetDpi.toIntOrNull() != null && targetDpi.toInt() in 72..1000) {
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    isDpiOperating = true
-                                    AdbManager.execCapture("wm density $targetDpi")
-                                    val densityOut = AdbManager.execCapture("wm density").trim()
-                                    val physMatch = Regex("""Physical density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
-                                    val overMatch = Regex("""Override density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
-                                    withContext(Dispatchers.Main) {
-                                        physicalDpi = physMatch
-                                        currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch
-                                        isDpiOperating = false
-                                        showDpiDialog = false
-                                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetDpi = dpiInputText.trim()
+                        if (targetDpi.toIntOrNull() in 72..1000) {
+                            coroutineScope.launch(Dispatchers.IO) {
+                                isDpiOperating = true
+                                AdbManager.execCapture("wm density $targetDpi")
+                                val densityOut = AdbManager.execCapture("wm density").trim()
+                                val physMatch = Regex("""Physical density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
+                                val overMatch = Regex("""Override density:\s*(\d+)""").find(densityOut)?.groupValues?.get(1) ?: ""
+                                withContext(Dispatchers.Main) {
+                                    physicalDpi = physMatch
+                                    currentDpi = if (overMatch.isNotBlank()) overMatch else physMatch
+                                    isDpiOperating = false
+                                    showDpiDialog = false
                                 }
-                            } else {
-                                Toast.makeText(context, s.toolDpiInvalidToast, Toast.LENGTH_SHORT).show()
                             }
-                        },
-                        enabled = !isDpiOperating && dpiInputText.isNotBlank()
-                    ) {
-                        Text(s.confirm)
-                    }
+                        } else {
+                            Toast.makeText(context, s.toolDpiInvalidToast, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !isDpiOperating && dpiInputText.isNotBlank()
+                ) {
+                    Text(s.confirm)
                 }
             },
             dismissButton = {
@@ -876,7 +863,7 @@ fun ToolsScreen(
             title = { Text(s.toolScreenshotTitle) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -903,9 +890,9 @@ fun ToolsScreen(
                                 .padding(4.dp)
                         )
                     }
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // 保存到本机相册 (流式文件拷贝，完全不经堆内存解压，杜绝 OOM)
                         Button(
@@ -940,9 +927,9 @@ fun ToolsScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(s.toolScreenshotSaveLocal, fontSize = 12.sp)
+                            Text(s.toolScreenshotSaveLocal, textAlign = TextAlign.Center)
                         }
 
                         // 删除被控端截图文件
@@ -958,9 +945,9 @@ fun ToolsScreen(
                                         }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(s.toolScreenshotDeleteRemote, fontSize = 12.sp)
+                                Text(s.toolScreenshotDeleteRemote, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -983,11 +970,11 @@ fun ToolsScreen(
 
     // 弹窗 A：ADB 文件推送 (Push)
     if (showPushDialog) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showPushDialog = false },
             title = { Text(s.pushTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = pushTargetDir,
                         onValueChange = { pushTargetDir = it },
@@ -998,7 +985,10 @@ fun ToolsScreen(
                         onClick = { pushPickerLauncher.launch("*/*") },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (selectedPushName.isBlank()) s.pushChooseFileBtn else String.format(I18n.current.pushSelectedFile, selectedPushName))
+                        Text(
+                            if (selectedPushName.isBlank()) s.pushChooseFileBtn else String.format(I18n.current.pushSelectedFile, selectedPushName),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             },
@@ -1025,11 +1015,11 @@ fun ToolsScreen(
 
     // 弹窗 C：Fastboot 镜像刷写 (Flash)
     if (showFlashDialog) {
-        AlertDialog(
+        AdaptiveActionDialog(
             onDismissRequest = { showFlashDialog = false },
             title = { Text(s.flashTitle) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = flashPartition,
                         onValueChange = { flashPartition = it },
@@ -1040,7 +1030,10 @@ fun ToolsScreen(
                         onClick = { flashPickerLauncher.launch("*/*") },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (selectedFlashName.isBlank()) s.flashChooseImgBtn else String.format(s.pushSelectedFile, selectedFlashName))
+                        Text(
+                            if (selectedFlashName.isBlank()) s.flashChooseImgBtn else String.format(s.pushSelectedFile, selectedFlashName),
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             },

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.ui.SettingsSubPage
@@ -129,7 +130,7 @@ internal fun SettingsStoragePage(
                         ) {
                             Icon(Icons.Filled.CleaningServices, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(s.storageCleanCacheBtn)
+                            Text(s.storageCleanCacheBtn, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -155,7 +156,7 @@ internal fun SettingsStoragePage(
                         ) {
                             Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(s.storageCleanLogBtn)
+                            Text(s.storageCleanLogBtn, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -179,7 +180,7 @@ internal fun SettingsStoragePage(
                         ) {
                             Icon(Icons.Filled.Warning, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(s.storageClearAllDataBtn)
+                            Text(s.storageClearAllDataBtn, textAlign = TextAlign.Center)
                         }
                     }
                 }

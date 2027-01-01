@@ -1,10 +1,15 @@
 package com.aoooa.adb.ui.theme
 
+import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /**
  * 主题模式：暗色 / 亮色 / 跟随系统
@@ -59,6 +64,14 @@ fun AoooaAdbTheme(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     val baseScheme = if (darkTheme) DarkColors else LightColors
+    // On Android 15+ the status bar is transparent and shows the Compose background.
+    val view = LocalView.current
+    if (Build.VERSION.SDK_INT >= 35 && !view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+        }
+    }
     val finalScheme = if (primaryColor != null) {
         baseScheme.copy(
             primary = primaryColor,
