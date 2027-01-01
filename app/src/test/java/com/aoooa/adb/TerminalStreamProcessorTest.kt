@@ -85,6 +85,7 @@ class TerminalStreamProcessorTest {
 
     @Test fun tabPreservesExistingCells() {
         assertEquals("abcdefghX", TerminalStreamProcessor().process("abcdefgh\r\tX").second)
+        assertEquals("1234567中Z      X", TerminalStreamProcessor().process("1234567中Z\r\t\tX").second)
     }
 
     @Test fun clearAlsoDiscardsCompletedLinesInCurrentChunk() {

@@ -74,7 +74,8 @@ internal class TerminalLineBuffer {
     /** 制表符移动到下一个 8 列制表位，空缺处补空格。 */
     fun tab() {
         if (cursor >= MAX_COLUMNS) return
-        cursor = snap((cursor / 8 + 1) * 8)
+        cursor = (cursor / 8 + 1) * 8
+        if (cursor < cells.size && cells[cursor].isContinuation) cursor++
         padToCursor()
     }
 
