@@ -7,7 +7,10 @@ package com.aoooa.adb.adb.protocol
  * 3. 处理 \r\n 换行、\r 行首重绘与 \b / 0x7F 退格；
  * 4. 处理控制字符与乱码过滤。
  */
-internal class TerminalStreamProcessor(private val onDirectory: (String) -> Unit = {}) {
+internal class TerminalStreamProcessor(
+    private val onClearScreen: () -> Unit = {},
+    private val onDirectory: (String) -> Unit = {}
+) {
     private val maxEscapeLength = 8192
     private var discard: Char? = null
     private var oscEsc = false
@@ -74,13 +77,28 @@ internal class TerminalStreamProcessor(private val onDirectory: (String) -> Unit
                             i++
                             if (i - start > maxEscapeLength) continue
                             val seq = input.substring(start, i)
-                            val parameter = seq.substring(2, seq.length - 1).toIntOrNull()
+                            val rawParameters = seq.substring(2, seq.length - 1)
                             when (cmd) {
                                 'm' -> buffer.sgr(seq)
-                                'K' -> buffer.erase(parameter ?: 0)
-                                'C' -> buffer.move((parameter ?: 1).coerceAtLeast(1))
-                                'D' -> buffer.move(-(parameter ?: 1).coerceAtLeast(1))
-                                'G' -> buffer.column((parameter ?: 1).coerceAtLeast(1) - 1)
+                                'K' -> buffer.erase(csiParameter(rawParameters, 0, 0))
+                                'J' -> {
+                                    val mode = csiParameter(rawParameters, 0, 0)
+                                    if (mode == 2 || mode == 3) {
+                                        buffer.clear()
+                                        onClearScreen()
+                                    } else {
+                                        buffer.erase(mode)
+                                    }
+                                }
+                                'C' -> buffer.move(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))
+                                'D' -> buffer.move(-csiParameter(rawParameters, 0, 1).coerceAtLeast(1))
+                                'G' -> buffer.column(csiParameter(rawParameters, 0, 1).coerceAtLeast(1) - 1)
+                                'H', 'f' -> buffer.column(csiParameter(rawParameters, 1, 1).coerceAtLeast(1) - 1)
+                                'P' -> buffer.deleteChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))
+                                '@' -> buffer.insertBlanks(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))
+                                'X' -> buffer.eraseChars(csiParameter(rawParameters, 0, 1).coerceAtLeast(1))
+                                's' -> buffer.saveCursor()
+                                'u' -> buffer.restoreCursor()
                             }
                         }
                         ']' -> {
@@ -142,12 +160,8 @@ internal class TerminalStreamProcessor(private val onDirectory: (String) -> Unit
                     buffer.clear()
                     i++
                 }
-                // 单独的 \r 回车（行首光标重置）
+                // 单独的 \r 回车（行首光标重置，不依赖后续数据块）
                 c == '\r' -> {
-                    if (i + 1 >= len) {
-                        pendingEscape = "\r"
-                        break
-                    }
                     buffer.carriageReturn()
                     i++
                 }
@@ -156,8 +170,13 @@ internal class TerminalStreamProcessor(private val onDirectory: (String) -> Unit
                     buffer.backspace()
                     i++
                 }
-                // 忽略其他不可打印控制字节（保留制表符 \t）
-                c.code < 32 && c != '\t' -> {
+                // \t 制表符展开到下一个 8 列制表位
+                c == '\t' -> {
+                    buffer.tab()
+                    i++
+                }
+                // 忽略其他不可打印控制字节
+                c.code < 32 -> {
                     i++
                 }
                 else -> {
@@ -172,6 +191,12 @@ internal class TerminalStreamProcessor(private val onDirectory: (String) -> Unit
             }
         }
         return completedLines to buffer.toString()
+    }
+
+    private fun csiParameter(raw: String, index: Int, default: Int): Int {
+        if (raw.isEmpty()) return default
+        val part = raw.split(';').getOrNull(index) ?: return default
+        return part.toIntOrNull() ?: default
     }
 
     @Synchronized

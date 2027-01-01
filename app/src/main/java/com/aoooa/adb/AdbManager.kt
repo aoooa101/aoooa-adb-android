@@ -89,14 +89,27 @@ object AdbManager {
     @Volatile
     private var hasPendingLine = false
 
-    private val terminalStream = com.aoooa.adb.adb.protocol.TerminalStreamProcessor { path ->
-        val generation = connectGeneration.get()
-        mainHandler.post {
-            if (connectGeneration.get() == generation && isInteractiveActive.value) {
-                currentWorkingDir.value = path
+    private val terminalStream = com.aoooa.adb.adb.protocol.TerminalStreamProcessor(
+        onDirectory = { path ->
+            val generation = connectGeneration.get()
+            mainHandler.post {
+                if (connectGeneration.get() == generation && isInteractiveActive.value) {
+                    currentWorkingDir.value = path
+                }
+            }
+        },
+        onClearScreen = {
+            val generation = connectGeneration.get()
+            mainHandler.post {
+                if (connectGeneration.get() == generation) {
+                    synchronized(this) {
+                        terminalLines.clear()
+                        hasPendingLine = false
+                    }
+                }
             }
         }
-    }
+    )
 
     @Volatile
     private var channel: Channel? = null
