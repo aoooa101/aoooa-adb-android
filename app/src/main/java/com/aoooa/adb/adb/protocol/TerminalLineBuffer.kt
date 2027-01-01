@@ -5,6 +5,8 @@ package com.aoooa.adb.adb.protocol
  * 光标移动、覆盖、擦除与插入/删除操作；不模拟多行全屏终端。
  */
 internal class TerminalLineBuffer {
+    // Limit expansion by control sequences without truncating ordinary text.
+    private companion object { const val MAX_COLUMNS = 65536 }
     /**
      * 单个显示列上的内容。
      * [width] 为 0 表示宽字符的后半占位格，渲染时跳过。
@@ -65,14 +67,15 @@ internal class TerminalLineBuffer {
 
     fun backspace() { cursor = snap((cursor - 1).coerceAtLeast(0)) }
 
-    fun move(delta: Int) { cursor = snap((cursor.toLong() + delta).coerceIn(0L, 65536L).toInt()) }
+    fun move(delta: Int) { cursor = snap((cursor.toLong() + delta).coerceIn(0L, MAX_COLUMNS.toLong()).toInt()) }
 
-    fun column(value: Int) { cursor = snap(value.coerceIn(0, 65536)) }
+    fun column(value: Int) { cursor = snap(value.coerceIn(0, MAX_COLUMNS)) }
 
     /** 制表符移动到下一个 8 列制表位，空缺处补空格。 */
     fun tab() {
-        val next = (cursor / 8 + 1) * 8
-        while (cursor < next) appendCodePoint(' '.code)
+        if (cursor >= MAX_COLUMNS) return
+        cursor = snap((cursor / 8 + 1) * 8)
+        padToCursor()
     }
 
     /** 擦除：0 从光标到行尾，1 从行首到光标，2 整行。 */
@@ -98,7 +101,7 @@ internal class TerminalLineBuffer {
     /** 擦除指定列数内容，光标位置不变。 */
     fun eraseChars(count: Int) {
         if (count <= 0) return
-        val end = minOf(cells.lastIndex, cursor + count - 1)
+        val end = cursor + minOf(cells.size - cursor, count) - 1
         var i = cursor
         while (i <= end) {
             if (i in cells.indices) clearCell(i)
@@ -114,7 +117,7 @@ internal class TerminalLineBuffer {
             cursor = (cursor - 1).coerceAtLeast(0)
         }
         if (cursor >= cells.size) return
-        val to = minOf(cells.size, cursor + count)
+        val to = cursor + minOf(cells.size - cursor, count)
         if (to <= cursor) return
         cells.subList(cursor, to).clear()
         if (cursor < cells.size && cells[cursor].isContinuation) blank(cursor)
@@ -128,12 +131,13 @@ internal class TerminalLineBuffer {
             cursor = (cursor - 1).coerceAtLeast(0)
         }
         padToCursor()
-        repeat(count) { cells.add(cursor, Cell(' '.code, "", 1)) }
+        val amount = minOf(count, MAX_COLUMNS - cells.size)
+        if (amount > 0) cells.addAll(cursor, java.util.Collections.nCopies(amount, Cell(' '.code, "", 1)))
     }
 
     fun saveCursor() { savedCursor = cursor }
 
-    fun restoreCursor() { cursor = snap(savedCursor.coerceIn(0, 65536)) }
+    fun restoreCursor() { cursor = snap(savedCursor.coerceIn(0, MAX_COLUMNS)) }
 
     fun clear() {
         cells.clear()
