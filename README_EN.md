@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024%2B)-0284c7)](https://developer.android.com)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/aoooa101/aoooa-adb-android/pulls)
 
-[简体中文](README.md) | **English**
+[简体中文](README.md) | **English** | [Русский](README_RU.md) | [العربية](README_AR.md) | [Español](README_ES.md) | [Français](README_FR.md)
 
 A native Android-based ADB / Fastboot debugging and console tool. Debug devices, interact with terminals, and manage devices directly from your Android device without a computer.
 
