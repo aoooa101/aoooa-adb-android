@@ -100,8 +100,9 @@ class RussianLayoutTest {
             compose.onNodeWithText(color).performScrollTo().assertIsDisplayed().assertWidthIsAtLeast(48.dp)
             assertEquals(color, themeSize, visibleLabel(color).layoutInput.style.fontSize)
         }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(ru.langRu))
-        assertEquals(themeSize, visibleLabel(ru.langRu).layoutInput.style.fontSize)
+        val langValue = if (Prefs.isLanguageFollowSystem) ru.langSystem else ru.langRu
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(langValue))
+        assertEquals(themeSize, visibleLabel(langValue).layoutInput.style.fontSize)
     }
 
     @Test fun proxyPortActionIsCentered() {

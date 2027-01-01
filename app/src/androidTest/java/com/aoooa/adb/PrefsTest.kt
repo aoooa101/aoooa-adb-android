@@ -46,6 +46,18 @@ class PrefsTest {
     // ---- 快捷指令 ----
 
     @Test
+    fun testFollowSystemLanguageClearsSavedChoice() {
+        val wasFollowSystem = Prefs.isLanguageFollowSystem
+        val originalLang = Prefs.lang
+        Prefs.lang = "en"
+        assertFalse(Prefs.isLanguageFollowSystem)
+        val resolved = Prefs.useSystemLanguage()
+        assertTrue(Prefs.isLanguageFollowSystem)
+        assertEquals(Prefs.lang, resolved)
+        if (wasFollowSystem) Prefs.useSystemLanguage() else Prefs.lang = originalLang
+    }
+
+    @Test
     fun testCommandSaveAndLoadRoundTrip() {
         val commands = listOf(
             CommandItem(

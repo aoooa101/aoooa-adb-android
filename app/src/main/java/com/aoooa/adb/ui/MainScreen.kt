@@ -269,7 +269,14 @@ fun AoooaAdbApp(
                     primaryColorLong = primaryColorLong,
                     onThemeChange = { themeMode = it; Prefs.themeMode = it.id },
                     onPrimaryColorChange = { primaryColorLong = it; Prefs.themePrimaryColor = it },
-                    onLangChange = { lang = it; Prefs.lang = it },
+                    onLangChange = { code ->
+                        if (code == "system") {
+                            lang = Prefs.useSystemLanguage()
+                        } else {
+                            lang = code
+                            Prefs.lang = code
+                        }
+                    },
                     onConnectUsb = onConnectUsb,
                     onConnectFastboot = onConnectFastboot,
                     onSelfPairing = onSelfPairing,

@@ -205,6 +205,7 @@ class Strings {
     var langLabel: String = ""
     var langZh: String = ""
     var langEn: String = ""
+    var langSystem: String = ""
     val langRu: String = "Русский"
     val back: String get() = localized("返回", "Back", "Назад")
     val filterApps: String get() = localized("筛选应用", "Filter apps", "Фильтр приложений")
@@ -1102,6 +1103,7 @@ object I18n {
         langLabel = "语言"
         langZh = "中文"
         langEn = "English"
+        langSystem = "跟随系统"
         statusDisconnected = "未连接"
         statusConnected = "已连接"
         logTitle = "终端日志"
@@ -1928,6 +1930,7 @@ object I18n {
         langLabel = "Language"
         langZh = "中文"
         langEn = "English"
+        langSystem = "Follow system"
         statusDisconnected = "Disconnected"
         statusConnected = "Connected"
         logTitle = "Terminal Log"

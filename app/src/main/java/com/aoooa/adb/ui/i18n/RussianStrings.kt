@@ -187,6 +187,7 @@ internal fun russianStrings() = Strings().apply {
     langLabel = "Язык"
     langZh = "中文"
     langEn = "English"
+    langSystem = "Как в системе"
     statusDisconnected = "Нет подключения"
     statusConnected = "Подключено"
 

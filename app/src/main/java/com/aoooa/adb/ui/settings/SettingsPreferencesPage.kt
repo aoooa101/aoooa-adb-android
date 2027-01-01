@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.ui.SettingsSubPage
@@ -108,14 +111,91 @@ internal fun SettingsPreferencesPage(
 
             // 语言设置
             item {
+                var langMenuExpanded by remember { mutableStateOf(false) }
+                var followSystem by remember { mutableStateOf(Prefs.isLanguageFollowSystem) }
+                val currentLabel = when {
+                    followSystem -> s.langSystem
+                    lang == "zh" -> s.langZh
+                    lang == "en" -> s.langEn
+                    else -> s.langRu
+                }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(s.langLabel, style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = lang == "zh", onClick = { onLangChange("zh") }, label = { Text(s.langZh) })
-                            FilterChip(selected = lang == "en", onClick = { onLangChange("en") }, label = { Text(s.langEn) })
-                            FilterChip(selected = lang == "ru", onClick = { onLangChange("ru") }, label = { Text(s.langRu) })
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { langMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = currentLabel,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Start
+                                )
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                            }
+                            DropdownMenu(
+                                expanded = langMenuExpanded,
+                                onDismissRequest = { langMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            s.langSystem,
+                                            fontWeight = if (followSystem) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = { if (followSystem) Icon(Icons.Filled.Check, contentDescription = null) },
+                                    onClick = {
+                                        followSystem = true
+                                        langMenuExpanded = false
+                                        onLangChange("system")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            s.langZh,
+                                            fontWeight = if (!followSystem && lang == "zh") FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = { if (!followSystem && lang == "zh") Icon(Icons.Filled.Check, contentDescription = null) },
+                                    onClick = {
+                                        followSystem = false
+                                        langMenuExpanded = false
+                                        onLangChange("zh")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            s.langEn,
+                                            fontWeight = if (!followSystem && lang == "en") FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = { if (!followSystem && lang == "en") Icon(Icons.Filled.Check, contentDescription = null) },
+                                    onClick = {
+                                        followSystem = false
+                                        langMenuExpanded = false
+                                        onLangChange("en")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            s.langRu,
+                                            fontWeight = if (!followSystem && lang == "ru") FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = { if (!followSystem && lang == "ru") Icon(Icons.Filled.Check, contentDescription = null) },
+                                    onClick = {
+                                        followSystem = false
+                                        langMenuExpanded = false
+                                        onLangChange("ru")
+                                    }
+                                )
+                            }
                         }
                     }
                 }

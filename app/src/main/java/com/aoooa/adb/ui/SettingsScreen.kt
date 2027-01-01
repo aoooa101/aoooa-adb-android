@@ -113,6 +113,7 @@ internal fun SettingsScreen(
                         put("themeMode", Prefs.themeMode)
                         put("themePrimaryColor", Prefs.themePrimaryColor)
                         put("lang", Prefs.lang)
+                        put("langFollowSystem", Prefs.isLanguageFollowSystem)
                         put("lanScanAction", Prefs.lanScanAction)
                     })
                     val customCats = JSONArray()
@@ -550,7 +551,9 @@ internal fun SettingsScreen(
                                     val col = prefObj.getLong("themePrimaryColor")
                                     onPrimaryColorChange(col)
                                 }
-                                if (prefObj.has("lang")) {
+                                if (prefObj.optBoolean("langFollowSystem", false)) {
+                                    onLangChange("system")
+                                } else if (prefObj.has("lang")) {
                                     val l = prefObj.getString("lang")
                                     onLangChange(l)
                                 }

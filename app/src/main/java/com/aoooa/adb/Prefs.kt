@@ -104,6 +104,17 @@ object Prefs {
             sp.edit().putString("lang", resolved).apply()
         }
 
+    /** 是否跟随系统语言（用户未手动保存过语言选择）。 */
+    val isLanguageFollowSystem: Boolean
+        get() = !sp.contains("lang")
+
+    /** 清除手动语言选择并恢复跟随系统，返回解析后的语言代码。 */
+    fun useSystemLanguage(): String {
+        sp.edit().remove("lang").apply()
+        cachedLang = null
+        return lang
+    }
+
     /** Follow the in-app language even if the device uses a different locale. */
     internal val localizedResources: Resources
         get() = resourcesByLanguage.computeIfAbsent(lang) { code ->
