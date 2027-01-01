@@ -16,6 +16,7 @@
         - READ_EXTERNAL_STORAGE: Android 12 及以下读取本地待推送文件与待安装 APK
         - QUERY_ALL_PACKAGES: 允许读取本机已安装应用列表，供用户直接点选并安装到被控端
         - REQUEST_INSTALL_PACKAGES: 应用内检查更新后调用系统安装器安装新版本 APK
+        - REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: 通用设置中由用户点击后申请忽略电池优化，降低后台连接被系统休眠中断
         - moe.shizuku.manager.permission.API_V23: Shizuku 特权 API 授权与免外部设备日志抓取
     -->
     <uses-feature
@@ -47,6 +48,9 @@
 
     <!-- 应用自更新安装包安装权限 (Android 8.0+) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- 忽略电池优化：仅由通用设置页用户点击后发起系统授权 (Android 6.0+) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />

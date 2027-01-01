@@ -156,7 +156,8 @@ class ManifestSecurityTest {
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.POST_NOTIFICATIONS",
-            "android.permission.REQUEST_INSTALL_PACKAGES"
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
         )) {
             assertTrue("缺少必需权限声明: $required", permissions.contains(required))
         }
