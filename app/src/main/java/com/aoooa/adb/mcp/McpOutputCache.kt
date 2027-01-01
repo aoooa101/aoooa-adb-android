@@ -3,6 +3,13 @@ package com.aoooa.adb.mcp
 import kotlinx.coroutines.*
 import java.util.UUID
 
+internal data class McpOutputPage(
+    val content: String,
+    val number: Int,
+    val totalPages: Int,
+    val totalLines: Int
+)
+
 /**
  * 分页缓存数据块。
  * lines: 完整输出的行集合
@@ -61,12 +68,12 @@ internal class McpOutputCache {
      * 判定输出是否需要分页暂存。
      * 若超出单页上限，将旧缓存剔除并存入新会话，启动 60 秒倒计时自毁。
      */
-    fun registerOutput(command: String, output: String, pageSize: Int = DEFAULT_PAGE_SIZE): Pair<String, Boolean> {
+    fun registerOutput(command: String, output: String, pageSize: Int = DEFAULT_PAGE_SIZE): McpOutputPage {
         val lines = output.split('\n')
         if (lines.size <= pageSize) {
             // 短输出不触发缓存机制，直接返回原内容
             clearSession()
-            return Pair(output, false)
+            return McpOutputPage(output, 1, 1, lines.size)
         }
 
         val sessionId = UUID.randomUUID().toString()
@@ -78,7 +85,7 @@ internal class McpOutputCache {
         )
 
         synchronized(lock) {
-            if (closed) return Pair("", false)
+            if (closed) return McpOutputPage("", 1, 1, 0)
             expireJob?.cancel()
             activeSession = session
 
@@ -93,29 +100,22 @@ internal class McpOutputCache {
             }
         }
 
-        val firstPageContent = session.getPage(1).joinToString("\n")
-        val hint = "\n\n[输出已截断: 当前显示第 1/${session.totalPages} 页 (共 ${lines.size} 行)。可使用翻页参数 page=2 查看剩余内容]"
-        return Pair(firstPageContent + hint, true)
+        return session.outputPage(1)
     }
+
+    private fun PagingSession.outputPage(page: Int) = McpOutputPage(
+        getPage(page).joinToString("\n"), page.coerceIn(1, totalPages), totalPages, lines.size
+    )
 
     /**
      * 读取指定页码内容。
      * 若访问最后一页，则立即主动清理销毁缓存。
      */
-    fun readPage(page: Int): String? {
+    fun readPage(page: Int): McpOutputPage? {
         synchronized(lock) {
             val session = activeSession ?: return null
-            val content = session.getPage(page).joinToString("\n")
-            val isLast = session.isLastPage(page)
-
-            val result = if (isLast) {
-                // 最后一页读取完毕，即刻销毁缓存释放内存
-                clearSession()
-                "$content\n\n[已读至最后一页，翻页缓存已释放]"
-            } else {
-                "$content\n\n[当前显示第 $page/${session.totalPages} 页 (共 ${session.lines.size} 行)。可传入 page=${page + 1} 继续查看]"
-            }
-            return result
+            if (session.isLastPage(page)) clearSession()
+            return session.outputPage(page)
         }
     }
 

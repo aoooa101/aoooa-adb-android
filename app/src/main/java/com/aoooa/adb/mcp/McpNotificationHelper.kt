@@ -8,7 +8,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.aoooa.adb.MainActivity
-import com.aoooa.adb.Prefs
 import com.aoooa.adb.R
 import com.aoooa.adb.ui.i18n.I18n
 
@@ -32,7 +31,7 @@ object McpNotificationHelper {
 
         createChannelIfNeeded(appContext, nm)
 
-        val s = if (Prefs.lang == "zh") I18n.zh else I18n.en
+        val s = I18n.current
 
         val openIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -72,7 +71,7 @@ object McpNotificationHelper {
 
     private fun createChannelIfNeeded(context: Context, nm: NotificationManager) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val s = if (Prefs.lang == "zh") I18n.zh else I18n.en
+            val s = I18n.current
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 s.mcpNotifChannelName,

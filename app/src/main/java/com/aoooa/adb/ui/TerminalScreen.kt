@@ -203,13 +203,13 @@ fun TerminalScreen(
     LaunchedEffect(terminalMode, connected) {
         if (terminalMode == TerminalMode.SHELL) {
             if (connected) {
-                shellLines.removeAll { it.text.startsWith("[未连接]") || it.text.startsWith("[Disconnected]") }
+                shellLines.removeAll { it.kind == TerminalLine.Kind.DISCONNECTED }
                 if (shellLines.isEmpty()) {
                     shellLines.add(TerminalLine(text = s.terminalHint))
                 }
             } else {
                 if (shellLines.isEmpty()) {
-                    shellLines.add(TerminalLine(text = "[${s.statusDisconnected}] ${s.terminalNotConnected}"))
+                    shellLines.add(TerminalLine.disconnected("[${s.statusDisconnected}] ${s.terminalNotConnected}"))
                 }
             }
         }
@@ -234,7 +234,7 @@ fun TerminalScreen(
         }
 
         if (!connected) {
-            shellLines.add(TerminalLine(text = "[${s.statusDisconnected}] ${s.terminalNotConnected}"))
+            shellLines.add(TerminalLine.disconnected("[${s.statusDisconnected}] ${s.terminalNotConnected}"))
             return
         }
 
@@ -314,7 +314,7 @@ fun TerminalScreen(
                     historyIndex = -1
                     isCtrlActive = false
                     if (connected) {
-                        shellLines.add(TerminalLine(text = s.logCtrlDDisconnected))
+                        shellLines.add(TerminalLine.disconnected(s.logCtrlDDisconnected))
                         AdbManager.disconnect()
                     }
                     return
@@ -500,7 +500,7 @@ private fun TerminalShellInputBar(
             item {
                 AssistChip(
                     onClick = { onExtraKeyClick("CLEAR") },
-                    label = { Text("CLEAR", fontSize = 12.sp) }
+                    label = { Text(s.terminalClear, fontSize = 12.sp) }
                 )
             }
 

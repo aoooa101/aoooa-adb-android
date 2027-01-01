@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_shell_tool_desc">Execute non-interactive ADB shell commands on the connected Android device. Call list_security_rules prior to execution to inspect command restrictions.</string>
+    <string name="mcp_shell_param_command">The shell command statement to execute (e.g. \'dumpsys battery\' or \'logcat -d -t 100\')</string>
+    <string name="mcp_shell_param_page">Target page index to fetch when previous output was truncated into pages (default 1)</string>
+    <string name="mcp_rules_tool_desc">Retrieve active security interception rules as JSON containing match mode (VERB/EXACT), target pattern, and reason, helping AI proactively avoid prohibited operations.</string>
+    <string name="mcp_rule_mode_verb">Verb match (intercepts if primary command verb matches after chained expansion)</string>
+    <string name="mcp_rule_mode_exact">Exact match (intercepts if trimmed command string matches exactly)</string>
+    <string name="mcp_rules_msg_empty">No security rules configured; all legitimate shell commands are permitted.</string>
+    <string name="mcp_rules_msg_active">Active security rules successfully retrieved.</string>
+    <string name="mcp_shell_no_device">[Error] ADB device not connected or unauthorized. Please connect on the app home screen.</string>
+    <string name="mcp_shell_empty_cmd">[Error] Command cannot be empty.</string>
+    <string name="mcp_shell_cache_expired">[Notice] Page cache has expired or been released. Please re-run the command.</string>
+    <string name="mcp_shell_blocked">[Security Blocked] Command blocked by security rule engine.\nReason: %1$s</string>
+    <string name="mcp_shell_unknown_tool">Unknown tool: %1$s</string>
+    <string name="mcp_exact_rule_reason">The entire command matches a blocked command.</string>
+    <string name="mcp_verb_rule_reason">Blocked command name: %1$s</string>
+    <string name="mcp_page_first">Output truncated: page 1/%1$d (total lines: %2$d). Use page=2 to continue.</string>
+    <string name="mcp_page_next">Page %1$d/%2$d (total lines: %3$d). Use page=%4$d to continue.</string>
+    <string name="mcp_page_last">Last page reached. Page cache cleared.</string>
+</resources>

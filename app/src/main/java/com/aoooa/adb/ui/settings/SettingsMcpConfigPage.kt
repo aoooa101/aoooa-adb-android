@@ -62,7 +62,7 @@ internal fun SettingsMcpConfigPage(
                 },
                 navigationIcon = {
                     IconButton(onClick = { onNavigate(SettingsSubPage.MCP) }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
                     }
                 }
             )
@@ -104,7 +104,7 @@ internal fun SettingsMcpConfigPage(
                             onValueChange = { input ->
                                 portText = input.filter { it.isDigit() }
                             },
-                            label = { Text("Port") },
+                            label = { Text(s.port) },
                             isError = !isPortValid,
                             supportingText = {
                                 if (!isPortValid) {

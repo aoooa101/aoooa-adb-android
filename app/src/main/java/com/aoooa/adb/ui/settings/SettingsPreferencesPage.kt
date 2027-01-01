@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.ui.SettingsSubPage
 import com.aoooa.adb.ui.i18n.Strings
+import com.aoooa.adb.ui.i18n.localized
 import com.aoooa.adb.ui.theme.ThemeMode
 
 /**
@@ -39,7 +40,7 @@ internal fun SettingsPreferencesPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsPrefTitle,
@@ -64,7 +65,7 @@ internal fun SettingsPreferencesPage(
                                 FilterChip(
                                     selected = themeMode == mode,
                                     onClick = { onThemeChange(mode) },
-                                    label = { Text(if (lang == "zh") mode.labelZh else mode.labelEn) },
+                                    label = { Text(s.localized(mode.labelZh, mode.labelEn, mode.labelRu)) },
                                 )
                             }
                         }
@@ -128,6 +129,7 @@ internal fun SettingsPreferencesPage(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = lang == "zh", onClick = { onLangChange("zh") }, label = { Text(s.langZh) })
                             FilterChip(selected = lang == "en", onClick = { onLangChange("en") }, label = { Text(s.langEn) })
+                            FilterChip(selected = lang == "ru", onClick = { onLangChange("ru") }, label = { Text(s.langRu) })
                         }
                     }
                 }

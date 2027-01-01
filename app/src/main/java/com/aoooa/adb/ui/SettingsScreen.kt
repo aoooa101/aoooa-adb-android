@@ -123,6 +123,7 @@ internal fun SettingsScreen(
                             put("id", cmd.id)
                             put("nameZh", cmd.nameZh)
                             put("nameEn", cmd.nameEn)
+                            put("nameRu", cmd.nameRu)
                             put("command", cmd.command)
                             put("category", cmd.category)
                             put("isBuiltin", cmd.isBuiltin)
@@ -573,6 +574,7 @@ internal fun SettingsScreen(
                                             id = cObj.optString("id", java.util.UUID.randomUUID().toString()),
                                             nameZh = cObj.optString("nameZh", ""),
                                             nameEn = cObj.optString("nameEn", ""),
+                                            nameRu = cObj.optString("nameRu", ""),
                                             command = cObj.optString("command", ""),
                                             category = cObj.optString("category", "custom"),
                                             isBuiltin = cObj.optBoolean("isBuiltin", false)
@@ -660,7 +662,7 @@ internal fun SettingsAboutPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsAbout,
@@ -698,7 +700,7 @@ internal fun SettingsAboutPage(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.ic_launcher),
-                            contentDescription = "App Icon",
+                            contentDescription = s.appName,
                             modifier = Modifier
                                 .size(92.dp)
                                 .clip(RoundedCornerShape(22.dp))
@@ -829,7 +831,7 @@ internal fun SettingsAboutPage(
                 OutlinedButton(
                     onClick = {
                         try {
-                            val helpFile = if (Prefs.lang == "zh") "help.md" else "help_en.md"
+                            val helpFile = I18n.helpFile(Prefs.lang)
                             val intent = android.content.Intent(
                                 android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse("https://github.com/aoooa101/aoooa-adb-android/blob/main/docs/$helpFile")

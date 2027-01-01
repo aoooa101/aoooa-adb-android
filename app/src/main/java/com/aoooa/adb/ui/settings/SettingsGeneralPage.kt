@@ -108,7 +108,7 @@ internal fun SettingsGeneralPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsGeneralTitle,

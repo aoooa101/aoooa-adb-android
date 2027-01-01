@@ -102,6 +102,10 @@ class TerminalActionsTest {
         compose.onNodeWithContentDescription(strings.terminalMoreOptions).performClick()
     }
 
+    private fun clearMenuItem() = compose.onNode(
+        hasText(strings.terminalClear) and hasAnyAncestor(isPopup())
+    )
+
     private fun assertOwnClipboard(expected: String) {
         compose.runOnIdle {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -114,7 +118,21 @@ class TerminalActionsTest {
         compose.onNodeWithText(strings.terminalCopy).assertDoesNotExist()
         openActions()
         compose.onNodeWithText(strings.terminalCopy).assertIsDisplayed()
-        compose.onNodeWithText(strings.terminalClear).assertIsDisplayed()
+        clearMenuItem().assertIsDisplayed()
+    }
+
+    @Test fun reconnectRemovesOnlyStatusLinesEvenAfterLanguageChange() {
+        compose.runOnIdle { AdbManager.terminalLines.clear() }
+        show(TerminalMode.SHELL)
+        val output = TerminalLine(text = strings.termNotConnected)
+        compose.runOnIdle {
+            val lines = AdbManager.terminalLines
+            assertEquals("[${strings.statusDisconnected}] ${strings.terminalNotConnected}", lines.single().text)
+            lines.add(TerminalLine.disconnected(I18n.ru.logCtrlDDisconnected))
+            lines.add(output)
+            save(AdbManager.connected, true)
+        }
+        compose.runOnIdle { assertEquals(listOf(output), AdbManager.terminalLines.toList()) }
     }
 
     @Test fun shellCopyUsesTerminalOutputAndClosesMenu() {
@@ -128,7 +146,7 @@ class TerminalActionsTest {
     @Test fun shellClearRemovesTerminalOutput() {
         show(TerminalMode.SHELL)
         openActions()
-        compose.onNodeWithText(strings.terminalClear).performClick()
+        clearMenuItem().performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(0, AdbManager.terminalLines.size) }
         compose.onNodeWithText("terminal-menu-fixture").assertDoesNotExist()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_shell_tool_desc">在已连接的 Android 设备上执行非交互式 Shell 命令，支持系统管理、状态查询与日志过滤。执行前可调用 list_security_rules 查询拦截规则。</string>
+    <string name="mcp_shell_param_command">需要执行的 Shell 命令语句 (如 \'dumpsys battery\' 或 \'logcat -d -t 100\')</string>
+    <string name="mcp_shell_param_page">当上一次输出触发截断分页时，传入目标页码读取后续内容 (默认 1)</string>
+    <string name="mcp_rules_tool_desc">获取当前服务端配置的安全拦截规则列表，返回包含模式（动词/精准）、拦截目标及附加原因的 JSON 数据，用于提前规避被禁用的高危命令。</string>
+    <string name="mcp_rule_mode_verb">动词拦截 (串联命令拆解后，执行动词匹配即拦截)</string>
+    <string name="mcp_rule_mode_exact">精准拦截 (整条命令去除首尾空格后完全匹配即拦截)</string>
+    <string name="mcp_rules_msg_empty">当前未配置任何拦截规则，所有合法 Shell 命令均可执行。</string>
+    <string name="mcp_rules_msg_active">成功获取当前生效的安全拦截规则列表。</string>
+    <string name="mcp_shell_no_device">[错误] ADB 设备未连接或未授权，请先在 App 首页建立连接。</string>
+    <string name="mcp_shell_empty_cmd">[错误] 命令不能为空。</string>
+    <string name="mcp_shell_cache_expired">[提示] 翻页缓存已过期或已释放，请重新执行该命令。</string>
+    <string name="mcp_shell_blocked">[安全拦截] 命令已被安全规则引擎拦截。\n附加说明: %1$s</string>
+    <string name="mcp_shell_unknown_tool">未知工具: %1$s</string>
+    <string name="mcp_exact_rule_reason">触发精准拦截规则</string>
+    <string name="mcp_verb_rule_reason">触发命令拦截规则: %1$s</string>
+    <string name="mcp_page_first">输出已截断: 当前显示第 1/%1$d 页 (共 %2$d 行)。可使用翻页参数 page=2 查看剩余内容</string>
+    <string name="mcp_page_next">当前显示第 %1$d/%2$d 页 (共 %3$d 行)。可传入 page=%4$d 继续查看</string>
+    <string name="mcp_page_last">已读至最后一页，翻页缓存已释放</string>
+</resources>

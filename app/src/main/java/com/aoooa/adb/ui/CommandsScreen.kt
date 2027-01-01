@@ -78,7 +78,7 @@ fun CommandsScreen(
     }
 
     fun runAndShowResult(item: CommandItem) {
-        resultDialogTitle = if (lang == "zh") item.nameZh else item.nameEn
+        resultDialogTitle = item.displayName(lang)
         resultDialogCommand = item.command
         resultDialogOutput = null
         isRunningCommand = true
@@ -105,6 +105,7 @@ fun CommandsScreen(
             val matchQuery = if (!isSearchActive || searchQuery.isBlank()) true else {
                 item.nameZh.contains(searchQuery, ignoreCase = true) ||
                     item.nameEn.contains(searchQuery, ignoreCase = true) ||
+                    item.nameRu.contains(searchQuery, ignoreCase = true) ||
                     item.command.contains(searchQuery, ignoreCase = true)
             }
             matchCategory && matchQuery
@@ -397,7 +398,7 @@ fun CommandsScreen(
 
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            text = if (lang == "zh") item.nameZh else item.nameEn,
+                                            text = item.displayName(lang),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -426,7 +427,7 @@ fun CommandsScreen(
 
     // 弹窗 1：新增快捷指令
     if (showAddDialog) {
-        var newNameZh by remember { mutableStateOf("") }
+        var newName by remember { mutableStateOf("") }
         var newNameEn by remember { mutableStateOf("") }
         var newCmd by remember { mutableStateOf("") }
         var newCat by remember { mutableStateOf("custom") }
@@ -437,9 +438,9 @@ fun CommandsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = newNameZh,
-                        onValueChange = { newNameZh = it },
-                        label = { Text("${s.cmdNameLabel} (中文)") },
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("${s.cmdNameLabel} (${if (lang == "ru") s.langRu else s.langZh})") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -470,14 +471,15 @@ fun CommandsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val nameZh = newNameZh.trim()
-                        val nameEn = newNameEn.trim().ifBlank { nameZh }
+                        val name = newName.trim()
+                        val nameEn = newNameEn.trim().ifBlank { name }
                         val cmd = newCmd.trim()
-                        if (nameZh.isNotBlank() && cmd.isNotBlank()) {
+                        if (name.isNotBlank() && cmd.isNotBlank()) {
                             val newItem = CommandItem(
                                 id = java.util.UUID.randomUUID().toString(),
-                                nameZh = nameZh,
+                                nameZh = if (lang == "ru") nameEn else name,
                                 nameEn = nameEn,
+                                nameRu = if (lang == "ru") name else "",
                                 command = cmd,
                                 category = newCat,
                                 isBuiltin = false
@@ -537,7 +539,7 @@ fun CommandsScreen(
 
     // 弹窗 3：编辑快捷指令
     editingItem?.let { item ->
-        var editName by remember { mutableStateOf(if (lang == "zh") item.nameZh else item.nameEn) }
+        var editName by remember { mutableStateOf(item.displayName(lang)) }
         var editCmd by remember { mutableStateOf(item.command) }
         var editCat by remember { mutableStateOf(item.category) }
 
@@ -579,12 +581,7 @@ fun CommandsScreen(
                         if (name.isNotBlank() && cmd.isNotBlank()) {
                             val updated = commandList.map {
                                 if (it.id == item.id) {
-                                    it.copy(
-                                        nameZh = if (lang == "zh") name else it.nameZh,
-                                        nameEn = if (lang == "en") name else it.nameEn,
-                                        command = cmd,
-                                        category = editCat
-                                    )
+                                    it.edited(lang, name, cmd, editCat)
                                 } else it
                             }
                             Prefs.saveCommands(updated)

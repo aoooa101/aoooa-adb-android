@@ -15,6 +15,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.Prefs
 import com.aoooa.adb.ui.i18n.I18n
+import com.aoooa.adb.ui.i18n.localized
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -409,10 +410,9 @@ object UpdateChecker {
             val targetFile = File(updateDir, fileName)
             if (targetFile.exists()) runCatching { targetFile.delete() }
 
-            val isZh = Prefs.lang == "zh"
             val request = DownloadManager.Request(uri).apply {
                 setTitle("aoooa-adb ${info.tagName}")
-                setDescription(if (isZh) "正在下载新版本安装包" else "Downloading update package")
+                setDescription(I18n.current.localized("正在下载新版本安装包", "Downloading update package", "Загрузка обновления"))
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationUri(Uri.fromFile(targetFile))
                 setMimeType("application/vnd.android.package-archive")

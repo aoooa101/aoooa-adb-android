@@ -62,7 +62,7 @@ internal fun SettingsMcpRulesPage(
                             onNavigate(SettingsSubPage.MCP)
                         }
                     }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
                     }
                 },
                 actions = {

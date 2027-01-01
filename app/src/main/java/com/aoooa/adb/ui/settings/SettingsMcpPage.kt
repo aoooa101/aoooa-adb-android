@@ -72,7 +72,7 @@ internal fun SettingsMcpPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { onNavigate(SettingsSubPage.ROOT) }) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.Filled.ArrowBack, contentDescription = s.back)
             }
             Text(
                 text = s.settingsMcpTitle,
@@ -438,7 +438,7 @@ internal fun SettingsMcpPage(
                                 ) {
                                     Icon(
                                         Icons.Filled.ContentCopy,
-                                        contentDescription = "Copy JSON",
+                                        contentDescription = s.copyJson,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )

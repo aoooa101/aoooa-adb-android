@@ -401,7 +401,7 @@ fun AppManagerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.FilterList,
-                            contentDescription = "Filter",
+                            contentDescription = s.filterApps,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -518,7 +518,7 @@ fun AppManagerScreen(
                     },
                     modifier = Modifier.size(24.dp)
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Refresh, contentDescription = s.refresh, modifier = Modifier.size(16.dp))
                 }
             }
 
@@ -587,7 +587,7 @@ fun AppManagerScreen(
                 .padding(20.dp)
                 .then(if (isProgressModalVisible) Modifier.blur(16.dp) else Modifier)
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Install App")
+            Icon(Icons.Filled.Add, contentDescription = s.fileActionInstall)
         }
 
         // 5. 居中全屏毛玻璃百分比进度弹窗 (模糊遮罩)
@@ -668,7 +668,7 @@ fun AppManagerScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SwapHoriz,
-                                    contentDescription = "Switch Mode",
+                                    contentDescription = s.appSwitchMode,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }

@@ -85,7 +85,7 @@ class McpSseSessionsTest {
         b.pages.registerOutput("cmd", "1\nB", 1)
         sessions.remove(a)
         assertNull(a.pages.readPage(2))
-        assertTrue(b.pages.readPage(2)!!.startsWith("B"))
+        assertEquals("B", b.pages.readPage(2)!!.content)
     }
 
     @Test fun failedWriterReleasesSlot() {

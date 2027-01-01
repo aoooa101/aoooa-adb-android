@@ -61,20 +61,21 @@ data class AdbPrivilegedApp(
     val typeDescZh: String,
     val typeDescEn: String,
     val commands: List<String>,
-    val isDynamicDetected: Boolean = false
+    val isDynamicDetected: Boolean = false,
+    val typeDescRu: String = typeDescEn
 )
 
 val ADB_PRIVILEGED_PERMISSIONS = mapOf(
-    "android.permission.WRITE_SECURE_SETTINGS" to ("修改安全设置" to "Write Secure Settings"),
-    "android.permission.DUMP" to ("转储系统状态" to "Dump System"),
-    "android.permission.PACKAGE_USAGE_STATS" to ("使用情况统计" to "Package Usage Stats"),
-    "android.permission.READ_LOGS" to ("读取系统日志" to "Read Logs"),
-    "android.permission.BATTERY_STATS" to ("电池统计数据" to "Battery Stats"),
-    "android.permission.CHANGE_CONFIGURATION" to ("修改系统配置" to "Change Configuration"),
-    "android.permission.SYSTEM_ALERT_WINDOW" to ("悬浮窗权限" to "System Alert Window"),
-    "android.permission.SET_ANIMATION_SCALE" to ("修改动画缩放" to "Set Animation Scale"),
-    "android.permission.SCHEDULE_EXACT_ALARM" to ("精确闹钟" to "Exact Alarm"),
-    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to ("忽略电池优化" to "Ignore Battery Optimizations")
+    "android.permission.WRITE_SECURE_SETTINGS" to Triple("修改安全设置", "Write Secure Settings", "Изменение защищённых настроек"),
+    "android.permission.DUMP" to Triple("转储系统状态", "Dump System", "Чтение состояния системы"),
+    "android.permission.PACKAGE_USAGE_STATS" to Triple("使用情况统计", "Package Usage Stats", "Статистика использования"),
+    "android.permission.READ_LOGS" to Triple("读取系统日志", "Read Logs", "Чтение журналов"),
+    "android.permission.BATTERY_STATS" to Triple("电池统计数据", "Battery Stats", "Статистика батареи"),
+    "android.permission.CHANGE_CONFIGURATION" to Triple("修改系统配置", "Change Configuration", "Изменение конфигурации"),
+    "android.permission.SYSTEM_ALERT_WINDOW" to Triple("悬浮窗权限", "System Alert Window", "Поверх других окон"),
+    "android.permission.SET_ANIMATION_SCALE" to Triple("修改动画缩放", "Set Animation Scale", "Масштаб анимации"),
+    "android.permission.SCHEDULE_EXACT_ALARM" to Triple("精确闹钟", "Exact Alarm", "Точные будильники"),
+    "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" to Triple("忽略电池优化", "Ignore Battery Optimizations", "Без оптимизации батареи")
 )
 
 /** 部分特权权限仅 pm grant 不够，需要同步 appops */
@@ -94,6 +95,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Shizuku",
         typeDescZh = "启动服务 (官方 rish 引导脚本)",
         typeDescEn = "Start Service (Official starter)",
+        typeDescRu = "Запустить службу (официальный скрипт)",
         commands = listOf(
             "sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh || sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh || sh /data/user/0/moe.shizuku.privileged.api/start.sh"
         )
@@ -105,6 +107,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Dhizuku",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.rosan.dhizuku/.server.DhizukuDAReceiver")
     ),
     AdbPrivilegedApp(
@@ -114,6 +117,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Hail",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.aistra.hail/.receiver.DeviceAdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -123,6 +127,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "StopApp",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner web1n.stopapp/.receiver.AdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -132,6 +137,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "IceBox",
         typeDescZh = "激活 Device Owner / ADB 服务",
         typeDescEn = "Activate Device Owner / ADB Service",
+        typeDescRu = "Назначить владельцем устройства / запустить службу ADB",
         commands = listOf(
             "dpm set-device-owner com.catchingnow.icebox/.receiver.DPMReceiver",
             "sh /sdcard/Android/data/com.catchingnow.icebox/files/start.sh || sh /storage/emulated/0/Android/data/com.catchingnow.icebox/files/start.sh"
@@ -144,6 +150,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Brevent",
         typeDescZh = "启动服务 (brevent.sh)",
         typeDescEn = "Start Service (brevent.sh)",
+        typeDescRu = "Запустить службу (brevent.sh)",
         commands = listOf("sh /data/data/me.piebridge.brevent/brevent.sh || sh /sdcard/Android/data/me.piebridge.brevent/brevent.sh")
     ),
     AdbPrivilegedApp(
@@ -153,6 +160,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Thanox",
         typeDescZh = "启动服务 (start.sh)",
         typeDescEn = "Start Service (start.sh)",
+        typeDescRu = "Запустить службу (start.sh)",
         commands = listOf("sh /data/system/thanos/start.sh || sh /sdcard/Android/data/github.tornaco.android.thanos/starter.sh")
     ),
     AdbPrivilegedApp(
@@ -162,6 +170,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Scene Toolbox",
         typeDescZh = "授予系统特权并启动守护服务",
         typeDescEn = "Grant Privileges & Start Daemon",
+        typeDescRu = "Выдать права и запустить фоновую службу",
         commands = listOf(
             "pm grant com.omarea.vtools android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.omarea.vtools android.permission.DUMP",
@@ -176,6 +185,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "PermissionDog",
         typeDescZh = "授予系统特权 (Secure Settings & Dump)",
         typeDescEn = "Grant Privileges (Secure Settings & Dump)",
+        typeDescRu = "Выдать права на изменение защищённых настроек и чтение состояния системы",
         commands = listOf(
             "pm grant com.catchingnow.permissiondog android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.catchingnow.permissiondog android.permission.DUMP"
@@ -188,6 +198,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "TwTools",
         typeDescZh = "授予系统特权 (Secure Settings & Usage Stats)",
         typeDescEn = "Grant Privileges (Secure Settings & Usage Stats)",
+        typeDescRu = "Выдать права на изменение защищённых настроек и чтение статистики использования",
         commands = listOf(
             "pm grant com.twtools.app android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.twtools.app android.permission.DUMP",
@@ -201,6 +212,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Island",
         typeDescZh = "激活 Device Owner 权限",
         typeDescEn = "Activate Device Owner Privilege",
+        typeDescRu = "Назначить владельцем устройства",
         commands = listOf("dpm set-device-owner com.oasisfeng.island/.IslandDeviceAdminReceiver")
     ),
     AdbPrivilegedApp(
@@ -210,6 +222,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "Greenify",
         typeDescZh = "授予系统特权 (休眠与唤醒追踪)",
         typeDescEn = "Grant Privileges (Hibernation & Wake-up Tracker)",
+        typeDescRu = "Выдать права для отслеживания сна и пробуждений",
         commands = listOf(
             "pm grant com.oasisfeng.greenify android.permission.WRITE_SECURE_SETTINGS",
             "pm grant com.oasisfeng.greenify android.permission.DUMP",
@@ -224,6 +237,7 @@ val KNOWN_ADB_APPS = listOf(
         nameEn = "App Ops",
         typeDescZh = "启动服务 (官方 start.sh)",
         typeDescEn = "Start Service (Official start.sh)",
+        typeDescRu = "Запустить службу (официальный start.sh)",
         commands = listOf(
             "sh /storage/emulated/0/Android/data/rikka.appops/files/start.sh || sh /sdcard/Android/data/rikka.appops/files/start.sh"
         )

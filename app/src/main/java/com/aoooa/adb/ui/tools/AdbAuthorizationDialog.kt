@@ -290,7 +290,11 @@ internal fun AdbAuthorizationDialog(s: Strings, lang: String, connected: Boolean
                                         }
                                         Spacer(Modifier.height(1.dp))
                                         Text(
-                                            text = if (lang == "zh") app.typeDescZh else app.typeDescEn,
+                                            text = when (lang) {
+                                                "zh" -> app.typeDescZh
+                                                "ru" -> app.typeDescRu
+                                                else -> app.typeDescEn
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 11.sp

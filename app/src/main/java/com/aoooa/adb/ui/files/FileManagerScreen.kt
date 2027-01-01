@@ -278,7 +278,7 @@ fun FileManagerScreen(
             } else runOperation(s.fileActionDownload, true) {
                 withContext(Dispatchers.IO) {
                     try {
-                        val output = context.contentResolver.openOutputStream(uri, "w") ?: error("Cannot open destination")
+                        val output = context.contentResolver.openOutputStream(uri, "w") ?: error(s.cannotOpenDestination)
                         output.use { requireNotNull(files).client.download(entry.path, it, entry.size, onProgress) }
                     } catch (e: Exception) {
                         runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
@@ -302,8 +302,8 @@ fun FileManagerScreen(
                         if (z >= 0 && !cursor.isNull(z)) size = cursor.getLong(z)
                     }
                 }
-                val chosenName = fileName ?: error("无法读取文件名 / Missing file name")
-                val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open source")
+                val chosenName = fileName ?: error(s.missingFileName)
+                val input = context.contentResolver.openInputStream(uri) ?: error(s.cannotOpenSource)
                 input.use { requireNotNull(files).upload(uploadDirectory, chosenName, it, size, onProgress) }
             }
             reload(path)

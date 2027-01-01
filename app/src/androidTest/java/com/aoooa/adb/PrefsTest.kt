@@ -52,6 +52,7 @@ class PrefsTest {
                 id = "test_a",
                 nameZh = "测试甲",
                 nameEn = "Test A",
+                nameRu = "Моя команда",
                 command = "dumpsys battery",
                 category = "system",
                 isBuiltin = false
@@ -71,10 +72,74 @@ class PrefsTest {
         assertEquals(2, loaded.size)
         assertEquals("test_a", loaded[0].id)
         assertEquals("测试甲", loaded[0].nameZh)
+        assertEquals("Моя команда", loaded[0].displayName("ru"))
         assertEquals("dumpsys battery", loaded[0].command)
         assertFalse(loaded[0].isBuiltin)
         assertEquals("log", loaded[1].category)
         assertTrue(loaded[1].isBuiltin)
+    }
+
+    @Test
+    fun customCommandEditsPreserveIndependentNamesAfterReload() {
+        val original = CommandItem("custom", "列出软件包", "List packages", "pm list package",
+            category = "custom", isBuiltin = false, nameRu = "Список пакетов")
+        for (lang in listOf("ru", "en", "zh")) {
+            val updated = original.edited(lang, original.displayName(lang), "pm list packages", "system")
+            Prefs.saveCommands(listOf(updated))
+            assertEquals(original.copy(command = "pm list packages", category = "system"), Prefs.loadCommands().single())
+        }
+        Prefs.saveCommands(listOf(original.edited("ru", "Пакеты", "pm list packages", "custom")))
+        assertEquals(original.copy(nameRu = "Пакеты", command = "pm list packages"), Prefs.loadCommands().single())
+    }
+
+    @Test
+    fun renamedPresetKeepsItsTitleWhenOnlyTheCommandChangesLater() {
+        val battery = Prefs.getDefaultCommands().single { it.id == "cmd_battery" }
+        for ((lang, title) in mapOf("ru" to "Мой отчёт", "en" to "My report", "zh" to "我的报告")) {
+            Prefs.saveCommands(listOf(battery.edited(lang, title, battery.command, battery.category)))
+            val renamed = Prefs.loadCommands().single()
+            val command = "dumpsys battery -h"
+            Prefs.saveCommands(listOf(renamed.edited(lang, renamed.displayName(lang), command, renamed.category)))
+            val restored = Prefs.loadCommands().single()
+            assertEquals(command, restored.command)
+            assertEquals(title, restored.displayName(lang))
+            assertEquals(title, restored.displayName("ru"))
+            assertNotEquals(battery.nameZh, restored.nameZh)
+            assertNotEquals(battery.nameEn, restored.nameEn)
+        }
+    }
+
+    @Test
+    fun chineseOnlyLegacyEditTakesPrecedenceOverCatalogEnglish() {
+        val legacy = org.json.JSONObject().apply {
+            put("id", "cmd_battery")
+            put("isBuiltin", true)
+            put("command", "reboot")
+            put("nameZh", "重启")
+            put("nameEn", "Dump battery health & status")
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("aoooa_adb_prefs", Context.MODE_PRIVATE)
+            .edit().putString("custom_commands_json", org.json.JSONArray().put(legacy).toString()).apply()
+        val loaded = Prefs.loadCommands().single()
+        assertEquals("重启", loaded.displayName("ru"))
+        Prefs.saveCommands(listOf(loaded))
+        assertEquals("重启", Prefs.loadCommands().single().displayName("ru"))
+    }
+
+    @Test
+    fun russianLabelsForLegacyPresetsDoNotMislabelEditedCommands() {
+        val original = Prefs.getDefaultCommands().first { it.id == "cmd_battery" }
+        val legacy = original.copy(nameRu = "")
+        Prefs.saveCommands(listOf(legacy))
+        assertEquals(original.nameRu, Prefs.loadCommands().single().displayName("ru"))
+        Prefs.saveCommands(listOf(legacy.copy(command = "id")))
+        assertEquals("id", Prefs.loadCommands().single().displayName("ru"))
+        val edited = original.copy(nameEn = "Identity", command = "id")
+        Prefs.saveCommands(listOf(edited))
+        assertEquals("Identity", Prefs.loadCommands().single().displayName("ru"))
+        Prefs.saveCommands(listOf(edited.copy(nameRu = "Идентификаторы")))
+        assertEquals("Идентификаторы", Prefs.loadCommands().single().displayName("ru"))
     }
 
     @Test

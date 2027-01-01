@@ -16,7 +16,6 @@ import androidx.core.app.RemoteInput
 import com.aoooa.adb.AdbManager
 import com.aoooa.adb.adb.ConnectPortRegistry
 import com.aoooa.adb.MainActivity
-import com.aoooa.adb.Prefs
 import com.aoooa.adb.R
 import com.aoooa.adb.ui.i18n.I18n
 
@@ -27,7 +26,7 @@ import com.aoooa.adb.ui.i18n.I18n
  */
 class PairingService : Service() {
 
-    private val s get() = if (Prefs.lang == "zh") I18n.zh else I18n.en
+    private val s get() = I18n.current
 
     companion object {
         const val CHANNEL_ID = "aoooa_adb_pairing_channel"
@@ -80,7 +79,7 @@ class PairingService : Service() {
 
         private fun buildErrorNotification(context: Context, msg: String): Notification {
             createChannelIfNeeded(context)
-            val s = if (Prefs.lang == "zh") I18n.zh else I18n.en
+            val s = I18n.current
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_notify)
                 .setContentTitle(s.notifErrorTitle)
@@ -92,7 +91,7 @@ class PairingService : Service() {
 
         private fun buildProgressNotification(context: Context, msg: String): Notification {
             createChannelIfNeeded(context)
-            val s = if (Prefs.lang == "zh") I18n.zh else I18n.en
+            val s = I18n.current
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_notify)
                 .setContentTitle(s.appName)
@@ -105,7 +104,7 @@ class PairingService : Service() {
 
         private fun buildSuccessNotification(context: Context, msg: String): Notification {
             createChannelIfNeeded(context)
-            val s = if (Prefs.lang == "zh") I18n.zh else I18n.en
+            val s = I18n.current
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_notify)
                 .setContentTitle(s.notifSuccessTitle)

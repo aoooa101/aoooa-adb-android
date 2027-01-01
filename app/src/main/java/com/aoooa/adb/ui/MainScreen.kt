@@ -85,7 +85,7 @@ fun AoooaAdbApp(
     var showDisclaimer by remember { mutableStateOf(!Prefs.hasAgreedDisclaimer) }
     var isAppReady by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val s = if (lang == "zh") I18n.zh else I18n.en
+    val s = I18n.forLanguage(lang)
     val localVersion = remember {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME

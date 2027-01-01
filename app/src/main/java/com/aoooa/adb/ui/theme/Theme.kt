@@ -9,10 +9,10 @@ import androidx.compose.runtime.Composable
 /**
  * 主题模式：暗色 / 亮色 / 跟随系统
  */
-enum class ThemeMode(val id: Int, val labelZh: String, val labelEn: String) {
-    SYSTEM(0, "跟随系统", "Follow System"),
-    DARK(1, "暗色", "Dark"),
-    LIGHT(2, "亮色", "Light");
+enum class ThemeMode(val id: Int, val labelZh: String, val labelEn: String, val labelRu: String) {
+    SYSTEM(0, "跟随系统", "Follow System", "Как в системе"),
+    DARK(1, "暗色", "Dark", "Тёмная"),
+    LIGHT(2, "亮色", "Light", "Светлая");
 
     companion object {
         fun fromId(id: Int): ThemeMode = entries.firstOrNull { it.id == id } ?: SYSTEM

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.aoooa.adb.log.DiagnosticLogExporter
 import com.aoooa.adb.log.DiagnosticLogStore
 import com.aoooa.adb.ui.i18n.DiagnosticsStrings
+import com.aoooa.adb.ui.i18n.I18n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,7 +32,7 @@ private const val FEEDBACK = "https://github.com/aoooa101/aoooa-adb-android/issu
 @Composable
 internal fun SettingsDiagnosticsPage(lang: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val d = remember(lang) { DiagnosticsStrings(lang == "zh") }
+    val d = remember(lang) { DiagnosticsStrings(lang) }
     val store = remember(context) { DiagnosticLogStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var listing by rememberSaveable { mutableStateOf(false) }
@@ -65,7 +66,7 @@ internal fun SettingsDiagnosticsPage(lang: String, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text(d.back) }; Text(d.title, style = MaterialTheme.typography.headlineSmall)
         DiagnosticCard(d.all) { scope.launch { export(withContext(Dispatchers.IO) { store.list() }, true) } }
         DiagnosticCard(d.list) { listing = true }
-        val helpFile = if (lang == "zh") "help.md" else "help_en.md"
+        val helpFile = I18n.helpFile(lang)
         DiagnosticCard(d.help) {
             openDiagnosticLink(context, d.help, "https://github.com/aoooa101/aoooa-adb-android/blob/main/docs/$helpFile", d.linkCopied)
         }

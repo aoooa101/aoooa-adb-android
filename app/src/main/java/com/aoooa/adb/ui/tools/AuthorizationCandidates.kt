@@ -48,6 +48,7 @@ internal fun scanAuthorizationCandidates(context: Context, connection: AdbConnec
                     nameEn = appLabel,
                     typeDescZh = descZh,
                     typeDescEn = descEn,
+                    typeDescRu = "Выдать права: " + matchedPerms.joinToString(", ") { ADB_PRIVILEGED_PERMISSIONS[it]?.third ?: it },
                     commands = buildDynamicGrantCommands(pkg, matchedPerms),
                     isDynamicDetected = true
                 )
@@ -79,6 +80,7 @@ internal fun scanAuthorizationCandidates(context: Context, connection: AdbConnec
                                 nameEn = appLabel,
                                 typeDescZh = descZh,
                                 typeDescEn = descEn,
+                                typeDescRu = "Выдать права: " + matchedPerms.joinToString(", ") { ADB_PRIVILEGED_PERMISSIONS[it]?.third ?: it },
                                 commands = buildDynamicGrantCommands(pkg, matchedPerms),
                                 isDynamicDetected = true
                             )

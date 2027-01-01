@@ -675,7 +675,7 @@ object AdbManager {
         }
         val conn = connection
         if (conn == null || !conn.isAuthenticated) {
-            mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }
+            mainHandler.post { terminalLines.add(TerminalLine.disconnected(I18n.current.termNotConnected)) }
             return
         }
         Thread {
@@ -779,7 +779,7 @@ object AdbManager {
                             }
                         }
                     } else {
-                        mainHandler.post { terminalLines.add(TerminalLine(text = I18n.current.termNotConnected)) }
+                        mainHandler.post { terminalLines.add(TerminalLine.disconnected(I18n.current.termNotConnected)) }
                         debugLog("[Terminal Error] 设备未连接或未授权 (conn=${conn != null}, auth=${conn?.isAuthenticated})")
                     }
                 }

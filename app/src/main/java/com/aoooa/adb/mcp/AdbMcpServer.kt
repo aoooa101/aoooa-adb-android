@@ -823,7 +823,7 @@ object AdbMcpServer {
         if (page > 1) {
             val cachedPage = pages.readPage(page)
             if (cachedPage != null) {
-                return ToolExecutionResult(cachedPage, isError = false)
+                return ToolExecutionResult(McpStrings.outputPage(cachedPage), isError = false)
             }
             return ToolExecutionResult(McpStrings.shellCacheExpired, isError = true)
         }
@@ -866,8 +866,8 @@ object AdbMcpServer {
 
                 // 5. 长输出分页判定与缓存登记
                 currentCoroutineContext().ensureActive()
-                val (finalText, _) = pages.registerOutput(command, output, pageSize = 120)
-                ToolExecutionResult(finalText, isError = false)
+                val firstPage = pages.registerOutput(command, output)
+                ToolExecutionResult(McpStrings.outputPage(firstPage), isError = false)
             } catch (e: Exception) {
                 AdbManager.debugLog("[MCP] 执行异常: ${e.message}")
                 ToolExecutionResult(String.format(I18n.current.mcpExecError, e.message ?: ""), isError = true)
