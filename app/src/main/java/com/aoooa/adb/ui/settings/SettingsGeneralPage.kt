@@ -3,7 +3,9 @@ package com.aoooa.adb.ui.settings
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,12 +71,21 @@ internal fun SettingsGeneralPage(
 
     var hasNotifPerm by remember { mutableStateOf(checkNotificationPermission()) }
 
+    // 检测忽略电池优化授权状态（Android 6.0+）
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        return powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+
+    var hasBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations()) }
+
     // 页面恢复时动态刷新权限状态
     DisposableEffect(Unit) {
         val lifecycle = (context as? LifecycleOwner)?.lifecycle
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotifPerm = checkNotificationPermission()
+                hasBatteryOpt = isIgnoringBatteryOptimizations()
             }
         }
         lifecycle?.addObserver(observer)
@@ -179,6 +190,66 @@ internal fun SettingsGeneralPage(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(s.notifPermGoGrant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 忽略电池优化（用户点击后拉起系统授权弹窗）
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s.batteryOptTitle, style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = s.batteryOptDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        if (hasBatteryOpt) {
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(s.batteryOptGranted) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            )
+                        } else {
+                            Button(
+                                onClick = {
+                                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    try {
+                                        context.startActivity(request)
+                                    } catch (_: Exception) {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        } catch (_: Exception) {}
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(s.batteryOptGoGrant)
                             }
                         }
                     }

@@ -1,6 +1,6 @@
 # aoooa-adb Usage Guide
 
-[简体中文](help.md) | **English**
+[简体中文](help.md) | **English** | [Русский](help_ru.md) | [العربية](help_ar.md) | [Español](help_es.md) | [Français](help_fr.md)
 
 Last updated: December 18, 2026.
 
@@ -48,7 +48,7 @@ Update checks and APK downloads contact update servers or download services; not
 
 ### 1.1 USB Debugging (Wired Connection)
 
-On the phone running this app, enable OTG / OTG Connection if your system provides that switch. On the target device, enable "USB debugging" in Developer options. Setting names and locations vary by phone; please look up the steps for your model if needed. Device-specific instructions are not covered here.
+On the phone running this app, enable OTG connection if your system provides that switch. On the target device, enable "USB debugging" in Developer options. Setting names and locations vary by phone; please look up the steps for your model if needed. Device-specific instructions are not covered here.
 
 On the aoooa-adb home screen, tap the three-line menu in the top-left and select wired debugging. Connect the devices using a USB data cable and an OTG adapter if needed. Allow the app to access the USB device, then unlock the target device and approve its USB debugging prompt. If the connection does not start automatically, tap the connection button on the wired debugging page. When the status in the top-right changes from "Disconnected" to "Connected", the connection is ready.
 

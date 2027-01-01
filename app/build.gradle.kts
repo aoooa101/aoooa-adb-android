@@ -31,8 +31,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 可通过 VERSION_CODE 环境变量覆盖版本号
-        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 308
-        versionName = "2.10.1"
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull()) ?: 309
+        versionName = "2.10.2"
 
         // 仪器化测试运行器（androidTest 源集）
         testInstrumentationRunner = if (hardwareTest) "com.aoooa.adb.UsbReportRunner"
@@ -46,6 +46,7 @@ android {
 
         externalNativeBuild {
             cmake {
+                arguments("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
                 cppFlags("")
                 abiFilters(*nativeAbis.toTypedArray())
             }

@@ -22,6 +22,14 @@ class TerminalAndLogDisplayTest {
         assertEquals(listOf(Color(0xFFF87171), Color(0xFFF8FAFC)), result.spanStyles.map { it.item.color })
     }
 
+    @Test fun reverseSgrSwapsForegroundAndBackground() {
+        val result = parseAnsiText("\u001b[7m反\u001b[27m")
+        assertEquals("反", result.text)
+        val style = result.spanStyles.single().item
+        assertEquals(Color(0xFF0B0F19), style.color)
+        assertEquals(Color(0xFFF8FAFC), style.background)
+    }
+
     @Test fun logcatErrorFilterUsesSeverityNotShellWords() {
         fun matches(line: LogLine) = LogDisplayFilter.matches(line, true, LogTypeFilter.ERRORS, false, "", "", "", "", "")
         assertFalse(matches(LogLine(raw = "no error", level = "I")))

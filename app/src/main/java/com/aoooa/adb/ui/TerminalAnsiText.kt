@@ -16,10 +16,19 @@ fun parseAnsiText(raw: String): AnnotatedString = buildAnnotatedString {
         if (end <= offset) return
         val start = length
         append(raw.substring(offset, end))
-        addStyle(SpanStyle(
-            color = colors.foreground?.let { Color(it) } ?: Color(0xFFF8FAFC),
-            background = colors.background?.let { Color(it) } ?: Color.Unspecified
-        ), start, length)
+        val foreground = colors.foreground?.let { Color(it) }
+        val background = colors.background?.let { Color(it) }
+        if (colors.reverse) {
+            addStyle(SpanStyle(
+                color = background ?: Color(0xFF0B0F19),
+                background = foreground ?: Color(0xFFF8FAFC)
+            ), start, length)
+        } else {
+            addStyle(SpanStyle(
+                color = foreground ?: Color(0xFFF8FAFC),
+                background = background ?: Color.Unspecified
+            ), start, length)
+        }
     }
     for (match in sgrSequence.findAll(raw)) {
         segment(match.range.first)

@@ -1,6 +1,6 @@
 package com.aoooa.adb.adb.protocol
 
-internal data class TerminalSgr(val foreground: Int? = null, val background: Int? = null) {
+internal data class TerminalSgr(val foreground: Int? = null, val background: Int? = null, val reverse: Boolean = false) {
     fun applyParameters(parameters: String): TerminalSgr {
         var result = this
         val groups = parameters.split(';')
@@ -29,6 +29,8 @@ internal data class TerminalSgr(val foreground: Int? = null, val background: Int
             } else if (parts.size == 1) {
                 result = when (code) {
                     0 -> TerminalSgr()
+                    7 -> result.copy(reverse = true)
+                    27 -> result.copy(reverse = false)
                     39 -> result.copy(foreground = null)
                     49 -> result.copy(background = null)
                     in 30..37 -> result.copy(foreground = indexed(code!! - 30))
